@@ -56,6 +56,30 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   await page.close();
 }
 
+// Strips (motion on): a card's vertical line stays visible left of its big number at every point of the scroll.
+{
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  for (const label of ["06 Research", "18 Learnings"]) {
+    const g = await page.evaluate((l) => { const el = document.querySelector(`[data-screen-label="${l}"]`); return { top: el.getBoundingClientRect().top + scrollY, h: el.offsetHeight }; }, label);
+    let worst = Infinity;
+    for (let f = 0; f <= 1.0001; f += 0.02) {
+      await page.evaluate((y) => scrollTo(0, y), g.top + f * (g.h - 900));
+      await page.waitForTimeout(60);
+      const gaps = await page.evaluate((l) =>
+        [...document.querySelector(`[data-screen-label="${l}"]`).querySelectorAll("[data-ap]")].map((card) => {
+          const n = card.querySelector("[data-ax]");
+          const c = card.getBoundingClientRect();
+          return c.right < 0 || c.left > innerWidth ? Infinity : n.getBoundingClientRect().left - c.left;
+        }), label);
+      worst = Math.min(worst, ...gaps);
+    }
+    check(`[1440×900] ${label}: line always visible left of the number (closest ${Math.round(worst)}px)`, worst >= 8);
+  }
+  await page.close();
+}
+
 // With scripts off, all the text shows (structure.md §3).
 const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
 const nojs = await ctx.newPage();

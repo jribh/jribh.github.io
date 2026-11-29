@@ -119,7 +119,7 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
   const track = root.querySelector<HTMLElement>(".strip-track")!;
   const cards = [...root.querySelectorAll<HTMLElement>("[data-ap]")];
   let top = 0, travel = 0, d = 0;
-  let cardGeo: { left: number; width: number; kids: HTMLElement[]; axEl: HTMLElement | null }[] = [];
+  let cardGeo: { left: number; width: number; kids: HTMLElement[]; axEl: HTMLElement | null; minAx: number }[] = [];
   add({
     el: root,
     measure() {
@@ -130,7 +130,17 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
       const trackLeft = track.getBoundingClientRect().left;
       cardGeo = cards.map((c) => {
         const r = c.getBoundingClientRect();
-        return { left: r.left - trackLeft, width: r.width, kids: [...c.querySelectorAll<HTMLElement>(".ap")], axEl: c.querySelector<HTMLElement>("[data-ax]") };
+        const axEl = c.querySelector<HTMLElement>("[data-ax]");
+        // The card's vertical line must stay visible left of the number at all times (owner's note), so the
+        // leftward drift stops 16px short of it. Measured at rest: no drift, no slide-in.
+        let minAx = -110;
+        if (axEl) {
+          axEl.style.setProperty("--ax", "0px");
+          axEl.style.setProperty("--ap-i", "1");
+          minAx = Math.min(0, -(axEl.getBoundingClientRect().left - r.left - 16));
+          axEl.style.removeProperty("--ap-i");
+        }
+        return { left: r.left - trackLeft, width: r.width, kids: [...c.querySelectorAll<HTMLElement>(".ap")], axEl, minAx: Math.max(-110, minAx) };
       });
     },
     frame(y) {
@@ -146,7 +156,7 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
           kid.style.setProperty("--ap-i", String(clamp01((ap - off) / span)));
         });
         if (g.axEl) {
-          const v = Math.max(-110, Math.min(110, (left + g.width / 2 - vw / 2) * ax));
+          const v = Math.max(g.minAx, Math.min(110, (left + g.width / 2 - vw / 2) * ax));
           g.axEl.style.setProperty("--ax", `${reduced() ? 0 : v}px`);
         }
       }

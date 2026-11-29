@@ -418,7 +418,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .learn-title { font: 400 clamp(88px, min(19vw, 38vh), 420px)/1 var(--anton); text-transform: uppercase; letter-spacing: .004em; color: var(--red); }
 .learn-title > span { display: block; }
 .learn-row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; }
-.learning { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(24px, 4vw, 64px);
+.learning { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(24px, 4vw, 64px); padding-left: clamp(24px, 3vw, 44px);
   background: linear-gradient(rgba(216, 19, 42, .45), rgba(216, 19, 42, .45)) 0 0/1px 100% no-repeat; }
 .learn-num { font: 400 clamp(150px, min(30vw, 62vh), 640px)/.8 var(--anton); color: var(--red); }
 .learn-text { display: flex; flex-direction: column; gap: 22px; }
