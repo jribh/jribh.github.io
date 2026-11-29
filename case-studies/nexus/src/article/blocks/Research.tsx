@@ -262,8 +262,8 @@ export function ResearchStrip() {
           {rcards.map((c) => (
             <article class="rcard" key={c.n} data-ap>
               <div class="rcard-left">
-                <div class="rcard-num">{c.n}</div>
-                <h3 class="rcard-title">{c.title}</h3>
+                <div class="rcard-num ap" data-ax>{c.n}</div>
+                <h3 class="rcard-title ap">{c.title}</h3>
               </div>
               <div class="chain">
                 {c.steps.map((s, i) => (

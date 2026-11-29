@@ -309,7 +309,12 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .step-text { font: 400 17px/1.55 var(--sans); grid-column: 2; }
 .step-text b { color: #B80F26; font-weight: 700; }
 .step-opp { font: 500 clamp(21px, 1.9vw, 30px)/1.22 var(--sans); letter-spacing: -.012em; color: var(--red); grid-column: 2; }
-[data-ap] .ap { opacity: var(--ap-i, 1); }
+[data-ap] .ap { opacity: var(--ap-i, 1); transform: translateX(calc((1 - var(--ap-i, 1)) * 56px)); }
+/* Big numbers drift (parallax), on their own property so it adds to the slide-in. */
+[data-ax] { translate: var(--ax, 0px) 0; }
+/* Chain steps: the ring and the connector line stay put (the line never splits); only label and text slide. */
+[data-ap] .step.ap { transform: none; }
+[data-ap] .step.ap > :not(.ring) { transform: translateX(calc((1 - var(--ap-i, 1)) * 56px)); }
 .after-strip { padding-top: clamp(80px, 12vh, 140px); }
 .after-strip .container { align-items: center; text-align: center; }
 
