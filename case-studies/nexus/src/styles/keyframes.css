@@ -1,0 +1,31 @@
+/* Keyframe library, copied exactly from animations.md §3. */
+@keyframes rv{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes ln{from{opacity:0;transform:translateY(1.2em);clip-path:inset(0 -.2em 1.2em -.2em)}35%{opacity:1}to{opacity:1;transform:none;clip-path:inset(-.2em -.2em -.2em -.2em)}}
+@keyframes strike{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes fadein{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes drawl{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes clipx{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
+@keyframes hl{from{fill:rgba(216,19,42,0)}to{fill:rgba(216,19,42,.06)}}
+@keyframes rise{from{transform:translateY(6%) scale(.93)}to{transform:none}}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+@keyframes growy{from{transform:scaleY(0)}to{transform:none}}
+@keyframes mvl{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:none}}
+@keyframes mvd{from{opacity:0;transform:translateY(-22px)}to{opacity:1;transform:none}}
+@keyframes spin{from{opacity:0;transform:rotate(-180deg)}to{opacity:1;transform:none}}
+@keyframes dim{from{fill-opacity:1}to{fill-opacity:.16}}
+@keyframes lit{from{fill-opacity:.14}to{fill-opacity:1}}
+@keyframes flash{0%,100%{color:#2A2622}40%,60%{color:#D8132A}}
+@keyframes linex{from{background-size:0% 1px}to{background-size:100% 1px}}
+@keyframes linex2{from{background-size:0% 1px,0% 1px}to{background-size:100% 1px,100% 1px}}
+@keyframes liney{from{background-size:1px 0%}to{background-size:1px 100%}}
+@keyframes fanA{from{transform:translate(-50px,42px)}to{transform:none}}
+@keyframes fanB{from{transform:translate(-26px,22px)}to{transform:none}}
+@keyframes fanC{from{transform:translate(-16px,14px)}to{transform:none}}
+@keyframes fanD{from{transform:translate(-8px,7px)}to{transform:none}}
+@keyframes needle{from{transform:rotate(-120deg)}to{transform:none}}
+@keyframes roll{from{transform:translateX(-60px)}to{transform:none}}
+@keyframes ride{from{transform:translateX(-920px)}to{transform:none}}
+@keyframes curs{from{opacity:0;transform:translate(-46px,30px)}to{opacity:1;transform:none}}
+@keyframes fly{from{opacity:0;transform:translate(-80px,-32px)}to{opacity:1;transform:none}}
+@keyframes focus{0%,24%{opacity:0;translate:0 28px}36%,64%{opacity:1;translate:0 0}76%,100%{opacity:0;translate:0 -28px}}

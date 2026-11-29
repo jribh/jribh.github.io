@@ -24,11 +24,16 @@ jobs:
       - name: Use Node
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 22
           cache: 'npm'
+          cache-dependency-path: |
+            package-lock.json
+            case-studies/nexus/package-lock.json
 
       - name: Install deps
-        run: npm ci
+        run: |
+          npm ci
+          npm ci --prefix case-studies/nexus
 
       - name: Build
         run: npm run build
