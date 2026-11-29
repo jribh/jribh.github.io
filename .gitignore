@@ -27,3 +27,12 @@ pnpm-debug.log*
 # --------------------------
 .env
 *.local
+
+# --------------------------
+# Never commit keys or macOS resource forks
+# --------------------------
+*.pem
+._*
+
+# Nexus case study build intermediates
+case-studies/nexus/.ssr/
