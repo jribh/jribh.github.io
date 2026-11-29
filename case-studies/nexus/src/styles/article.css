@@ -462,3 +462,25 @@ html[data-motion="reduced"] [data-rv] { animation: none !important; }
 .dock-bars { position: absolute; left: 4%; right: 4%; top: 30%; bottom: 14%; display: flex; align-items: flex-end; gap: 4.2%; }
 .dock-bars span { flex: 1; background: rgba(236, 230, 219, .55); }
 .strip-track { position: relative; }
+
+/* Small screens: keep every title on its given lines (layout.md §3), scaled to fit like the hero and dock titles. */
+@media (max-width: 900px) {
+  .dock-draw { height: auto; width: 100%; aspect-ratio: 3.28 / 1; }
+  /* The pinned demo covers the top 44vh; short steps start their text below it. */
+  .sstep--short .sstep-text { padding-top: 48vh; }
+}
+@media (max-width: 600px) {
+  .h2 { font-size: min(44px, 8.6vw); }
+  .h2--xl { font-size: min(56px, 12vw); }
+  .statement { font-size: min(28px, 6.6vw); }
+  .why-statement { font-size: min(26px, 6.4vw); }
+  .same-screen { font-size: min(34px, 8vw); }
+  .h2 > span, .statement > .line, .why-statement > .line, .same-screen > .line, .hyp-new > .line, .card-title > .line { white-space: nowrap; }
+  .hyp-old { font-size: 17px; white-space: nowrap; }
+  .strip-title { font-size: min(48px, 12vw); }
+}
+.dock-box > em { max-width: calc(100% - 8px); overflow: hidden; text-overflow: clip; white-space: nowrap; }
+@media (max-width: 600px) {
+  .dock-caption { height: 3.2em; }
+  .dock-caption span { white-space: normal; right: 0; }
+}

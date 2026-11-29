@@ -8,7 +8,10 @@
     "build": "vite build && vite build --ssr src/entry-server.tsx --outDir .ssr && node scripts/prerender.mjs",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "node tests/hero.mjs ../../.e2e-out && node tests/layout.mjs",
+    "test:portfolio": "node tests/portfolio.mjs ../../.e2e-out",
+    "card-image": "node scripts/card-image.mjs ../../src/assets/nexus-card-demo.jpg"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "5.3.0",

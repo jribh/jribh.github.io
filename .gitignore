@@ -36,3 +36,6 @@ pnpm-debug.log*
 
 # Nexus case study build intermediates
 case-studies/nexus/.ssr/
+
+# Screenshots from the Nexus e2e scripts
+.e2e-out/
