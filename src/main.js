@@ -2661,6 +2661,9 @@ async function startStartupSequence(){
   // Mark startup complete when timeline ends
   await new Promise(res => tl.eventCallback('onComplete', () => res()));
   startupActive = false;
+  // Lets the router scroll back to a project card once the intro (which pins the page to the top) is over.
+  window.__startupDone = true;
+  window.dispatchEvent(new Event('portfolio:startup-done'));
   
   // Stop logo animation loop now that startup is complete
   markLoadingComplete();

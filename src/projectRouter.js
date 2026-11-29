@@ -25,6 +25,45 @@ function isProjectDetailsUrl(url) {
   }
 }
 
+// Standalone case studies (the Nexus article) have their own scripts and page scroll, so they open in a
+// full-screen frame inside the overlay. The home page stays loaded underneath, like for any other project.
+function isStandaloneUrl(url) {
+  return /\/nexus\/?$/.test(new URL(url, window.location.href).pathname);
+}
+
+function setStandaloneOpen(isOpen) {
+  document.body.classList.toggle('standalone-open', isOpen);
+}
+
+function buildStandaloneOverlay(href) {
+  const overlay = ensureOverlay();
+  overlay.innerHTML = '';
+  setStandaloneOpen(true);
+  overlay.dataset.href = href;
+  overlay.scrollTop = 0;
+
+  const frame = document.createElement('iframe');
+  frame.className = 'project-overlay-frame';
+  frame.title = 'Case study';
+
+  // Resolve once the article has loaded, so the transition reveals a finished page.
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timeout); resolve(null); };
+    const timeout = setTimeout(done, 8000);
+    frame.addEventListener('load', async () => {
+      try {
+        const doc = frame.contentDocument;
+        if (doc.title) document.title = doc.title;
+        await doc.fonts.ready;
+        frame.focus(); // so keyboard scrolling works straight away
+      } catch {}
+      done();
+    }, { once: true });
+    frame.src = href;
+    overlay.appendChild(frame);
+  });
+}
+
 function getScrollPosition() {
   const ss = window.smoothScroll;
   if (ss && typeof ss.scrollCurrent === 'number') return ss.scrollCurrent;
@@ -157,6 +196,7 @@ async function fetchProjectDom(href) {
 function buildOverlayContentFromDoc(doc, href) {
   const overlay = ensureOverlay();
   overlay.innerHTML = '';
+  setStandaloneOpen(false);
 
   const hero = doc.querySelector('.project-details-hero');
   const main = doc.querySelector('.project-details-content');
@@ -199,6 +239,10 @@ async function openProject(href, { pushState = true, replaceState = false, anima
 
     const resolvedHref = resolveSameOriginPath(href);
 
+    const standalone = isStandaloneUrl(resolvedHref);
+    // The address bar gets "/nexus" without the slash, so the home page's relative URLs keep resolving.
+    const barHref = standalone ? resolvedHref.replace(/\/(?=$|[?#])/, '') : resolvedHref;
+
     const homeScroll = isOverlayOpen()
       ? (typeof lastHomeScroll === 'number' ? lastHomeScroll : getScrollPosition())
       : getScrollPosition();
@@ -208,14 +252,15 @@ async function openProject(href, { pushState = true, replaceState = false, anima
       if (!homeUrl) homeUrl = window.location.href;
       const baseState = history.state && typeof history.state === 'object' ? history.state : {};
       history.replaceState({ ...baseState, homeScroll }, '', window.location.href);
-      history.pushState({ __project: true, href: resolvedHref, homeScroll }, '', resolvedHref);
+      history.pushState({ __project: true, href: resolvedHref, homeScroll }, '', barHref);
     } else if (replaceState) {
-      history.replaceState({ __project: true, href: resolvedHref, homeScroll }, '', resolvedHref);
+      history.replaceState({ __project: true, href: resolvedHref, homeScroll }, '', barHref);
     }
 
     const doSwap = async () => {
       pauseSmoothScroll();
       setOverlayOpen(true);
+      if (standalone) return buildStandaloneOverlay(resolvedHref);
       const doc = await fetchProjectDom(resolvedHref);
       const elements = buildOverlayContentFromDoc(doc, resolvedHref);
       return elements;
@@ -277,6 +322,7 @@ function closeProject(state) {
 
   const overlay = document.getElementById('project-overlay');
   if (overlay) overlay.innerHTML = '';
+  setStandaloneOpen(false);
 
   document.title = 'Jribh Shandilya | Interaction Design';
 
@@ -308,6 +354,12 @@ function scrollHomeToProject(projectKey) {
 
   const projectHref = keyToHref[projectKey];
   if (!projectHref) return;
+
+  // The intro holds the page at the top and cancels its camera zoom if the page scrolls, so wait for it.
+  if (!window.__startupDone) {
+    window.addEventListener('portfolio:startup-done', () => scrollHomeToProject(projectKey), { once: true });
+    return;
+  }
 
   const attemptScroll = (triesLeft = 120) => {
     const ss = window.smoothScroll;
@@ -393,27 +445,6 @@ function setupInterceptors() {
       // Allow modifier-clicks to behave normally
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
 
-      // Standalone case studies (the Nexus article) have their own scripts and page scroll, so they can't
-      // open in the overlay: cover with the same transition, then do a normal page load.
-      if (link.hasAttribute('data-standalone')) {
-        e.preventDefault();
-        withVenetianPageTransition(() => new Promise((resolve) => {
-          // Resolve on leaving so a back/forward-cache restore plays the reveal instead of staying covered.
-          window.addEventListener('pagehide', resolve, { once: true });
-          window.location.href = href;
-        }), {
-          slats: 18,
-          stagger: 0.025,
-          coverReverse: false,
-          revealReverse: false,
-          coverDuration: 0.9,
-          revealDuration: 1.1,
-          coverEase: 'power2.inOut',
-          revealEase: 'power2.inOut'
-        }).catch(() => { window.location.href = href; });
-        return;
-      }
-
       e.preventDefault();
 	  openProject(href, { pushState: true, animate: true }).catch((err) => {
         console.warn('Failed to open project overlay:', err);
@@ -454,6 +485,12 @@ function setupInterceptors() {
     }
   });
 
+  // "All projects" inside a framed case study.
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin || e.data?.type !== 'portfolio:close') return;
+    if (isOverlayOpen() && history.state && history.state.__project) history.back();
+  });
+
   window.addEventListener('popstate', async (e) => {
     const state = e.state;
 
@@ -489,8 +526,8 @@ function initProjectRouter() {
   if (projectKey) {
     scrollHomeToProject(projectKey);
 
-    // Clean the URL so refresh doesn't keep re-scrolling.
-    const cleanUrl = `${window.location.pathname}${window.location.hash || ''}`;
+    // Clean the URL (query and hash) so a reload doesn't scroll again.
+    const cleanUrl = window.location.pathname;
     history.replaceState(history.state, document.title, cleanUrl);
   }
 

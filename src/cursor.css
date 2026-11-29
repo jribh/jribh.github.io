@@ -1,0 +1,86 @@
+/* Custom cursor: shared by the portfolio and the standalone case studies. */
+/* Custom Cursor */
+.custom-cursor {
+    position: fixed;
+    pointer-events: none;
+    z-index: 10001;
+    mix-blend-mode: difference;
+    transition: none; /* no transition for position */
+    opacity: 0; /* Hidden by default until mouse enters viewport */
+    
+    /* CSS variables for cursor dimensions */
+    --cursor-width: 0.8em;
+    --cursor-height: 0.8em;
+    --cursor-radius: 50%;
+    --cursor-scale: 1;
+}
+
+.custom-cursor__circle {
+    width: var(--cursor-width);
+    height: var(--cursor-height);
+    border-radius: var(--cursor-radius);
+    background-color: var(--text-primary);
+    opacity: 1; /* Explicit full opacity in default state */
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate(-50%, -50%) scale(var(--cursor-scale));
+    transition-property: width, height, border-radius, opacity, background-color, transform;
+    transition-duration: 100ms;
+    transition-timing-function: ease-out;
+}
+
+/* Locked (magnetic) state - iPadOS style */
+.custom-cursor--locked { 
+    mix-blend-mode: normal;
+}
+
+.custom-cursor--locked .custom-cursor__circle {
+    /* Expand/morph to target's rounded rect */
+    background-color: #fff;
+    opacity: 0.16;
+    /* Dimensions set via JS, transitions handled by base class */
+    transition-property: width, height, border-radius, left, top, background-color, opacity, transform;
+    transition-duration: 100ms;
+    transition-timing-function: ease-out;
+}
+
+/* Exiting state - morphing from CTA shape back to circle */
+/* Customize this state to control the transition appearance */
+.custom-cursor--exiting .custom-cursor__circle {
+    /* Lower opacity during transition to reduce bright flash */
+    opacity: 0.3;
+    /* Or use a dimmer color instead */
+    background-color: rgba(255, 255, 255, 0.4);
+    /* Border radius will transition from 0.6em → 50% */
+    /* Faster transition for quicker morph */
+    transition-property: width, height, border-radius, background-color, opacity;
+    transition-duration: 0ms; /* Adjust timing here */
+    transition-timing-function: ease-out;
+}
+
+/* Click/Active state - mouse button pressed */
+.custom-cursor--active .custom-cursor__circle {
+    width: 0.7em;
+    height: 0.7em;
+}
+
+/* Click on hover state - clicking while over clickable element */
+
+/* Text selection state - cursor over text elements (headings, paragraphs) */
+.custom-cursor--text .custom-cursor__circle {
+    width: 0.2em;
+    height: 1.5em;
+    border-radius: 0.1em;
+    background-color: var(--text-primary);
+    opacity: 1;
+    transition-property: width, height, border-radius, background-color, opacity;
+    transition-duration: 100ms;
+    transition-timing-function: ease-out;
+}
+
+/* Hovering over work cards - doubled cursor size */
+.custom-cursor--work-card .custom-cursor__circle {
+    width: 1.6em;
+    height: 1.6em;
+}

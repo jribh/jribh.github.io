@@ -151,7 +151,8 @@ function initCustomCursor() {
         // Magnetic wiring (skip on touch devices)
         if (IS_TOUCH_DEVICE) return;
 
-        const magneticElements = Array.from(root.querySelectorAll(magneticSelectors));
+        const magneticElements = Array.from(root.querySelectorAll(magneticSelectors))
+            .filter((el) => !el.closest('[data-no-magnetic]'));
         magneticElements.forEach((el) => {
             el.setAttribute('data-magnetic', '');
             if (wiredMagneticElements.has(el)) return;
@@ -376,6 +377,7 @@ function initCustomCursor() {
     // Keep lock centered on scroll/resize
     const refreshLock = () => {
         if (!isCursorLocked || !lockedTarget) return;
+        if (!lockedTarget.isConnected) { unlockTarget(); return; }
         lockedRect = lockedTarget.getBoundingClientRect();
         const cx = lockedRect.left + lockedRect.width / 2;
         const cy = lockedRect.top + lockedRect.height / 2;

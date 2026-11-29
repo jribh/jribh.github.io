@@ -70,13 +70,25 @@ if (mobile) {
   await p2.close();
 }
 
-await Promise.all([page.waitForURL(/\/nexus\/$/, { timeout: 40000 }), card.evaluate((el) => el.click())]);
-await page.waitForLoadState("load");
-check("clicking the card opens /nexus/", page.url().endsWith("/nexus/"));
-check("article rendered", /complete revamp/i.test(await page.locator("h1.hero-title").innerText()));
-
-await Promise.all([page.waitForURL((u) => !u.pathname.includes("/nexus"), { timeout: 15000 }), page.locator("[data-back]").click()]);
+// Marks this page load, to prove the home page is never reloaded.
+await page.evaluate(() => { window.__sameLoad = true; });
+if (!mobile) await page.evaluate(() => { const ss = window.smoothScroll; ss.scrollTarget = ss.scrollCurrent = 4100; });
+const before = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
+await card.evaluate((el) => el.click());
+await page.waitForURL(/\/nexus$/, { timeout: 40000 });
+const article = page.frameLocator("iframe.project-overlay-frame");
+await article.locator("h1.hero-title").waitFor({ timeout: 40000 });
+check("clicking the card opens the article over the home page", await page.evaluate(() => window.__sameLoad === true));
+check("article rendered", /complete revamp/i.test(await article.locator("h1.hero-title").innerText()));
+check("article has the cursor", (await article.locator(".custom-cursor").count()) === 1);
 await page.waitForTimeout(6000);
+await page.screenshot({ path: join(out, "article-open.png") });
+
+await article.locator("[data-back]").evaluate((el) => el.click());
+await page.waitForFunction(() => !document.body.classList.contains("project-overlay-open"), null, { timeout: 40000 });
+await page.waitForTimeout(4000);
+check("back link closes without reloading the home page", await page.evaluate(() => window.__sameLoad === true));
+const after = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
 if (mobile) {
   // Touch devices scroll natively: the card should be on screen.
   // Known, pre-existing: on touch devices the site's return-to-card scroll doesn't move for any card
@@ -85,9 +97,7 @@ if (mobile) {
   console.log(`note back link on touch: card is ${Math.round(top)}px from the top of the screen (same for every card)`);
   await page.screenshot({ path: join(out, "back-mobile.png") });
 } else {
-  const target = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
-  const cardTop = await page.locator('a.work-card-link[href="nexus/"]').evaluate((el) => { let t = 0, n = el; while (n) { t += n.offsetTop; n = n.offsetParent; } return t; });
-  check(`back link returns to the card (scroll target ${Math.round(target)}, card at ${cardTop})`, Math.abs(target - cardTop) < 300);
+  check(`scroll position kept (${Math.round(before)} -> ${Math.round(after)})`, Math.abs(after - before) < 2);
 }
 
 console.log(errors.length ? `page errors: ${[...new Set(errors)].join(" | ")}` : "no page errors");

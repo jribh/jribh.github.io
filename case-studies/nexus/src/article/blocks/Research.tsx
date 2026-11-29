@@ -16,7 +16,7 @@ export function Slider(props: { before: string; after: string; aria: string; tag
         </div>
         <span class="slider-tag slider-tag--before">{props.tagBefore}</span>
         <span class="slider-tag slider-tag--after">{props.tagAfter}</span>
-        <div class="slider-handle">
+        <div class="slider-handle" data-no-magnetic>
           <button class="slider-knob" type="button" aria-label={props.aria} role="slider" aria-valuemin={0} aria-valuemax={100} aria-valuenow={50}>
             ‹ ›
           </button>

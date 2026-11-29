@@ -1,0 +1,12 @@
+/* The article's side of the portfolio cursor (src/cursor.css holds its shapes and states). */
+.custom-cursor { --text-primary: #fff; font-size: 16px; }
+/* The portfolio's pages are dark; keep difference blending when locked so the highlight shows on paper too. */
+.custom-cursor.custom-cursor--locked { mix-blend-mode: difference; }
+html.has-custom-cursor, html.has-custom-cursor *, html.has-custom-cursor *::before, html.has-custom-cursor *::after {
+  cursor: none !important;
+}
+/* Magnetic pull with translate/scale, which add to an element's own transform instead of replacing it.
+   In the lowest layer, so the demo's utilities still win. */
+@layer article {
+  [data-magnetic] { --mx: 0px; --my: 0px; --ms: 1; translate: var(--mx) var(--my); scale: var(--ms); }
+}

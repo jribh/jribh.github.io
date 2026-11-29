@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 export default defineConfig({
   base: "./",
   plugins: [preact(), tailwindcss()],
+  // The cursor is imported from the portfolio's own src/.
+  server: { fs: { allow: [resolve(import.meta.dirname, "../..")] } },
   build: {
     outDir: resolve(import.meta.dirname, "../../dist/nexus"),
     emptyOutDir: true,

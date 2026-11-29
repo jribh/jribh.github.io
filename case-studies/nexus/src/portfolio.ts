@@ -1,0 +1,27 @@
+// What the article shares with the portfolio around it: the same cursor, and the way back.
+import "../../../src/cursor.js";
+
+declare global {
+  interface Window { __refreshCursorTargets?: (root?: ParentNode) => void }
+}
+
+export function startPortfolioShell() {
+  if (matchMedia("(pointer: fine)").matches) document.documentElement.classList.add("has-custom-cursor");
+
+  // The demos mount and change after load, so wire new elements as they appear.
+  const app = document.getElementById("app")!;
+  let queued = false;
+  new MutationObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; window.__refreshCursorTargets?.(app); });
+  }).observe(app, { childList: true, subtree: true });
+
+  // Opened from the home page, the article is in a frame over it: ask the home page to close it.
+  if (window.parent !== window) {
+    document.querySelector("[data-back]")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      window.parent.postMessage({ type: "portfolio:close" }, location.origin);
+    });
+  }
+}
