@@ -296,7 +296,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   padding: 0 0 0 clamp(24px, 3vw, 44px); border-left: 1px solid rgba(216, 19, 42, .45); min-height: min(560px, 70vh);
 }
 .rcard-left { display: flex; flex-direction: column; justify-content: space-between; }
-.rcard-num { font: 400 clamp(110px, min(15vw, 30vh), 250px)/.8 var(--anton); color: var(--red); transform: translateX(var(--ax, 0px)); }
+.rcard-num { font: 400 clamp(110px, min(15vw, 30vh), 250px)/.8 var(--anton); color: var(--red); }
 .rcard-title { font: 600 clamp(28px, 3vw, 48px)/1 var(--sans); font-stretch: 80%; letter-spacing: -.02em; color: var(--ink); }
 .chain { display: flex; flex-direction: column; justify-content: center; gap: 22px; }
 .step { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 18px; }
@@ -309,7 +309,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .step-text { font: 400 17px/1.55 var(--sans); grid-column: 2; }
 .step-text b { color: #B80F26; font-weight: 700; }
 .step-opp { font: 500 clamp(21px, 1.9vw, 30px)/1.22 var(--sans); letter-spacing: -.012em; color: var(--red); grid-column: 2; }
-[data-ap] .ap { opacity: calc(var(--ap-i, 1)); transform: translateX(calc((1 - var(--ap-i, 1)) * 56px)); }
+[data-ap] .ap { opacity: var(--ap-i, 1); }
 .after-strip { padding-top: clamp(80px, 12vh, 140px); }
 .after-strip .container { align-items: center; text-align: center; }
 
@@ -415,7 +415,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .learn-row { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; }
 .learning { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: center; gap: clamp(24px, 4vw, 64px);
   background: linear-gradient(rgba(216, 19, 42, .45), rgba(216, 19, 42, .45)) 0 0/1px 100% no-repeat; }
-.learn-num { font: 400 clamp(150px, min(30vw, 62vh), 640px)/.8 var(--anton); color: var(--red); transform: translateX(var(--ax, 0px)); }
+.learn-num { font: 400 clamp(150px, min(30vw, 62vh), 640px)/.8 var(--anton); color: var(--red); }
 .learn-text { display: flex; flex-direction: column; gap: 22px; }
 .learn-h3 { font: 400 clamp(38px, min(5.6vw, 10vh), 104px)/1 var(--anton); text-transform: uppercase; letter-spacing: .004em; color: var(--red); }
 .learn-text p { max-width: 44ch; }

@@ -210,9 +210,9 @@ export function Learnings() {
           </div>
           {learnings.map(([n, h, p]) => (
             <div class="panel" key={n}>
-              <article class="learning" data-ap>
-                <div class="learn-num ap" data-ax>{n}</div>
-                <div class="learn-text ap">
+              <article class="learning">
+                <div class="learn-num">{n}</div>
+                <div class="learn-text">
                   <h3 class="learn-h3">{h}</h3>
                   <p class="body">{p}</p>
                 </div>

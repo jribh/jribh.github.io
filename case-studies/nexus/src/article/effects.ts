@@ -112,11 +112,14 @@ function dockPivot(root: HTMLElement) {
 // ---------- Horizontal strips (06: hold .04; 18: hold .06) ----------
 // The owner chose structure.md's fixed heights (300vh / 500vh) over animations.md's `100vh + travel·k/(1-hold)`.
 // So d = height − vh, and the track still finishes its travel `hold` before the end.
-function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
+// Per the owner (who knows the original), two parts of animations.md §5 don't apply: the big numbers have no
+// parallax (--ax), and nothing slides in. In 06 only the chain steps fade in, in turn, so their connecting line
+// stays one straight line; in 18 the learnings are simply there (no `offsets`).
+function strip(root: HTMLElement, hold: number, offsets: number[]) {
   const track = root.querySelector<HTMLElement>(".strip-track")!;
   const cards = [...root.querySelectorAll<HTMLElement>("[data-ap]")];
   let top = 0, travel = 0, d = 0;
-  let cardGeo: { left: number; width: number; kids: HTMLElement[]; axEl: HTMLElement | null }[] = [];
+  let cardGeo: { left: number; width: number; kids: HTMLElement[] }[] = [];
   add({
     el: root,
     measure() {
@@ -127,26 +130,21 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
       const trackLeft = track.getBoundingClientRect().left;
       cardGeo = cards.map((c) => {
         const r = c.getBoundingClientRect();
-        return { left: r.left - trackLeft, width: r.width, kids: [...c.querySelectorAll<HTMLElement>(".ap")], axEl: c.querySelector<HTMLElement>("[data-ax]") };
+        return { left: r.left - trackLeft, width: r.width, kids: [...c.querySelectorAll<HTMLElement>(".ap")] };
       });
     },
     frame(y) {
       const p = clamp01((y - top) / (d * (1 - hold) || 1));
       const shift = p * travel;
       track.style.transform = `translate3d(${-shift}px,0,0)`;
+      if (!offsets.length) return;
+      const span = 1 - offsets[offsets.length - 1];
       for (const g of cardGeo) {
-        const left = g.left - shift;
-        const ap = reduced() ? 1 : clamp01((vw - left) / (0.62 * vw));
-        const span = 1 - offsets[offsets.length - 1];
+        const ap = reduced() ? 1 : clamp01((vw - (g.left - shift)) / (0.62 * vw));
         g.kids.forEach((kid, j) => {
           const off = offsets[Math.min(j, offsets.length - 1)];
           kid.style.setProperty("--ap-i", String(clamp01((ap - off) / span)));
         });
-        if (g.axEl) {
-          const mid = left + g.width / 2;
-          const v = Math.max(-110, Math.min(110, (mid - vw / 2) * ax));
-          g.axEl.style.setProperty("--ax", `${reduced() ? 0 : v}px`);
-        }
       }
     },
   });
@@ -383,8 +381,8 @@ const request = () => {
 export function startEffects() {
   document.querySelectorAll<HTMLElement>('[data-pivot="words"]').forEach(wordsPivot);
   document.querySelectorAll<HTMLElement>('[data-pivot="dock"]').forEach(dockPivot);
-  document.querySelectorAll<HTMLElement>('[data-strip="research"]').forEach((s) => strip(s, 0.04, [0, 0.17, 0.17, 0.34, 0.51, 0.51], -0.1));
-  document.querySelectorAll<HTMLElement>('[data-strip="learnings"]').forEach((s) => strip(s, 0.06, [0, 0.2], -0.12));
+  document.querySelectorAll<HTMLElement>('[data-strip="research"]').forEach((s) => strip(s, 0.04, [0, 0.17, 0.34, 0.51]));
+  document.querySelectorAll<HTMLElement>('[data-strip="learnings"]').forEach((s) => strip(s, 0.06, []));
   document.querySelectorAll<HTMLElement>("[data-slider]").forEach(slider);
   document.querySelectorAll<HTMLElement>("[data-scene]").forEach(scene);
   progressFallback();
