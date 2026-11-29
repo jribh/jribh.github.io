@@ -116,7 +116,7 @@ const questions = ["Which panel do I start in?", "Which field holds the value I 
 export function Problem() {
   return (
     <section class="chapter" data-screen-label="01 Problem" data-sec="s01">
-      <div class="container problem-container">
+      <div class="ch-wrap problem-container">
         <HeaderRow />
         <div class="title-group">
           <div class="kicker" {...sda("rv", R.rv)}>01 · Problem</div>
@@ -217,7 +217,7 @@ export function WordsPivot() {
 export function AfterPivot() {
   return (
     <section class="after-pivot" data-sec="s01">
-      <div class="container">
+      <div class="ch-wrap">
         <P center>
           A dashboard holds pages of widgets. Filters for all 3 levels sat stacked in 1 panel, under labels users had to learn, far from the charts they changed.
         </P>

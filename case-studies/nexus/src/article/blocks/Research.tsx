@@ -268,7 +268,7 @@ export function ResearchStrip() {
               <div class="chain">
                 {c.steps.map((s, i) => (
                   <div class="step ap" key={i}>
-                    <span class="ring" />
+                    <span class="node" />
                     <div class="step-label">{stepLabels[i]}</div>
                     <span />
                     <p class={i === 3 ? "step-opp" : "step-text"}>{s}</p>
@@ -286,7 +286,7 @@ export function ResearchStrip() {
 export function AfterStrip() {
   return (
     <section class="after-strip" data-sec="s06">
-      <div class="container">
+      <div class="ch-wrap">
         <P center>Filters and widget options both pointed to the same fix, so it became my first priority:</P>
       </div>
     </section>
@@ -328,7 +328,7 @@ export function DockPivot() {
 export function AfterDock() {
   return (
     <section class="after-dock" data-sec="s06">
-      <div class="container">
+      <div class="ch-wrap">
         <P center>They were 2 of the 3 panels everyone saw first, so the rest of the redesign would sit inside the structure they set.</P>
         <P cls="lead" center>
           So what does a dashboard look like when every control sits next to what it changes? I iterated on and prototyped the main flows. The redesign came down to 6 moves:

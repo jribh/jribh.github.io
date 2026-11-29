@@ -57,7 +57,7 @@ export function Chapter(props: {
 }) {
   return (
     <section class="chapter" data-sec={props.sec} data-screen-label={props.label}>
-      <div class={`container ${props.containerClass ?? ""}`}>
+      <div class={`ch-wrap ${props.containerClass ?? ""}`}>
         <HeaderRow />
         <TitleGroup kicker={props.kicker} title={props.title} xl={props.xl}>
           {props.intro}

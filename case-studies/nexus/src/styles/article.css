@@ -53,7 +53,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 
 /* 4. Grid and spacing */
 .chapter { padding-top: clamp(100px, 14vh, 180px); position: relative; }
-.container { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-direction: column; gap: 56px; }
+.ch-wrap { max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-direction: column; gap: 56px; }
 .header-row { display: flex; align-items: center; gap: 10px; color: var(--red); }
 .header-row .rule { flex: 1; height: 1px; background: rgba(216, 19, 42, .45); }
 .title-group { display: flex; flex-direction: column; align-items: center; gap: 26px; text-align: center; }
@@ -101,12 +101,12 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   display: grid; place-items: center;
 }
 .rail .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ink); transition: all .35s ease; }
-.rail .ring {
+.rail .halo {
   position: absolute; inset: 3px; border: 1px solid var(--red); border-radius: 50%;
   opacity: 0; transform: scale(.4); transition: opacity .35s ease, transform .45s cubic-bezier(.2, .7, .2, 1);
 }
 .rail button.is-active .dot { width: 6px; height: 6px; background: var(--red); }
-.rail button.is-active .ring { opacity: 1; transform: none; }
+.rail button.is-active .halo { opacity: 1; transform: none; }
 .rail .tip {
   position: absolute; right: 30px; top: 50%; transform: translateY(-50%); white-space: nowrap; pointer-events: none;
   font: 600 10px/1 var(--sans); letter-spacing: .22em; text-transform: uppercase; color: #B80F26;
@@ -219,7 +219,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .pivot-label.is-current { color: #D8132A; }
 .pivot-label.is-struck { text-decoration: line-through; }
 .after-pivot { padding-top: clamp(70px, 11vh, 130px); }
-.after-pivot .container { align-items: center; text-align: center; }
+.after-pivot .ch-wrap { align-items: center; text-align: center; }
 .dg1-wrap { width: 100%; view-timeline: --dg1; }
 
 /* 02 Approach / sliders */
@@ -302,8 +302,8 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .step { position: relative; display: grid; grid-template-columns: 18px minmax(0, 1fr); column-gap: 18px; }
 .step::before { content: ""; position: absolute; left: 4px; top: 14px; bottom: -22px; width: 1px; background: rgba(216, 19, 42, .3); }
 .step:last-child::before { display: none; }
-.step .ring { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #D8132A; margin-top: 4px; background: var(--paper); position: relative; }
-.step:last-child .ring { background: #D8132A; }
+.step .node { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #D8132A; margin-top: 4px; background: var(--paper); position: relative; }
+.step:last-child .node { background: #D8132A; }
 .step-label { font: 600 10px/1.7 var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); }
 .step:last-child .step-label { color: #B80F26; }
 .step-text { font: 400 17px/1.55 var(--sans); grid-column: 2; }
@@ -314,9 +314,9 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 [data-ax] { translate: var(--ax, 0px) 0; }
 /* Chain steps: the ring and the connector line stay put (the line never splits); only label and text slide. */
 [data-ap] .step.ap { transform: none; }
-[data-ap] .step.ap > :not(.ring) { transform: translateX(calc((1 - var(--ap-i, 1)) * 56px)); }
+[data-ap] .step.ap > :not(.node) { transform: translateX(calc((1 - var(--ap-i, 1)) * 56px)); }
 .after-strip { padding-top: clamp(80px, 12vh, 140px); padding-bottom: clamp(80px, 12vh, 140px); }
-.after-strip .container { align-items: center; text-align: center; }
+.after-strip .ch-wrap { align-items: center; text-align: center; }
 
 /* 06 Pivot (dock) */
 .dock { position: relative; height: 250vh; background: var(--red); z-index: 30; color: var(--paper); }
@@ -330,7 +330,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .dock-caption { position: relative; height: 1.6em; }
 .dock-caption span { position: absolute; left: 0; top: 0; font: 600 11px/1.6 var(--sans); letter-spacing: .22em; text-transform: uppercase; color: var(--paper); white-space: nowrap; }
 .after-dock { padding-top: clamp(80px, 12vh, 140px); }
-.after-dock .container { align-items: center; text-align: center; gap: 28px; }
+.after-dock .ch-wrap { align-items: center; text-align: center; gap: 28px; }
 
 /* 07-13 pinned scene */
 .scene { view-timeline: --scene; max-width: 1800px; margin: clamp(60px, 8vh, 100px) auto 0; padding: 0 var(--scene-gutter); display: grid; grid-template-columns: clamp(280px, 25vw, 400px) minmax(0, 1fr); gap: 0 clamp(40px, 4.5vw, 88px); }

@@ -53,6 +53,12 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     const expected = r.heroBottom - (r.frameW * 0.27 + 10);
     check(`${tag} hero band ends where its formula says (${Math.round(r.bandEnd)} vs ${Math.round(expected)})`, Math.abs(r.bandEnd - expected) <= 2);
   }
+  if (w === 1440) {
+    // Article class names must not collide with Tailwind utilities ('ring' and 'container' once did).
+    const c = await page.evaluate(() => ({ shadows: [...document.querySelectorAll('.step .node, .rail .halo')].map((e) => getComputedStyle(e).boxShadow), width: Math.max(...[...document.querySelectorAll('.ch-wrap')].map((e) => e.offsetWidth)) }));
+    check(`${tag} no stray outline on chain or rail circles`, c.shadows.length > 0 && c.shadows.every((x) => x === 'none'));
+    check(`${tag} chapter column is 1240px (${c.width})`, c.width === 1240);
+  }
   await page.close();
 }
 

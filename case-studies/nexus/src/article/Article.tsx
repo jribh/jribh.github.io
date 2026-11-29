@@ -35,7 +35,7 @@ function Frame() {
       <nav class="rail" aria-label="Chapters">
         {CHAPTERS.map(([sec, label], i) => (
           <button key={sec} type="button" data-rail={sec} class={i === 0 ? "is-active" : undefined} aria-label={label}>
-            <span class="ring" />
+            <span class="halo" />
             <span class="dot" />
             <span class="tip">{label}</span>
           </button>
