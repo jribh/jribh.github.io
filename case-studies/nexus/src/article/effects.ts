@@ -119,7 +119,7 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
   const track = root.querySelector<HTMLElement>(".strip-track")!;
   const cards = [...root.querySelectorAll<HTMLElement>("[data-ap]")];
   let top = 0, travel = 0, d = 0;
-  let cardGeo: { left: number; width: number; kids: HTMLElement[]; axEl: HTMLElement | null; minAx: number }[] = [];
+  let cardGeo: { left: number; width: number; kids: { el: HTMLElement; left: number }[]; axEl: HTMLElement | null; minAx: number }[] = [];
   add({
     el: root,
     measure() {
@@ -140,7 +140,14 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
           minAx = Math.min(0, -(axEl.getBoundingClientRect().left - r.left - 16));
           axEl.style.removeProperty("--ap-i");
         }
-        return { left: r.left - trackLeft, width: r.width, kids: [...c.querySelectorAll<HTMLElement>(".ap")], axEl, minAx: Math.max(-110, minAx) };
+        // Each item's own resting left edge (slide-in off), so its fade starts from 0 when it reaches the screen.
+        const kids = [...c.querySelectorAll<HTMLElement>(".ap")].map((el) => {
+          el.style.setProperty("--ap-i", "1");
+          const left = el.getBoundingClientRect().left - trackLeft;
+          el.style.removeProperty("--ap-i");
+          return { el, left };
+        });
+        return { left: r.left - trackLeft, width: r.width, kids, axEl, minAx: Math.max(-110, minAx) };
       });
     },
     frame(y) {
@@ -150,10 +157,13 @@ function strip(root: HTMLElement, hold: number, offsets: number[], ax: number) {
       const span = 1 - offsets[offsets.length - 1];
       for (const g of cardGeo) {
         const left = g.left - shift;
-        const ap = reduced() ? 1 : clamp01((vw - left) / (0.62 * vw));
+        // animations.md's --ap, measured from each item's own left edge rather than the card's (owner's note:
+        // items fade in from 0), then staggered by `offsets`.
         g.kids.forEach((kid, j) => {
           const off = offsets[Math.min(j, offsets.length - 1)];
-          kid.style.setProperty("--ap-i", String(clamp01((ap - off) / span)));
+          // A 40%-of-screen window (not 62%): measured per item, the last card's steps must still finish on screen.
+          const ap = reduced() ? 1 : clamp01((vw - (kid.left - shift)) / (0.4 * vw));
+          kid.el.style.setProperty("--ap-i", String(clamp01((ap - off) / span)));
         });
         if (g.axEl) {
           const v = Math.max(g.minAx, Math.min(110, (left + g.width / 2 - vw / 2) * ax));
@@ -395,7 +405,7 @@ const request = () => {
 export function startEffects() {
   document.querySelectorAll<HTMLElement>('[data-pivot="words"]').forEach(wordsPivot);
   document.querySelectorAll<HTMLElement>('[data-pivot="dock"]').forEach(dockPivot);
-  document.querySelectorAll<HTMLElement>('[data-strip="research"]').forEach((s) => strip(s, 0.04, [0, 0.17, 0.17, 0.34, 0.51, 0.51], -0.1));
+  document.querySelectorAll<HTMLElement>('[data-strip="research"]').forEach((s) => strip(s, 0.04, [0, 0.1, 0, 0.17, 0.34, 0.51], -0.1));
   document.querySelectorAll<HTMLElement>('[data-strip="learnings"]').forEach((s) => strip(s, 0.06, [0, 0.2], -0.12));
   document.querySelectorAll<HTMLElement>("[data-slider]").forEach(slider);
   document.querySelectorAll<HTMLElement>("[data-scene]").forEach(scene);

@@ -330,7 +330,7 @@ export function AfterDock() {
     <section class="after-dock" data-sec="s06">
       <div class="container">
         <P center>They were 2 of the 3 panels everyone saw first, so the rest of the redesign would sit inside the structure they set.</P>
-        <P center>
+        <P cls="lead" center>
           So what does a dashboard look like when every control sits next to what it changes? I iterated on and prototyped the main flows. The redesign came down to 6 moves:
         </P>
       </div>
