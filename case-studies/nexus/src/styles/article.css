@@ -431,7 +431,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 
 /* Demo slots */
 .demo-slot { position: relative; width: 100%; height: 100%; }
-.demo-frame-inset { position: absolute; inset: 0; border: 1px solid rgba(216, 19, 42, .35); }
+.demo-frame-inset { position: absolute; inset: 0; border: 1px solid rgba(216, 19, 42, .35); z-index: 2; pointer-events: none; }
 
 /* 8. Small screens */
 @media (max-width: 900px) {

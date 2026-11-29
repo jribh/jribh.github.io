@@ -1,0 +1,6 @@
+/* Cascade order: article styles sit below Tailwind's layers, so element rules in the article
+   (button, a, h*) never override utilities inside the Nexus demos. */
+@layer article, theme, base, components, utilities;
+@import "./keyframes.css";
+@import "./article.css" layer(article);
+@import "./nexus.css";

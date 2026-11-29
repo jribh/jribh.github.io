@@ -246,7 +246,7 @@ function scene(root: HTMLElement) {
     el: growing,
     measure() { top = docTop(growing); h = growing.offsetHeight; },
     frame(y) {
-      const p = clamp01((y + vh / 2 - top) / h);
+      const p = clamp01((y - top) / (h - vh));
       const ph = Math.min(3, Math.floor(p * 4));
       if (ph !== phase) {
         phase = ph;

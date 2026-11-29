@@ -1,0 +1,97 @@
+/* The Nexus prototype's look (demo.md §4, nexus_ui.md §1). Tailwind 4 utilities; reset scoped to .nexus-root. */
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "../nexus";
+
+@theme inline {
+  --color-nx-canvas: var(--nx-canvas);
+  --color-nx-surface: var(--nx-surface);
+  --color-nx-surface-2: var(--nx-surface-2);
+  --color-nx-surface-3: var(--nx-surface-3);
+  --color-nx-tab-bar: var(--nx-tab-bar);
+  --color-nx-line: var(--nx-line);
+  --color-nx-line-strong: var(--nx-line-strong);
+  --color-nx-fg: var(--nx-fg);
+  --color-nx-fg-3: var(--nx-fg-3);
+  --color-nx-ink: var(--nx-ink);
+  --color-nx-ink-fg: var(--nx-ink-fg);
+  --color-nx-grid: var(--nx-grid);
+  --color-nx-series-tint: var(--nx-series-tint);
+  --color-nx-shadow: var(--nx-shadow-color);
+  --color-nx-host: var(--nx-host);
+  --text-nx-10: 10px;
+  --text-nx-11: 11px;
+  --text-nx-12: 12px;
+  --text-nx-13: 13px;
+  --text-nx-14: 14px;
+  --text-nx-16: 16px;
+  --text-nx-20: 20px;
+  --shadow-nx-pop: 6px 6px 0 0 var(--nx-shadow-color);
+}
+
+.nexus-root {
+  --nx-canvas: #ece6db;
+  --nx-surface: #ece6db;
+  --nx-surface-2: #ead2ca;
+  --nx-surface-3: #e5c5ba;
+  --nx-tab-bar: #ebd9d0;
+  --nx-line: #e3878b;
+  --nx-line-strong: #d8132a;
+  --nx-fg: #b80f26;
+  --nx-fg-3: #c54553;
+  --nx-ink: #d8132a;
+  --nx-ink-fg: #ece6db;
+  --nx-grid: #e8bbb7;
+  --nx-series-tint: #e9c9c2;
+  --nx-shadow-color: #e7b7b4;
+  --nx-host: #1c1917;
+  --nx-axis: #d8132a;
+  font-family: 'Archivo Variable', Archivo, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--nx-fg);
+  background: var(--nx-canvas);
+  -webkit-font-smoothing: antialiased;
+  text-align: left;
+  letter-spacing: normal;
+}
+/* Red host bar on the "before" side of sliders. */
+.nexus-root.nx-host-red { --nx-host: var(--nx-ink); }
+
+@layer base {
+  .nexus-root *, .nexus-root ::before, .nexus-root ::after { box-sizing: border-box; margin: 0; padding: 0; border: 0 solid; }
+  .nexus-root button, .nexus-root input, .nexus-root textarea, .nexus-root select {
+    font: inherit; color: inherit; background: transparent; letter-spacing: inherit; text-transform: none;
+  }
+  .nexus-root button { cursor: pointer; text-align: inherit; }
+  .nexus-root button:disabled { cursor: default; }
+  .nexus-root input::placeholder, .nexus-root textarea::placeholder { color: var(--nx-fg-3); opacity: 1; }
+  .nexus-root input:focus, .nexus-root textarea:focus, .nexus-root button:focus { outline: none; }
+  .nexus-root :focus-visible { outline: 2px solid rgb(216 19 42 / 0.45); outline-offset: 1px; }
+  .nexus-root svg { display: block; }
+  .nexus-root a { color: inherit; text-decoration: none; }
+  .nexus-root table { border-collapse: collapse; }
+}
+
+.nx-num { font-variant-numeric: tabular-nums; }
+.nx-scroll { scrollbar-width: thin; scrollbar-color: #d8132a transparent; }
+.nx-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.nx-scroll::-webkit-scrollbar-thumb { background: #d8132a; }
+
+/* Widget hover affordances (opacity 0 until hover / focus / open popover). */
+.nx-widget .nx-hover-only { opacity: 0; transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1); }
+.nx-widget:hover .nx-hover-only, .nx-widget:focus-within .nx-hover-only, .nx-widget[data-hover] .nx-hover-only, .nx-widget .nx-hover-only[data-open] { opacity: 1; }
+.nx-pill .nx-pill-x { opacity: 0; }
+.nx-pill:hover .nx-pill-x, .nx-pill:focus-within .nx-pill-x { opacity: 1; }
+.nx-tab-x { visibility: hidden; }
+.nx-tab:hover .nx-tab-x, .nx-tab[data-active] .nx-tab-x { visibility: visible; }
+
+@keyframes nx-pulse { 50% { opacity: .5; } }
+.nx-pulse { animation: nx-pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+/* Demo stage (demo.md §2). */
+.nx-stage { position: relative; overflow: hidden; width: 100%; height: 100%; }
+.nx-stage > .nexus-root { position: absolute; left: 0; top: 0; transform-origin: top left; }
+.nx-stage.nx-animate > .nexus-root { transition: transform 900ms cubic-bezier(.2, .7, .2, 1); }
+html[data-motion="reduced"] .nx-stage > .nexus-root { transition: none; }

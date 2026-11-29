@@ -41,9 +41,11 @@ await page.goto(`http://localhost:${port}/nexus/${reduced ? "?motion=reduced" : 
 await page.evaluate(() => document.fonts.ready);
 await page.waitForTimeout(600);
 
+const evalJs = flag("--eval", "");
 const shoot = async (name, y) => {
   await page.evaluate((y) => window.scrollTo(0, y), y);
-  await page.waitForTimeout(reduced ? 250 : 900);
+  if (evalJs) { await page.waitForTimeout(300); await page.evaluate(evalJs); }
+  await page.waitForTimeout(Number(flag("--wait", reduced ? 250 : 900)));
   await page.screenshot({ path: join(out, `${name}.png`) });
 };
 
