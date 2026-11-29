@@ -42,7 +42,7 @@ function Frame() {
         ))}
       </nav>
       {/* Portfolio addition: the only element not in the reference article. */}
-      <a class="back-link on-red" href="../index.htm#project=nexus" data-back>
+      <a class="back-link on-red" href="../#project=nexus" data-back>
         ← All projects
       </a>
     </>

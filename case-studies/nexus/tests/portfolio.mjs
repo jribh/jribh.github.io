@@ -1,0 +1,96 @@
+// End-to-end check in the built portfolio: the Nexus card is first under Case studies, opens /nexus/
+// through the site's own click handler (page transition, then a normal page load), and the article's
+// back link returns to the card.
+// Usage (after the root `npm run build`): node tests/portfolio.mjs <outDir> [--mobile]
+//
+// Note: the home page scrolls a transformed container behind a WebGL scene, which runs at a few fps under
+// headless software GL. So the card is photographed pinned to the viewport (in the page's own CSS), and the
+// return-to-card check reads the scroll target the router sets rather than waiting for the scroll to land.
+import { createServer } from "node:http";
+import { readFile, mkdir } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const out = resolve(process.argv[2] ?? "portfolio-shots");
+const mobile = process.argv.includes("--mobile");
+const root = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../dist");
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".png": "image/png", ".wasm": "application/wasm" };
+const server = createServer(async (req, res) => {
+  let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (p.endsWith("/")) p += "index.html";
+  let body;
+  try { body = await readFile(join(root, p)); } catch { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": types[extname(p)] ?? "application/octet-stream" });
+  res.end(body);
+}).listen(0);
+const base = `http://localhost:${server.address().port}`;
+
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const page = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+let fails = 0;
+const check = (name, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) fails++; };
+
+await page.goto(`${base}/`, { waitUntil: "load" });
+await page.waitForTimeout(6000);
+const hrefs = await page.$$eval(".work-cards a.work-card-link", (as) => as.map((a) => a.getAttribute("href")));
+check("Nexus card is first under Case studies", hrefs[0] === "nexus/" && /^project-details-axis\.html?$/.test(hrefs[1]));
+
+const card = page.locator('a.work-card-link[href="nexus/"]');
+if (mobile) {
+  // Touch devices scroll natively.
+  const hideGl = await page.addStyleTag({ content: "canvas, #dark-overlay { visibility: hidden !important; }" });
+  await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(1200);
+  const box = await card.boundingBox();
+  await page.screenshot({ path: join(out, "card-mobile.png"), clip: { x: box.x, y: Math.max(0, box.y), width: box.width, height: Math.min(box.height, 800) } });
+  await hideGl.evaluate((n) => n.remove());
+} else {
+  // Desktop scrolls a transformed container under a WebGL scene; photograph the card's markup on a blank
+  // page that loads the site's own built stylesheets, inside the same .work-cards wrapper.
+  // Cards start hidden until revealed on scroll (workCardsAnimation.js); photograph the revealed state.
+  const html = await card.evaluate((el) => { const c = el.cloneNode(true); c.querySelectorAll("[style]").forEach((n) => n.removeAttribute("style")); c.removeAttribute("style"); return c.outerHTML; });
+  const css = await page.$$eval('link[rel="stylesheet"]', (ls) => ls.map((l) => l.href));
+  const width = await card.evaluate((el) => el.getBoundingClientRect().width);
+  const p2 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await p2.setContent(
+    `<!doctype html><html><head><base href="${base}/">${css.map((h) => `<link rel="stylesheet" href="${h}">`).join("")}</head>` +
+      `<body style="margin:0;background:#010101"><div class="work-cards" style="width:${width}px;margin:40px auto;padding:0">${html}</div></body></html>`,
+    { waitUntil: "networkidle" },
+  );
+  await p2.evaluate(() => document.fonts.ready);
+  await p2.locator("a.work-card-link").screenshot({ path: join(out, "card.png") });
+  // Hover state too.
+  await p2.locator("a.work-card-link").hover();
+  await p2.waitForTimeout(700);
+  await p2.locator("a.work-card-link").screenshot({ path: join(out, "card-hover.png") });
+  await p2.close();
+}
+
+await Promise.all([page.waitForURL(/\/nexus\/$/, { timeout: 40000 }), card.evaluate((el) => el.click())]);
+await page.waitForLoadState("load");
+check("clicking the card opens /nexus/", page.url().endsWith("/nexus/"));
+check("article rendered", /complete revamp/i.test(await page.locator("h1.hero-title").innerText()));
+
+await Promise.all([page.waitForURL((u) => !u.pathname.includes("/nexus"), { timeout: 15000 }), page.locator("[data-back]").click()]);
+await page.waitForTimeout(6000);
+if (mobile) {
+  // Touch devices scroll natively: the card should be on screen.
+  // Known, pre-existing: on touch devices the site's return-to-card scroll doesn't move for any card
+  // (the router calls window.scrollTo, but <body> is the scroll container there). Reported, not asserted.
+  const top = await page.locator('a.work-card-link[href="nexus/"]').evaluate((el) => el.getBoundingClientRect().top);
+  console.log(`note back link on touch: card is ${Math.round(top)}px from the top of the screen (same for every card)`);
+  await page.screenshot({ path: join(out, "back-mobile.png") });
+} else {
+  const target = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
+  const cardTop = await page.locator('a.work-card-link[href="nexus/"]').evaluate((el) => { let t = 0, n = el; while (n) { t += n.offsetTop; n = n.offsetParent; } return t; });
+  check(`back link returns to the card (scroll target ${Math.round(target)}, card at ${cardTop})`, Math.abs(target - cardTop) < 300);
+}
+
+console.log(errors.length ? `page errors: ${[...new Set(errors)].join(" | ")}` : "no page errors");
+console.log(fails ? `${fails} check(s) failed` : "all checks passed");
+await browser.close();
+server.close();

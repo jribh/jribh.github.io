@@ -12,7 +12,10 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (p.endsWith("/")) p += "index.html";
-  try { res.writeHead(200, { "content-type": types[extname(p)] ?? "" }); res.end(await readFile(join(root, p))); } catch { res.writeHead(404); res.end(); }
+  let body;
+  try { body = await readFile(join(root, p)); } catch { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": types[extname(p)] ?? "" });
+  res.end(body);
 }).listen(0);
 
 await mkdir(out, { recursive: true });

@@ -296,6 +296,7 @@ function scrollHomeToProject(projectKey) {
   if (!projectKey) return;
 
   const keyToHref = {
+    'nexus': 'nexus/',
     'axis': 'project-details-axis.htm',
     'enterprise': 'project-details-enterprise.htm',
     'spacetime': 'project-details-spacetime.htm',
@@ -324,7 +325,11 @@ function scrollHomeToProject(projectKey) {
       return;
     }
 
-    const targetTop = Math.max(0, (targetLink.offsetTop || 0) - Math.round(window.innerHeight * 0.12));
+    // offsetTop is relative to the nearest positioned ancestor (the work section), so sum the chain
+    // to get the card's position on the page.
+    let cardTop = 0;
+    for (let n = targetLink; n; n = n.offsetParent) cardTop += n.offsetTop || 0;
+    const targetTop = Math.max(0, cardTop - Math.round(window.innerHeight * 0.12));
 
     if (ss.isTouchDevice && typeof ss.animateScrollTo === 'function') {
       ss.animateScrollTo(targetTop, 900);
@@ -387,6 +392,27 @@ function setupInterceptors() {
 
       // Allow modifier-clicks to behave normally
       if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+      // Standalone case studies (the Nexus article) have their own scripts and page scroll, so they can't
+      // open in the overlay: cover with the same transition, then do a normal page load.
+      if (link.hasAttribute('data-standalone')) {
+        e.preventDefault();
+        withVenetianPageTransition(() => new Promise((resolve) => {
+          // Resolve on leaving so a back/forward-cache restore plays the reveal instead of staying covered.
+          window.addEventListener('pagehide', resolve, { once: true });
+          window.location.href = href;
+        }), {
+          slats: 18,
+          stagger: 0.025,
+          coverReverse: false,
+          revealReverse: false,
+          coverDuration: 0.9,
+          revealDuration: 1.1,
+          coverEase: 'power2.inOut',
+          revealEase: 'power2.inOut'
+        }).catch(() => { window.location.href = href; });
+        return;
+      }
 
       e.preventDefault();
 	  openProject(href, { pushState: true, animate: true }).catch((err) => {
