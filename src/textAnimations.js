@@ -52,15 +52,7 @@ class TextAnimations {
         });
       }
 
-      // Set up tagline animation to trigger independently (30% earlier = 60% - 30% = 30%)
-      if (tagline) {
-        gsap.set(tagline, { autoAlpha: 0 });
-        this.createScrollTriggerAnimation(tagline, {
-          start: 'top 82%',
-          duration: 1,
-          ease: 'expo.out',
-        });
-      }
+      // The tagline appears once BEYOND PRETTY is nearly drawn (beyondSvgAnim.js).
     }
 
     // ========== SECTION 4 ANIMATIONS ==========

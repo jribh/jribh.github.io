@@ -1,0 +1,115 @@
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+
+gsap.registerPlugin(ScrollTrigger);
+
+/**
+ * The AXIS and Enterprise cards draw their pictures as inline SVG (index.htm), so their parts can move.
+ * Scroll: details settle in while the card is uncovered (scrubbed, alongside workCardsAnimation.js), and a few
+ * layers drift at their own depth as the card passes. No zooming inside the card on scroll; the card's own
+ * reveal does that. Hover moves are CSS (styles.css, round 6), on
+ * inner groups, so they never fight the transforms set here; the heatmap's flicker is the one hover done here.
+ * Desktop only: phones show the cards' own mobile pictures.
+ */
+
+const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window);
+
+function assemble(card) {
+  return gsap.timeline({
+    defaults: { ease: 'power3.out' },
+    scrollTrigger: { trigger: card, scroller: getScroller(), start: 'top 92%', end: 'top 30%', scrub: 0.8, invalidateOnRefresh: true },
+  });
+}
+
+/** Layers marked data-depth drift against the scroll while the card is on screen (in SVG units). */
+function drift(card, layers, amount) {
+  layers.forEach((el) => {
+    const d = parseFloat(el.dataset.depth || '0') * amount;
+    gsap.fromTo(el, { y: d }, {
+      y: -d,
+      ease: 'none',
+      scrollTrigger: { trigger: card, scroller: getScroller(), start: 'top bottom', end: 'bottom top', scrub: true, invalidateOnRefresh: true },
+    });
+  });
+}
+
+function axisCard(card) {
+  const svg = card.querySelector('.axis-art');
+  if (!svg) return;
+  const cap = (side) => svg.querySelector(`.axis-cap--${side}`);
+  assemble(card)
+    .from(svg.querySelector('.axis-mark__hair'), { opacity: 0, duration: 0.4 }, 0.3)
+    .from(cap('t'), { y: 34, opacity: 0, duration: 0.45 }, 0.34)
+    .from(cap('b'), { y: -34, opacity: 0, duration: 0.45 }, 0.34)
+    .from(cap('l'), { x: 34, opacity: 0, duration: 0.45 }, 0.38)
+    .from(cap('r'), { x: -34, opacity: 0, duration: 0.45 }, 0.38)
+    .from(svg.querySelector('.axis-plus'), { opacity: 0, duration: 0.5 }, 0.42)
+    .from(svg.querySelectorAll('.axis-ui__in'), { y: 46, opacity: 0, stagger: 0.09, duration: 0.6 }, 0.2);
+  drift(card, svg.querySelectorAll('.axis-ui'), 42);
+}
+
+function enterpriseCard(card) {
+  const svg = card.querySelector('.ent-art');
+  if (!svg) return;
+  const lines = svg.querySelectorAll('.ent-line, .ent-step'); // pathLength="1"
+  const cells = gsap.utils.toArray(svg.querySelectorAll('.ent-cells rect'));
+  gsap.set(lines, { strokeDasharray: 1, strokeDashoffset: 1 });
+  assemble(card)
+    .from(svg.querySelector('.ent-grid'), { opacity: 0, duration: 0.5 }, 0)
+    .to(svg.querySelector('.ent-line'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0)
+    .to(svg.querySelector('.ent-step'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0.08)
+    .from(svg.querySelector('.ent-area'), { opacity: 0, duration: 0.6, ease: 'power1.out' }, 0.45)
+    .from(svg.querySelector('.ent-cursor'), { scaleY: 0, svgOrigin: '644.6 594', duration: 0.4 }, 0.82)
+    .from(svg.querySelector('.ent-dot'), { scale: 0, svgOrigin: '644.732 220.889', duration: 0.3, ease: 'back.out(2.4)' }, 0.98)
+    .from(svg.querySelector('.ent-future'), { opacity: 0, x: -24, duration: 0.45 }, 1.05)
+    .from(svg.querySelector('.ent-range'), { opacity: 0, y: 14, duration: 0.45 }, 0.55)
+    .from(cells, { opacity: 0, duration: 0.3, stagger: { each: 0.022, from: 'random' } }, 0.3);
+  drift(card, svg.querySelectorAll('.ent-glow, .ent-cells'), 36);
+
+  // Hover: the heatmap behaves like live data.
+  const link = card.closest('a');
+  if (!link || !window.matchMedia('(hover: hover)').matches) return () => {};
+  let live = false;
+  const flick = (cell) => {
+    if (!live) return;
+    gsap.to(cell, {
+      attr: { 'fill-opacity': gsap.utils.random(0.05, 0.5) },
+      duration: gsap.utils.random(0.3, 0.8),
+      delay: gsap.utils.random(0, 0.45),
+      ease: 'sine.inOut',
+      onComplete: () => flick(cell),
+    });
+  };
+  const start = () => { if (live) return; live = true; cells.forEach(flick); };
+  const stop = () => { live = false; gsap.to(cells, { attr: { 'fill-opacity': 0.17 }, duration: 0.6, ease: 'sine.out', overwrite: true }); };
+  link.addEventListener('mouseenter', start);
+  link.addEventListener('focus', start);
+  link.addEventListener('mouseleave', stop);
+  link.addEventListener('blur', stop);
+  return () => {
+    live = false;
+    link.removeEventListener('mouseenter', start);
+    link.removeEventListener('focus', start);
+    link.removeEventListener('mouseleave', stop);
+    link.removeEventListener('blur', stop);
+  };
+}
+
+function initWorkCardArt() {
+  const mm = gsap.matchMedia();
+  mm.add('(width > 768px) and (prefers-reduced-motion: no-preference)', () => {
+    const cleanups = [
+      ...[...document.querySelectorAll('.work-cards .work-card-axis')].map(axisCard),
+      ...[...document.querySelectorAll('.work-cards .work-card-enterprise')].map(enterpriseCard),
+    ];
+    ScrollTrigger.refresh();
+    return () => cleanups.forEach((fn) => fn && fn());
+  });
+}
+
+// After smooth scroll has set up its scroller (as workCardsAnimation.js does).
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => setTimeout(initWorkCardArt, 120));
+} else {
+  setTimeout(initWorkCardArt, 120);
+}

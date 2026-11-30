@@ -30,7 +30,7 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@100;200;300;400;500;600;700&family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,100..900,0..100,0..1&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wdth,wght@62..125,500..700&family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,100..900,0..100,0..1&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="src/styles.css">
 </head>
 <body class="project-details-page">
@@ -44,12 +44,9 @@
     </header>
 
     <main class="project-details-content">
-        <a class="btn-link text-label pd-back-button pd-back-button-fixed" href="./index.htm#project=song-lyrics">
-            <img src="src/assets/arrow-left.svg" alt="" />ALL PROJECTS
-        </a>
         <img class="project-details-gradient" src="src/assets/song-details-gradient.svg" alt="" aria-hidden="true" />
-        <a class="btn-link text-label pd-back-button" href="./index.htm#project=song-lyrics">
-            <img src="src/assets/arrow-left.svg" alt="" />ALL PROJECTS
+        <a class="pj-btn pj-btn--back pd-back-button" href="./index.htm#project=song-lyrics" data-all-projects>
+            <span class="pj-btn__arrow" aria-hidden="true">&larr;</span>All projects
         </a>
         <h1 class="pd-type-h1">Creating Data Art From Emotional Aspects of Song Lyrics</h1>
         <p class="pd-type-subheader">
@@ -154,21 +151,18 @@
                 Check out the detailed <a href="https://drive.google.com/file/d/1-Ys7UImEbIsegC_psVO16tX7UKdIwxtG/view?usp=sharing" target="_blank" rel="noopener" class="contact-footer__link">project report</a>.
             </p>
 
-            <div class="pd-project-nav">
-                <a class="btn-link text-label" href="./project-details-tata-neu.htm">
-                    <img src="src/assets/arrow-left.svg" alt="" />PREVIOUS PROJECT
+            <nav class="pj-nav pd-project-nav" aria-label="More projects">
+                <a class="pj-nav__link pj-nav__link--prev" href="./project-details-tata-neu.htm">
+                    <span class="pj-nav__kicker"><span aria-hidden="true">&larr;</span> Previous project</span>
                 </a>
-                <a class="btn-link text-label" href="./project-details-remote-touch.htm">
-                    NEXT PROJECT<img src="src/assets/arrow-right-main.svg" alt="" />
+                <a class="pj-nav__link pj-nav__link--next" href="./project-details-remote-touch.htm">
+                    <span class="pj-nav__kicker">Next project <span aria-hidden="true">&rarr;</span></span>
                 </a>
-            </div>
+            </nav>
         </section>
     </main>
 
     <div class="bottom-bar">
-        <div class="bottom-bar__left">
-            <canvas id="music-visualizer" class="bottom-bar__visualizer" width="160" height="96"></canvas>
-        </div>
         <div class="bottom-bar__right">
             <a href="https://www.linkedin.com/in/jribh-shandilya-820361125/" target="_blank" rel="noopener" class="bottom-bar__social" aria-label="LinkedIn">
                 <img src="src/assets/linkedin.svg" alt="LinkedIn" class="bottom-bar__icon" />
@@ -180,6 +174,6 @@
     </div>
 
     <script type="module" src="./src/cursor.js"></script>
-    <script type="module" src="./src/projectBackButton.js"></script>
+    <script type="module" src="./src/projectPage.js"></script>
 </body>
 </html>

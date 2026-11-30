@@ -1,25 +1,15 @@
 import { gsap } from 'gsap';
-import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import beyondSvgUrl from 'url:./assets/beyond_svg.svg';
 import prettySvgUrl from 'url:./assets/pretty_svg.svg';
 import beyondBaseUrl from 'url:./assets/beyond_base.svg';
 import prettyBaseUrl from 'url:./assets/pretty_base.svg';
 
-gsap.registerPlugin(ScrollTrigger);
 
 // ============================================================================
 // CONFIGURABLE ANIMATION PARAMETERS
 // Change these values to adjust letter animation timing (in seconds)
 // Speed increased by 50% (all durations and delays divided by 1.5)
 // ============================================================================
-
-// Animation loop configuration
-const ANIMATION_LOOP_CONFIG = {
-  // Percentage of text to keep visible when reversing (0 to 1, where 1 = 100%)
-  reverseStopPercent: 0.65,
-  // Pause duration between full draw and reverse (in seconds)
-  pauseDuration: 6
-};
 
 const BEYOND_ANIMATION_CONFIG = {
   // Loop interval (yoyo forward and reverse, no gap)
@@ -118,7 +108,6 @@ const PRETTY_ANIMATION_CONFIG = {
 // Export config for easy runtime tweaking via console
 window.BEYOND_ANIMATION_CONFIG = BEYOND_ANIMATION_CONFIG;
 window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
-window.ANIMATION_LOOP_CONFIG = ANIMATION_LOOP_CONFIG;
 
 // Load SVG from URL
 async function loadSVG(url) {
@@ -262,302 +251,102 @@ async function initBeyondAnimation() {
     container.appendChild(beyondBaseSvg);
     container.appendChild(prettyBaseSvg);
 
-    // Set up beautiful GSAP scroll-triggered fade-in animation for the SVG container
-    // This animates the container itself, separate from the path/mask animations
-    gsap.set(container, { autoAlpha: 0, y: 32, filter: 'blur(8px)' });
-    
-    // Get scroller based on smooth scroll state
-    const getScroller = () => {
-      return (window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window;
-    };
-    
-    // Mobile-responsive trigger: trigger further up (60%) on mobile (<=768px), 75% on desktop
-    const isMobile = window.innerWidth <= 768;
-    const triggerStart = isMobile ? 'top 60%' : 'top 75%';
-    
-    ScrollTrigger.create({
-      trigger: container,
-      start: triggerStart,
-      scroller: getScroller(),
-      onEnter: () => {
-        // Beautiful fade-in animation matching the site's aesthetic
-        gsap.to(container, {
-          autoAlpha: 1,
-          y: 0,
-          filter: 'blur(0px)',
-          duration: 1.2,
-          ease: 'expo.out',
-          overwrite: 'auto'
-        });
-      },
-      onLeaveBack: () => {
-        // Fade out when scrolling back up
-        gsap.to(container, {
-          autoAlpha: 0,
-          y: 32,
-          filter: 'blur(8px)',
-          duration: 0.6,
-          ease: 'power2.in',
-          overwrite: 'auto'
-        });
-      }
-    });
+    // ------------------------------------------------------------------
+    // Scroll-built: the words draw themselves as section 2 scrolls into view and undraw on the way back.
+    // Each stroke keeps its place in the old timed sequence (BEYOND first, PRETTY overlapping), mapped onto
+    // scroll progress. The gradients slide into place with it, and the tagline appears at ~90%.
+    // ------------------------------------------------------------------
+    const collect = (mask, ids) => Object.fromEntries(ids.map((id) => [id, mask.querySelector('#' + id)]));
+    const beyondPaths = collect(beyondMaskElement, ['b_left', 'b_right', 'e_left', 'e_middle', 'y', 'o_left', 'o_right', 'n', 'd_left', 'd_right']);
+    const prettyPaths = collect(prettyMaskElement, ['p_left', 'p_right', 'r_left', 'r_right', 'e_left', 'e_middle', 't_1', 't_2', 'y']);
 
-    // Get all the paths to animate for BEYOND (from the mask)
-    const beyondPaths = {
-      b_left: beyondMaskElement.querySelector('#b_left'),
-      b_right: beyondMaskElement.querySelector('#b_right'),
-      e_left: beyondMaskElement.querySelector('#e_left'),
-      e_middle: beyondMaskElement.querySelector('#e_middle'),
-      y: beyondMaskElement.querySelector('#y'),
-      o_left: beyondMaskElement.querySelector('#o_left'),
-      o_right: beyondMaskElement.querySelector('#o_right'),
-      n: beyondMaskElement.querySelector('#n'),
-      d_left: beyondMaskElement.querySelector('#d_left'),
-      d_right: beyondMaskElement.querySelector('#d_right')
-    };
-
-    // Get all the paths to animate for PRETTY (from the mask)
-    const prettyPaths = {
-      p_left: prettyMaskElement.querySelector('#p_left'),
-      p_right: prettyMaskElement.querySelector('#p_right'),
-      r_left: prettyMaskElement.querySelector('#r_left'),
-      r_right: prettyMaskElement.querySelector('#r_right'),
-      e_left: prettyMaskElement.querySelector('#e_left'),
-      e_middle: prettyMaskElement.querySelector('#e_middle'),
-      t_1: prettyMaskElement.querySelector('#t_1'),
-      t_2: prettyMaskElement.querySelector('#t_2'),
-      y: prettyMaskElement.querySelector('#y')
-    };
-
-    // Set up stroke-dasharray for path animation (BEYOND mask paths)
-    Object.values(beyondPaths).forEach(path => {
-      if (path) {
+    const strokes = [];
+    const addStrokes = (paths, cfg) => {
+      Object.entries(paths).forEach(([key, path]) => {
+        if (!path || !cfg[key]) return;
         const length = path.getTotalLength();
         path.style.strokeDasharray = length;
         path.style.strokeDashoffset = length;
-        // Ensure paths are visible in mask (white stroke)
         path.style.fill = 'none';
         path.style.stroke = 'white';
         path.style.strokeWidth = '30';
-      }
-    });
-
-    // Set up stroke-dasharray for path animation (PRETTY mask paths)
-    Object.values(prettyPaths).forEach(path => {
-      if (path) {
-        const length = path.getTotalLength();
-        path.style.strokeDasharray = length;
-        path.style.strokeDashoffset = length;
-        // Ensure paths are visible in mask (white stroke)
-        path.style.fill = 'none';
-        path.style.stroke = 'white';
-        path.style.strokeWidth = '30';
-      }
-    });
-
-    // Create the animation timeline for BEYOND
-    function createBeyondTimeline(reverse = false, stopAtPercent = 0) {
-      const tl = gsap.timeline();
-      const cfg = BEYOND_ANIMATION_CONFIG.paths;
-
-      // Animate each path with configurable timing
-      Object.keys(beyondPaths).forEach(key => {
-        const path = beyondPaths[key];
-        if (path && cfg[key]) {
-          const pathLength = path.getTotalLength();
-          // If reverse, stop at the specified percent (e.g., 0.2 = 20% visible = 80% offset)
-          const targetOffset = reverse ? (pathLength * (1 - stopAtPercent)) : 0;
-          
-          tl.to(path, {
-            strokeDashoffset: targetOffset,
-            duration: cfg[key].duration,
-            ease: 'power2.inOut'
-          }, cfg[key].delay);
-        }
+        strokes.push({ path, length, delay: cfg[key].delay, duration: cfg[key].duration });
       });
+    };
+    addStrokes(beyondPaths, BEYOND_ANIMATION_CONFIG.paths);
+    addStrokes(prettyPaths, PRETTY_ANIMATION_CONFIG.paths);
+    const total = Math.max(...strokes.map((t) => t.delay + t.duration));
 
-      return tl;
-    }
+    // Gradients: slide each along its own direction, from "mostly the darker colour" to where Figma has it.
+    const gradients = [...beyondBaseSvg.querySelectorAll('linearGradient'), ...prettyBaseSvg.querySelectorAll('linearGradient')].map((g) => {
+      const v = ['x1', 'y1', 'x2', 'y2'].map((k) => parseFloat(g.getAttribute(k)) || 0);
+      return { g, v };
+    });
+    const GRADIENT_SHIFT = 0.7;
 
-    // Create the animation timeline for PRETTY
-    function createPrettyTimeline(reverse = false, stopAtPercent = 0) {
-      const tl = gsap.timeline();
-      const cfg = PRETTY_ANIMATION_CONFIG.paths;
-
-      // Animate each path with configurable timing
-      Object.keys(prettyPaths).forEach(key => {
-        const path = prettyPaths[key];
-        if (path && cfg[key]) {
-          const pathLength = path.getTotalLength();
-          // If reverse, stop at the specified percent (e.g., 0.2 = 20% visible = 80% offset)
-          const targetOffset = reverse ? (pathLength * (1 - stopAtPercent)) : 0;
-          
-          tl.to(path, {
-            strokeDashoffset: targetOffset,
-            duration: cfg[key].duration,
-            ease: 'power2.inOut'
-          }, cfg[key].delay);
-        }
-      });
-
-      return tl;
-    }
-
-    // Main animation controller
-    let animationState = {
-      isRunning: false,
-      isReverse: false,
-      masterTimeline: null
+    const tagline = document.querySelector('.content-section[data-section="2"] .section-tagline');
+    if (tagline) gsap.set(tagline, { autoAlpha: 0, y: 24, filter: 'blur(6px)' });
+    let taglineShown = false;
+    const showTagline = (show) => {
+      if (!tagline || show === taglineShown) return;
+      taglineShown = show;
+      gsap.to(tagline, show
+        ? { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out', overwrite: 'auto' }
+        : { autoAlpha: 0, y: 24, filter: 'blur(6px)', duration: 0.5, ease: 'power2.in', overwrite: 'auto' });
     };
 
-    // Create and run the yoyo animation loop with pause
-    function runAnimationLoop() {
-      if (animationState.isRunning) return;
-      
-      animationState.isRunning = true;
-      animationState.isReverse = false;
+    const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-      // Create master timeline that runs forward, pauses, then reverses to 20% seamlessly
-      const masterTl = gsap.timeline({
-        onComplete: () => {
-          // Animation complete, reset for next loop
-          animationState.isRunning = false;
-          // Schedule next loop to start immediately for smooth yoyo
-          setTimeout(() => {
-            runAnimationLoop();
-          }, 0);
-        }
-      });
-
-      // Add forward animations
-      const beyondForwardTl = createBeyondTimeline(false);
-      const prettyForwardTl = createPrettyTimeline(false);
-      
-      masterTl.add(beyondForwardTl, 0);
-      masterTl.add(prettyForwardTl, 0);
-
-      // Calculate total duration of forward animation
-      const beyondDuration = beyondForwardTl.duration();
-      
-      // Add 8-second pause after forward animation completes
-      const pauseDuration = ANIMATION_LOOP_CONFIG.pauseDuration;
-      
-      // Add reverse animations that stop at configured percent visible (80% offset)
-      const beyondReverseTl = createBeyondTimeline(true, ANIMATION_LOOP_CONFIG.reverseStopPercent);
-      const prettyReverseTl = createPrettyTimeline(true, ANIMATION_LOOP_CONFIG.reverseStopPercent);
-      
-      masterTl.add(beyondReverseTl, beyondDuration + pauseDuration);
-      masterTl.add(prettyReverseTl, beyondDuration + pauseDuration);
-      
-      // Immediately add forward animation again at the end (seamless loop, no pause)
-      const reverseDuration = beyondReverseTl.duration();
-      const beyondForwardTl2 = createBeyondTimeline(false);
-      const prettyForwardTl2 = createPrettyTimeline(false);
-      
-      masterTl.add(beyondForwardTl2, beyondDuration + pauseDuration + reverseDuration);
-      masterTl.add(prettyForwardTl2, beyondDuration + pauseDuration + reverseDuration);
-
-      animationState.masterTimeline = masterTl;
-    }
-
-    // Stop the animation
-    function stopAnimation() {
-      if (animationState.masterTimeline) {
-        animationState.masterTimeline.kill();
-        animationState.masterTimeline = null;
+    // p: drawing progress; reveal: the tagline's own progress (it keeps its original timing).
+    const render = (p, reveal = p) => {
+      const t = p * total;
+      for (const s of strokes) {
+        const local = easeInOut(clamp01((t - s.delay) / s.duration));
+        s.path.style.strokeDashoffset = String(s.length * (1 - local));
       }
-      animationState.isRunning = false;
-    }
-
-    // Start animation when Section 2 comes into view
-    // For desktop: hook into smoothScroll snap callback
-    // For mobile: use Intersection Observer
-    const section2 = document.querySelector('.content-section[data-section="2"]');
-    
-    // Track if animation has been triggered
-    let animationTriggered = false;
-    
-  // Mobile/touch device: IntersectionObserver + scroll fallback for iOS
-  const IS_TOUCH = (window.smoothScroll && window.smoothScroll.isTouchDevice) ||
-           (typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) ||
-           (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
-  if (IS_TOUCH) {
-      if (section2) {
-        const observer = new IntersectionObserver((entries) => {
-          for (const entry of entries) {
-            if (!animationTriggered) {
-              // Use boundingClientRect approach as a fallback when intersectionRatio is unreliable (some iOS cases)
-              const ratioOkay = entry.intersectionRatio >= 0.28; // lower threshold
-              const bounds = entry.boundingClientRect;
-              const vh = window.innerHeight || document.documentElement.clientHeight;
-              const pixelVisible = Math.min(vh, Math.max(0, vh - Math.max(bounds.top, 0))); // crude visible height estimate
-              const pixelThresholdOkay = pixelVisible >= vh * 0.28; // at least 28% of viewport height
-              if ((entry.isIntersecting && ratioOkay) || pixelThresholdOkay) {
-                animationTriggered = true;
-                runAnimationLoop();
-                break;
-              }
-            }
-          }
-        }, {
-          threshold: [0.1, 0.2, 0.28, 0.35, 0.5]
-        });
-        observer.observe(section2);
-
-        // Fallback: if user has scrolled past 70% of first viewport but observer hasn't fired, start animation
-        const touchFallbackCheck = () => {
-          if (!animationTriggered) {
-            const y = window.scrollY || document.documentElement.scrollTop || 0;
-            if (y > window.innerHeight * 0.7) {
-              animationTriggered = true;
-              runAnimationLoop();
-            }
-          }
-        };
-        window.addEventListener('scroll', touchFallbackCheck, { passive: true });
-        // Safety timeout: trigger if not started after 6s and user has interacted
-        setTimeout(() => {
-          if (!animationTriggered) {
-            const y = window.scrollY || document.documentElement.scrollTop || 0;
-            if (y > window.innerHeight * 0.4) {
-              animationTriggered = true;
-              runAnimationLoop();
-            }
-          }
-        }, 6000);
+      const k = (1 - p) * GRADIENT_SHIFT;
+      for (const { g, v } of gradients) {
+        const dx = (v[2] - v[0]) * k, dy = (v[3] - v[1]) * k;
+        g.setAttribute('x1', v[0] + dx); g.setAttribute('y1', v[1] + dy);
+        g.setAttribute('x2', v[2] + dx); g.setAttribute('y2', v[3] + dy);
       }
-  } else {
-      // Desktop: Hook into the smoothScroll snap callback
-      const originalScrollTo = window.smoothScroll.scrollTo;
-      window.smoothScroll.scrollTo = function(target, duration, onComplete) {
-        // Check if this is the Section 2 snap
-        const section2Top = section2 ? section2.offsetTop : window.innerHeight;
-        
-        const isSection2Snap = Math.abs(target - section2Top) < 1;
-        
-        // Call original scrollTo
-        const wrappedCallback = () => {
-          if (isSection2Snap && !animationTriggered) {
-            // Start animation when snap completes
-            animationTriggered = true;
-            runAnimationLoop();
-          }
-          if (typeof onComplete === 'function') {
-            onComplete();
-          }
-        };
-        
-        return originalScrollTo.call(this, target, duration, wrappedCallback);
-      };
-    }
-
-    // Expose controls for debugging
-    window.beyondAnimationControls = {
-      start: runAnimationLoop,
-      stop: stopAnimation,
-      getState: () => animationState
+      // A light fade at the very start, so the first strokes don't pop.
+      container.style.opacity = String(clamp01(p * 6));
+      if (reveal >= 0.9) showTagline(true);
+      else if (reveal < 0.84) showTagline(false);
     };
+
+    const getY = () => {
+      const ss = window.smoothScroll;
+      if (ss && !ss.isTouchDevice && typeof ss.scrollCurrent === 'number') return ss.scrollCurrent;
+      return window.scrollY || 0;
+    };
+    const topOf = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
+
+    // Built from when the words' centre is near the bottom of the screen until it's just below the middle.
+    let lastY = -1, lastH = -1, lastP = -1, lastReveal = false;
+    const tick = () => {
+      requestAnimationFrame(tick);
+      if (window.__projectOverlayOpen) return;
+      const y = getY(), vh = window.innerHeight;
+      if (y === lastY && vh === lastH) return;
+      lastY = y; lastH = vh;
+      const centre = topOf(container) + container.offsetHeight / 2 - y;
+      // The drawing spreads over a longer stretch of scroll and slows a little as it completes (a gentle
+      // logarithmic curve): the first strokes lead, the rest keep pace with the scroll until the section arrives.
+      const q = clamp01((vh * 0.98 - centre) / (vh * 0.8));
+      const p = window.__reducedMotion ? 1 : Math.log1p(2 * q) / Math.log(3);
+      const reveal = clamp01((vh * 0.98 - centre) / (vh * 0.42));
+      if (Math.abs(p - lastP) < 0.0005 && (reveal >= 0.9) === lastReveal) return;
+      lastP = p;
+      lastReveal = reveal >= 0.9;
+      render(p, reveal);
+    };
+    render(0);
+    requestAnimationFrame(tick);
+
+    window.beyondAnimationControls = { render };
 
   } catch (error) {
     console.error('Error loading beyond/pretty SVG animations:', error);

@@ -4,131 +4,74 @@ import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 gsap.registerPlugin(ScrollTrigger);
 
 /**
- * Work Cards Fade-in Animation
- * 
- * Animates each work card with a smooth fade-in,
- * blur reduction, and slight upward movement when scrolling into view.
- * Staggered animation for each card.
+ * Work section reveals, in the manner of the big cats grid (bigCatsReveal.js): each card is uncovered from
+ * the bottom while it settles from a slight zoom, scrubbed with the scroll. Cards side by side follow each
+ * other a little. The "+ — CASE STUDIES — +" headings draw their rules and turn in their pluses (as the
+ * Nexus case study's header rows do), and the title rises.
  */
 
-// Get scroller based on smooth scroll state
-const getScroller = () => {
-  return (window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window;
-};
+const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window);
 
-function initWorkCardsAnimation() {
-  const isMobile = window.innerWidth <= 768;
-
-  if (isMobile) {
-    // Mobile: Animate the entire work-cards container
-    const workCardsContainer = document.querySelector('.work-cards');
-    
-    if (!workCardsContainer) {
-      console.warn('No work-cards container found');
-      return;
-    }
-
-    if (workCardsContainer.dataset.workCardsAnimInit === '1') return;
-    workCardsContainer.dataset.workCardsAnimInit = '1';
-
-    // Set initial state for the container
-    gsap.set(workCardsContainer, {
-      autoAlpha: 0,
-      y: 32,
-      filter: 'blur(8px)'
-    });
-
-    ScrollTrigger.create({
-      trigger: workCardsContainer,
-      start: 'top 80%',
-      scroller: getScroller(),
-      onEnter: () => {
-        gsap.to(workCardsContainer, {
-          autoAlpha: 1,
-          y: 0,
-          filter: 'blur(0px)',
-          duration: 1.2,
-          ease: 'expo.out',
-          clearProps: 'y,transform,filter',
-          overwrite: false
-        });
-      },
-      onLeaveBack: () => {
-        gsap.to(workCardsContainer, {
-          autoAlpha: 0,
-          y: 32,
-          filter: 'blur(8px)',
-          duration: 0.6,
-          ease: 'power2.in',
-          overwrite: false
-        });
-      }
-    });
-  } else {
-    // Desktop: Animate individual cards
-    const allWorkCards = Array.from(document.querySelectorAll('.work-card'));
-    const workCardsInRows = Array.from(document.querySelectorAll('.work-card-row .work-card'));
-    const standaloneWorkCards = allWorkCards.filter((card) => !card.closest('.work-card-row'));
-
-    const targets = [...standaloneWorkCards, ...workCardsInRows];
-
-    if (!targets.length) {
-      console.warn('No work cards found');
-      return;
-    }
-
-    const triggerStart = 'top 90%';
-
-    targets.forEach((target, index) => {
-      if (target.dataset.workCardsAnimInit === '1') return;
-      target.dataset.workCardsAnimInit = '1';
-
-      // Set initial state: hidden with blur and slight downward offset
-      gsap.set(target, {
-        autoAlpha: 0,
-        y: 32,
-        filter: 'blur(8px)'
-      });
-
-      ScrollTrigger.create({
-        trigger: target,
-        start: triggerStart,
+function revealCards() {
+  const cards = gsap.utils.toArray('.work-cards .work-card');
+  cards.forEach((card) => {
+    if (card.dataset.revealInit === '1') return;
+    card.dataset.revealInit = '1';
+    const row = card.closest('.work-card-row');
+    const second = row && row.lastElementChild && row.lastElementChild.contains(card);
+    gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%' });
+    gsap.timeline({
+      defaults: { ease: 'power3.out' },
+      scrollTrigger: {
+        trigger: row || card,
         scroller: getScroller(),
-        onEnter: () => {
-          // Beautiful fade-in animation matching the site's aesthetic
-          // Stagger each card by 0.1 seconds
-          gsap.to(target, {
-            autoAlpha: 1,
-            y: 0,
-            filter: 'blur(0px)',
-            duration: 1.2,
-            ease: 'expo.out',
-            delay: index * 0.1,
-            clearProps: 'y,transform,filter',
-            overwrite: false
-          });
-        },
-        onLeaveBack: () => {
-          // Fade out when scrolling back up
-          gsap.to(target, {
-            autoAlpha: 0,
-            y: 32,
-            filter: 'blur(8px)',
-            duration: 0.6,
-            ease: 'power2.in',
-            overwrite: false
-          });
-        }
-      });
-    });
-  }
+        start: second ? 'top 88%' : 'top 94%',
+        end: second ? 'top 38%' : 'top 46%',
+        scrub: 0.8,
+        invalidateOnRefresh: true,
+      },
+    })
+      .to(card, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
+      .to(card, { scale: 1, duration: 1.1, ease: 'power2.out' }, 0);
+  });
 }
 
-// Initialize when DOM is ready
+function revealHeadings() {
+  gsap.utils.toArray('.work-heading').forEach((heading) => {
+    const pluses = heading.querySelectorAll('.work-heading__plus');
+    const rules = heading.querySelectorAll('.work-heading__rule');
+    const title = heading.querySelector('.work-heading__title');
+    gsap.set(pluses, { rotate: -180, autoAlpha: 0 });
+    gsap.set(rules[0], { scaleX: 0, transformOrigin: '100% 50%' });
+    gsap.set(rules[1], { scaleX: 0, transformOrigin: '0% 50%' });
+    gsap.set(title, { autoAlpha: 0, y: 28 });
+    gsap.timeline({
+      scrollTrigger: {
+        trigger: heading,
+        scroller: getScroller(),
+        start: 'top 92%',
+        end: 'top 60%',
+        scrub: 0.6,
+        invalidateOnRefresh: true,
+      },
+    })
+      .to(rules, { scaleX: 1, duration: 1, ease: 'power2.out' }, 0)
+      .to(pluses, { rotate: 0, autoAlpha: 1, duration: 0.8, ease: 'power2.out' }, 0.1)
+      .to(title, { autoAlpha: 1, y: 0, duration: 0.8, ease: 'power3.out' }, 0.15);
+  });
+}
+
+function initWorkCardsAnimation() {
+  revealCards();
+  revealHeadings();
+  ScrollTrigger.refresh();
+}
+
+// After smooth scroll has set up its scroller (as bigCatsReveal does).
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initWorkCardsAnimation);
+  document.addEventListener('DOMContentLoaded', () => setTimeout(initWorkCardsAnimation, 100));
 } else {
-  initWorkCardsAnimation();
+  setTimeout(initWorkCardsAnimation, 100);
 }
 
 export { initWorkCardsAnimation };

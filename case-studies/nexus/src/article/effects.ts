@@ -98,6 +98,8 @@ function dockPivot(root: HTMLElement) {
         if (name !== "widget") {
           b.style.backgroundColor = `color-mix(in srgb, #ECE6DB ${Math.round(t * 100)}%, transparent)`;
           b.style.color = `color-mix(in srgb, #D8132A ${Math.round(t * 100)}%, #ECE6DB)`;
+          // Phones set the label upright in tall boxes and flat in wide ones (article.css).
+          b.toggleAttribute("data-wide", b.offsetWidth > b.offsetHeight);
         }
       }
       bars.style.right = `${lerp(4, 30, q.qc)}%`;
@@ -241,24 +243,36 @@ function scene(root: HTMLElement) {
       });
     });
   };
-  const io = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        if (!e.isIntersecting) continue;
-        const t = e.target as HTMLElement;
-        if (t.dataset.sub !== undefined) {
-          step = Number(t.closest<HTMLElement>("[data-step]")!.dataset.step);
-          screen = Number(t.dataset.sub);
-        } else if (!t.querySelector("[data-sub]")) {
-          step = Number(t.dataset.step);
-          screen = 0;
-        }
-      }
-      apply();
+  // The current step (and screen, in 2-screen steps) is the last one whose top has passed a reading line.
+  // Desktop: the middle of the screen, and a step's 2nd screen starts halfway down its 200vh.
+  // Small screens: the text flows freely under the pinned picture (44vh), so the line sits in the middle of
+  // the text area and a 2nd screen starts at its first paragraph.
+  const small = matchMedia("(max-width: 900px)");
+  let tops: number[] = [];
+  let subTops: (number | null)[] = [];
+  const line = () => vh * (small.matches ? 0.72 : 0.5);
+  add({
+    el: root,
+    measure() {
+      tops = steps.map(docTop);
+      subTops = steps.map((s) => {
+        const t = small.matches ? s.querySelector('[data-screen="1"]') : s.querySelector('[data-sub="1"]');
+        return t ? docTop(t) : null;
+      });
     },
-    { rootMargin: "-45% 0px -45% 0px" },
-  );
-  steps.forEach((s) => (s.querySelector("[data-sub]") ? s.querySelectorAll("[data-sub]").forEach((x) => io.observe(x)) : io.observe(s)));
+    frame(y) {
+      const at = y + line();
+      let st = 0;
+      for (let i = 0; i < tops.length; i++) if (tops[i] <= at) st = i;
+      const sub = subTops[st];
+      const sc = sub != null && sub <= at ? 1 : 0;
+      if (st !== step || sc !== screen) {
+        step = st;
+        screen = sc;
+        apply();
+      }
+    },
+  });
 
   // 08 changes phase per quarter of its scroll (empty, hover, 2nd widget, 2nd page).
   const growing = steps[1];
@@ -268,7 +282,8 @@ function scene(root: HTMLElement) {
     el: growing,
     measure() { top = docTop(growing); h = growing.offsetHeight; },
     frame(y) {
-      const p = clamp01((y - top) / (h - vh));
+      // Desktop: quarters of the pinned 200vh. Small screens: quarters of the text, as it passes the reading line.
+      const p = small.matches ? clamp01((y + line() - top) / h) : clamp01((y - top) / (h - vh));
       const ph = Math.min(3, Math.floor(p * 4));
       if (ph !== phase) {
         phase = ph;
@@ -313,18 +328,29 @@ function progressFallback() {
   });
 }
 
-// ---------- Back link colour over red bands ----------
-function backLink() {
-  const link = document.querySelector<HTMLElement>("[data-back]");
-  if (!link) return;
+// ---------- Colours over red bands ----------
+// The back link, the side label and each chapter dot switch colour while a red band is behind them.
+function overRed() {
   const red = [".hero-band", ".dock", ".panel.end"].map((s) => document.querySelector<HTMLElement>(s)!).filter(Boolean);
+  const items = [...document.querySelectorAll<HTMLElement>("[data-back], .frame-label, [data-rail]")];
+  const label = document.querySelector<HTMLElement>(".frame-label");
+  const dots = document.querySelector<HTMLElement>(".rail");
+  const sizes = () => {
+    const root = document.documentElement.style;
+    if (label) root.setProperty("--label-h", `${label.offsetHeight}px`);
+    if (dots) root.setProperty("--dots-h", `${dots.offsetHeight}px`);
+  };
+  sizes();
+  document.fonts.ready.then(sizes);
+  window.addEventListener("resize", sizes, { passive: true });
   const loop = () => {
-    const y = 34, x = link.getBoundingClientRect().left + 10;
-    const onRed = red.some((el) => {
-      const r = el.getBoundingClientRect();
-      return r.top <= y && r.bottom >= y && r.left <= x && r.right >= x;
+    const bands = red.map((el) => el.getBoundingClientRect());
+    const boxes = items.map((el) => el.getBoundingClientRect());
+    items.forEach((el, i) => {
+      const b = boxes[i];
+      const x = b.left + Math.min(10, b.width / 2), y = b.top + b.height / 2;
+      el.classList.toggle("on-red", bands.some((r) => r.top <= y && r.bottom >= y && r.left <= x && r.right >= x));
     });
-    link.classList.toggle("on-red", onRed);
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
@@ -413,8 +439,7 @@ export function startEffects() {
   rail();
   countUps();
   tabs();
-  backLink();
-  document.querySelector("[data-top]")?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+  overRed();
 
   const io = new IntersectionObserver(
     (entries) => {

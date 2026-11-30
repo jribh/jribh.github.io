@@ -84,3 +84,8 @@
     width: 1.6em;
     height: 1.6em;
 }
+
+/* Phones and tablets: no custom cursor (a tap would otherwise show the circle under the finger). */
+@media (hover: none) and (pointer: coarse) {
+    .custom-cursor { display: none !important; }
+}

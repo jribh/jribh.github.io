@@ -1,0 +1,13 @@
+import { createServer } from "node:http"; import { readFile } from "node:fs/promises"; import { extname, join, resolve } from "node:path"; import { fileURLToPath } from "node:url"; import { chromium } from "playwright";
+const root = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../dist");
+const server = createServer(async (req, res) => { let p = decodeURIComponent(new URL(req.url, "http://x").pathname); if (p.endsWith("/")) p += "index.html"; let b; try { b = await readFile(join(root, p)); } catch { res.writeHead(404); res.end(); return; } res.writeHead(200, { "content-type": { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".jpg": "image/jpeg" }[extname(p)] ?? "application/octet-stream" }); res.end(b); }).listen(0);
+const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable-unsafe-swiftshader"] });
+const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+await page.goto(`http://localhost:${server.address().port}/`, { waitUntil: "load" }); await page.waitForTimeout(7000);
+const info = await page.evaluate(() => { const el = document.querySelector('a.work-card-link[href="nexus/"]'); const ss = window.smoothScroll; let top = 0, n = el; while (n) { top += n.offsetTop; n = n.offsetParent; } return { hasSS: !!ss, content: !!ss?.content, touch: ss?.isTouchDevice, docTop: top, rect: el.getBoundingClientRect().toJSON(), loading: !!document.querySelector('.loading-overlay, #loading-overlay'), bodyCls: document.body.className }; });
+console.log(JSON.stringify(info));
+await page.evaluate((y) => { const ss = window.smoothScroll; if (ss?.scrollTo) ss.scrollTo(y, 0); }, info.docTop - 120);
+await page.waitForTimeout(2500);
+console.log(JSON.stringify(await page.evaluate(() => ({ cur: window.smoothScroll?.scrollCurrent, rect: document.querySelector('a.work-card-link[href="nexus/"]').getBoundingClientRect().toJSON() }))));
+await page.screenshot({ path: process.argv[2] });
+await browser.close(); server.close();

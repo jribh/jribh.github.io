@@ -5,10 +5,6 @@ function setActive(key) {
 	const links = document.querySelectorAll('.navbar__link');
 	links.forEach((a) => a.classList.toggle('is-active', a.dataset.nav === key));
 	
-	// Update side nav dots
-	const dots = document.querySelectorAll('.side-nav__dot');
-	dots.forEach((dot) => dot.classList.toggle('is-active', dot.dataset.section === key));
-	
 	// Update navbar state (Primary vs Secondary)
 	updateNavbarState(key);
 }
@@ -76,33 +72,6 @@ function initNavbar() {
 	}
 }
 
-function initSideNav() {
-	const dots = document.querySelectorAll('.side-nav__dot');
-	if (!dots.length) return;
-
-	dots.forEach((dot) => {
-		dot.addEventListener('click', (e) => {
-			e.preventDefault();
-			const section = dot.dataset.section;
-			setActive(section);
-			// Navigate to the section using smooth scroll
-			const target = document.querySelector(`[href="#${section}"]`);
-			if (target) {
-				target.click();
-			} else {
-				location.hash = section;
-			}
-		});
-		
-		dot.addEventListener('keydown', (e) => {
-			if (e.key === 'Enter' || e.key === ' ') {
-				e.preventDefault();
-				dot.click();
-			}
-		});
-	});
-}
-
 function initScrollbar() {
 	let scrollTimeout;
 	let rafPending = false;
@@ -164,157 +133,79 @@ function initScrollbar() {
 	requestAnimationFrame(monitorScroll);
 }
 
-import { updateVenetianBlinds, resetVenetianBlinds } from './venetianBlinds.js';
+import { updateVeil } from './backgroundVeil.js';
+import { setRailContext, holdRail, releaseRail } from './sideRail.js';
+import { homeRailContext } from './homeRail.js';
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const docTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
+
+// Which nav item each section belongs to (sections are matched by element, not position, so their order can change).
+function sectionKey(section) {
+	if (section.id === 'home') return 'home';
+	if (section.id === 'work' || section.dataset.section === '4') return 'work';
+	if (section.id === 'contact') return 'contact';
+	return 'about';
+}
 
 function updateNavbarOnScroll(scrollY = null) {
 	const navbar = document.querySelector('.navbar');
 	if (!navbar) return;
+	if (window.__projectOverlayOpen) return;
 	const heroLogo = document.querySelector('.navbar__logo-hero');
 	const smallLogo = document.querySelector('.navbar__logo');
-	
-	// Get scroll position from smooth scroll or parameter
+
 	if (scrollY === null) {
-		scrollY = window.smoothScroll && window.smoothScroll.scrollCurrent !== undefined 
-			? window.smoothScroll.scrollCurrent 
+		scrollY = window.smoothScroll && window.smoothScroll.scrollCurrent !== undefined
+			? window.smoothScroll.scrollCurrent
 			: window.scrollY;
 	}
-	
-	// Calculate which section is currently in view
-	const sections = document.querySelectorAll('.content-section');
-	const scrollPosition = scrollY + (window.innerHeight / 2); // middle of viewport
-	
-	let currentSection = 'home'; // default to first section
-	let currentSectionIndex = 0;
-	
-	sections.forEach((section, index) => {
-		const sectionTop = section.offsetTop;
-		const sectionBottom = sectionTop + section.offsetHeight;
-		
-		if (scrollPosition >= sectionTop && scrollPosition < sectionBottom) {
-			currentSectionIndex = index;
-			// Map section indices to navigation keys
-			// Section 0 -> home (first dot)
-			// Sections 1, 2, 3 -> about (second dot)
-			// Section 4 -> work (third dot)
-			if (index === 0) {
-				currentSection = 'home';
-			} else if (index >= 1 && index <= 3) {
-				currentSection = 'about';
-			} else if (index === 4) {
-				currentSection = 'work';
-			} else {
-				currentSection = 'contact';
-			}
-		}
-	});
-	
-	// Update navbar visual state based on current section
-	// Primary state only for home (section 0)
-	if (currentSectionIndex === 0) {
-		navbar.classList.remove('navbar--secondary');
-			// Force hero-only visibility in home
-			if (heroLogo) { heroLogo.style.visibility = 'visible'; heroLogo.style.pointerEvents = 'auto'; }
-			if (smallLogo) { smallLogo.style.visibility = 'hidden'; smallLogo.style.pointerEvents = 'none'; }
-	} else {
-		navbar.classList.add('navbar--secondary');
-			// Force small-only visibility in other sections
-			if (heroLogo) { heroLogo.style.visibility = 'hidden'; heroLogo.style.pointerEvents = 'none'; }
-			if (smallLogo) { smallLogo.style.visibility = 'visible'; smallLogo.style.pointerEvents = 'auto'; }
+	const vh = window.innerHeight;
+
+	// The section under the middle of the screen.
+	const sections = [...document.querySelectorAll('.content-section')];
+	const mid = scrollY + vh / 2;
+	let current = sections[0];
+	for (const section of sections) {
+		const top = section.offsetTop;
+		if (mid >= top && mid < top + section.offsetHeight) current = section;
 	}
-	
-	// Update dark overlay and blinds based on simplified spec
-	// Overlay schedule (opacity):
-	// - Section 1 & 2: 0 on all devices
-	// - Section 3: mobile (<=768px) 0.5, otherwise 0 (fade in smoothly)
-	// - Section 4: 0.5 on all devices (fade in smoothly from previous)
-	// - Section 5: handled by blinds animation; base overlay opacity 0 to avoid stacking with blinds
-	// - Section 6: desktop/tablet -> remove black via blinds; mobile (<=768px) -> remain black (overlay 1) throughout
+	const currentSection = sectionKey(current);
+	const isHome = current === sections[0];
+
+	// Primary navbar state only at the very top.
+	navbar.classList.toggle('navbar--secondary', !isHome);
+	if (heroLogo) { heroLogo.style.visibility = isHome ? 'visible' : 'hidden'; heroLogo.style.pointerEvents = isHome ? 'auto' : 'none'; }
+	if (smallLogo) { smallLogo.style.visibility = isHome ? 'hidden' : 'visible'; smallLogo.style.pointerEvents = isHome ? 'none' : 'auto'; }
+
+	// Dimming over the 3D scene (CSS fades between values):
+	// intro and eye candy clear; about dimmed on phones; work and "what I craft" dimmed (work sits under the
+	// blur, so leaving it shows the dimmed scene); contact clear on desktop, nearly black on phones for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
-		const isMobile = window.innerWidth <= 768; // per requirement
-
-		// Determine target overlay opacity by section + device
-		let overlayOpacity = 0; // default for sections 1-2
-
-		if (currentSectionIndex === 2) {
-			// Section 3
-			overlayOpacity = isMobile ? 0.7 : 0;
-		} else if (currentSectionIndex === 3) {
-			// Section 4
-			// Smooth fade from previous value to 0.5 using CSS transition; set value directly here
-			overlayOpacity = 0.7;
-		} else if (currentSectionIndex === 4) {
-			// Section 5 -> use blinds; avoid stacking base overlay with blinds
-			overlayOpacity = 0;
-		} else if (currentSectionIndex === 5) {
-			// Section 6
-			// Desktop: remove black via blinds opening; Mobile: keep black but via blinds (avoid double-overlay)
-			overlayOpacity = 0;
-		}
-
-		// Apply overlay visibility and opacity
-		if (overlayOpacity > 0) {
-			darkOverlay.classList.add('is-visible');
-		} else {
-			darkOverlay.classList.remove('is-visible');
-		}
-		darkOverlay.style.opacity = overlayOpacity;
-
-		// Blinds logic (section 5 only for desktop/tablet, persistent black in 6 for mobile)
-		if (currentSectionIndex === 3) {
-			// In section 4 - animate blinds closing as we approach section 5
-			const section4 = sections[3];
-			const section5 = sections[4];
-			if (section4 && section5) {
-				const section5Top = section5.offsetTop;
-				const transitionWindow = window.innerHeight * 0.35;
-				const transitionStart = section5Top - window.innerHeight + transitionWindow - (window.innerHeight * 0.016);
-				const transitionEnd = section5Top + window.innerHeight * 0.35;
-				let blindsProgress = 0;
-				if (scrollY >= transitionEnd) {
-					blindsProgress = 1;
-				} else if (scrollY >= transitionStart) {
-					blindsProgress = (scrollY - transitionStart) / transitionWindow;
-				} else {
-					blindsProgress = 0;
-				}
-				updateVenetianBlinds(blindsProgress, { slats: 18, stagger: 0.04, reverse: false });
-			}
-		} else if (currentSectionIndex === 4 || currentSectionIndex === 5) {
-			const section6 = sections[5];
-			if (section6) {
-				if (isMobile) {
-					// Mobile: keep blinds closed through section 6 (visually black stays)
-					updateVenetianBlinds(1, { slats: 18, stagger: 0.04, reverse: true });
-				} else {
-					// Desktop/tablet: open blinds transitioning into section 6
-					const section6Top = section6.offsetTop;
-					const transitionWindow = window.innerHeight * 0.35;
-					const transitionStart = section6Top - window.innerHeight * 0.5;
-					const transitionEnd = section6Top + window.innerHeight * 0.35;
-					let blindsProgress = 0;
-					if (scrollY >= transitionEnd) {
-						blindsProgress = 0;
-					} else if (scrollY >= transitionStart) {
-						blindsProgress = 1 - ((scrollY - transitionStart) / transitionWindow);
-					} else {
-						blindsProgress = 1;
-					}
-					updateVenetianBlinds(blindsProgress, { slats: 18, stagger: 0.04, reverse: true });
-				}
-			}
-		} else {
-			// Outside blinds-active sections, hide blinds
-			resetVenetianBlinds();
-		}
+		const isMobile = window.innerWidth <= 768;
+		let opacity = 0;
+		if (current.id === 'about') opacity = isMobile ? 0.7 : 0;
+		else if (current.id === 'work' || current.dataset.section === '4') opacity = 0.7;
+		else if (current.id === 'contact') opacity = isMobile ? 0.9 : 0;
+		darkOverlay.classList.toggle('is-visible', opacity > 0);
+		darkOverlay.style.opacity = opacity;
 	}
-	
-	// Update active states in navigation
+
+	// Progressive blur to black behind the work cards: it starts once the first card is above the middle of
+	// the screen, and lifts again as the end of the Work section (the big cats) scrolls away.
+	const work = document.getElementById('work');
+	const firstCard = work && work.querySelector('.work-card-link');
+	if (work && firstCard) {
+		const cardTop = docTop(firstCard) - scrollY;
+		const workBottom = docTop(work) + work.offsetHeight - scrollY;
+		const enter = clamp01((vh * 0.45 - cardTop) / (vh * 0.55));
+		const exit = clamp01((vh - workBottom) / (vh * 0.9));
+		updateVeil(enter, exit);
+	}
+
 	const links = document.querySelectorAll('.navbar__link');
 	links.forEach((a) => a.classList.toggle('is-active', a.dataset.nav === currentSection));
-	
-	const dots = document.querySelectorAll('.side-nav__dot');
-	dots.forEach((dot) => dot.classList.toggle('is-active', dot.dataset.section === currentSection));
 }
 
 function initContactButton() {
@@ -345,7 +236,13 @@ function initContactButton() {
 
 document.addEventListener('DOMContentLoaded', () => {
 	initNavbar();
-	initSideNav();
+	setRailContext(homeRailContext());
+	// The intro reveals the strips with the rest of the navigation (main.js calls __siteRail.release()).
+	if (!window.__startupDone) {
+		holdRail();
+		// Safety net: whatever path the intro takes, the strips come in once it's done.
+		window.addEventListener('portfolio:startup-done', () => releaseRail(400), { once: true });
+	}
 	initContactButton();
 	initScrollbar();
 	// Initial check for navbar state on page load

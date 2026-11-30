@@ -165,25 +165,39 @@ function Picture({ name, host }: { name: string; host: HTMLElement }) {
 }
 
 // ---------- Loading rules (demo.md §3) ----------
+// Pictures build ahead of the scroll, nearest first, in idle time. A picture that reaches the screen before
+// its turn builds at once, so nothing (a slider's "after" side included) waits on screen for the queue.
 const queue: HTMLElement[] = [];
 let building = false;
-const idle = (fn: () => void) => ("requestIdleCallback" in window ? (window as any).requestIdleCallback(fn, { timeout: 500 }) : setTimeout(fn, 1));
+const idle = (fn: (d?: { timeRemaining(): number }) => void) =>
+  "requestIdleCallback" in window ? (window as any).requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 1);
 
 function build(el: HTMLElement) {
   if (el.dataset.built) return;
   el.dataset.built = "1";
+  const i = queue.indexOf(el);
+  if (i >= 0) queue.splice(i, 1);
   render(<Picture name={el.dataset.demo!} host={el} />, el);
 }
 
+/** Distance from the screen, in px (0 when on it). */
+function distance(el: HTMLElement) {
+  const r = el.parentElement!.getBoundingClientRect();
+  return r.bottom < 0 ? -r.bottom : r.top > innerHeight ? r.top - innerHeight : 0;
+}
+
 function pump() {
-  if (building) return;
-  const el = queue.shift();
-  if (!el) return;
+  if (building || !queue.length) return;
   building = true;
-  let done = false;
-  const next = () => { if (done) return; done = true; building = false; pump(); };
-  idle(() => { build(el); requestAnimationFrame(() => requestAnimationFrame(next)); });
-  setTimeout(next, 3000);
+  idle((deadline) => {
+    // Nearest first; keep building while the idle period lasts (at least one per turn).
+    queue.sort((a, b) => distance(a) - distance(b));
+    do {
+      const el = queue.shift();
+      if (el) build(el);
+    } while (queue.length && deadline && deadline.timeRemaining() > 12);
+    requestAnimationFrame(() => { building = false; pump(); });
+  });
 }
 
 export function mountDemos() {
@@ -194,15 +208,22 @@ export function mountDemos() {
     (entries) => {
       for (const e of entries) {
         const el = e.target as HTMLElement;
-        if (e.isIntersecting && !el.dataset.built && !queue.includes(el)) { queue.push(el); pump(); }
+        if (e.isIntersecting && !el.dataset.built && !queue.includes(el)) queue.push(el);
       }
+      pump();
     },
-    { rootMargin: "120% 0px" },
+    { rootMargin: "250% 0px" },
+  );
+  const onScreen = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) if (e.isIntersecting) build(e.target as HTMLElement);
+    },
+    { rootMargin: "15% 0px" },
   );
   for (const el of slots) {
-    if (el !== hero) near.observe(el);
+    if (el !== hero) { near.observe(el); onScreen.observe(el); }
     // Hide far-away pictures; observe the slot's parent so a hidden slot can come back.
     const watch = el.parentElement!;
-    new IntersectionObserver((entries) => entries.forEach((e) => (el.style.display = e.isIntersecting ? "" : "none")), { rootMargin: "220% 0px" }).observe(watch);
+    new IntersectionObserver((entries) => entries.forEach((e) => (el.style.display = e.isIntersecting ? "" : "none")), { rootMargin: "300% 0px" }).observe(watch);
   }
 }

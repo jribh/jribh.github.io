@@ -1,0 +1,73 @@
+// Page transition between the home page and a project (and between projects): one pass of vertical blinds.
+// The slats close left to right over the page being left, and without stopping (no logo, no pause beyond
+// what loading needs) open left to right onto the destination, which is already live and scrollable.
+import gsap from 'gsap';
+
+const ID = 'page-transition-overlay';
+
+function slatCount() {
+  return window.innerWidth <= 768 ? 8 : 14;
+}
+
+function ensureLayer() {
+  let layer = document.getElementById(ID);
+  const n = slatCount();
+  if (layer && layer.childElementCount === n) return layer;
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = ID;
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(layer);
+  }
+  layer.textContent = '';
+  layer.style.setProperty('--slats', String(n));
+  for (let i = 0; i < n; i++) {
+    const slat = document.createElement('div');
+    slat.className = 'pt-slat';
+    layer.appendChild(slat);
+  }
+  return layer;
+}
+
+const tween = (targets, vars) => new Promise((resolve) => gsap.to(targets, { ...vars, onComplete: resolve }));
+
+/**
+ * prepare(): starts at once (fetch the page, load the frame) and resolves with whatever swap() needs.
+ * swap(payload): runs when the screen is covered and prepare() is done; shows the destination and returns
+ *   elements to fade in ({ hero, main } or { frame }), or nothing.
+ * color: the blinds' colour (the project's), or the default near-black.
+ */
+export async function runPageTransition({ prepare, swap, color }) {
+  const layer = ensureLayer();
+  if (color) layer.style.setProperty('--pt-color', color);
+  else layer.style.removeProperty('--pt-color');
+  const slats = [...layer.children];
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const each = reduced ? 0 : 0.026;
+  const dur = reduced ? 0.01 : 0.46;
+
+  gsap.killTweensOf(slats);
+  gsap.set(slats, { scaleX: 0, transformOrigin: '0% 50%' });
+  layer.style.visibility = 'visible';
+  // Covering: the page being left takes no clicks or scrolls.
+  layer.style.pointerEvents = 'auto';
+
+  const preparing = Promise.resolve()
+    .then(prepare)
+    .catch((err) => { console.warn('Page transition: loading failed', err); return null; });
+
+  await tween(slats, { scaleX: 1, duration: dur, ease: 'power2.in', stagger: { each } });
+  const payload = await preparing;
+  const shown = (await swap(payload)) || {};
+
+  // Opening: the destination is live, so let scrolls and taps through to it straight away.
+  layer.style.pointerEvents = 'none';
+  const fades = [];
+  if (shown.hero) fades.push(gsap.fromTo(shown.hero, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out' }));
+  if (shown.main) fades.push(gsap.fromTo(shown.main, { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.2, delay: 0.3, ease: 'power2.out' }));
+  if (shown.frame) fades.push(gsap.fromTo(shown.frame, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out', clearProps: 'transform' }));
+
+  gsap.set(slats, { transformOrigin: '100% 50%' });
+  await tween(slats, { scaleX: 0, duration: dur + 0.08, ease: 'power2.out', stagger: { each } });
+  layer.style.visibility = 'hidden';
+}

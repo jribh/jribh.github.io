@@ -57,10 +57,12 @@ class StickyColumn {
     this.start();
   }
 
-  updatePosition() {
-    if (!this.stickyElement || !this.stickyParent || !window.smoothScroll) return;
+  // y: the exact (rounded) offset the smooth scroll just gave the page. smoothScroll.js calls this in the
+  // same frame, right after moving the page, so the column can't lag a frame behind it and jitter.
+  updatePosition(y) {
+    if (!this.isActive || !this.stickyElement || !this.stickyParent || !window.smoothScroll) return;
 
-    const scrollY = window.smoothScroll.scrollCurrent;
+    const scrollY = typeof y === 'number' ? y : Math.round(window.smoothScroll.scrollCurrent * 100) / 100;
     
     // Get section boundaries
     const sectionTop = this.stickyParent.offsetTop;

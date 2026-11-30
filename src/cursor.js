@@ -14,6 +14,23 @@ function initCustomCursor() {
     const cursor = document.querySelector('.custom-cursor');
     if (!cursor) return;
 
+    // No mouse at all (phones, tablets): no custom cursor. A tap fires emulated mouse events, which used to
+    // bring up the circle under the finger.
+    if (window.matchMedia && !window.matchMedia('(any-hover: hover) and (any-pointer: fine)').matches) {
+        cursor.remove();
+        return;
+    }
+    // Touch on a device that also has a mouse: hide the circle until the mouse moves again.
+    let touchActive = false;
+    const onPointer = (e) => {
+        if (e.pointerType === 'mouse') { touchActive = false; return; }
+        touchActive = true;
+        cursor.style.opacity = '0';
+        isVisible = false;
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') touchActive = false; }, true);
+
     let isVisible = false;
     let isCursorLocked = false;
     let lockedTarget = null;
@@ -61,6 +78,7 @@ function initCustomCursor() {
 
     // Direct cursor movement without smoothing
     document.addEventListener('mousemove', (e) => {
+        if (touchActive) return;
         mouseX = e.clientX;
         mouseY = e.clientY;
         
@@ -85,12 +103,12 @@ function initCustomCursor() {
     });
     
     // Define clickable selectors - comprehensive list for all interactive elements
-    const clickableSelectors = 'a:not(.work-card-link), button, input, textarea, select, [role="button"], .navbar__link, .side-nav__dot, .bottom-bar__social, .bottom-bar__visualizer, .work-card, .contact-form, .contact-email-link, .contact-copy-btn, .btn-primary, .btn-secondary, .btn-instagram, .contact-form-input, .contact-form-submit, .navbar__logo';
+    const clickableSelectors = 'a:not(.work-card-link), button, input, textarea, select, [role="button"], .navbar__link, .site-rail__item, .bottom-bar__social, .music-toggle, .work-card, .contact-form, .contact-email-link, .contact-copy-btn, .btn-primary, .btn-secondary, .btn-instagram, .contact-form-input, .contact-form-submit, .navbar__logo';
 
     // Magnetic targets (subset: nav links and buttons) as requested
     // Added .performance-hud__content so FPS HUD gets the same magnetic hover effects
     // Excluded .work-card from magnetic selectors to remove magnet effect from work cards
-    const magneticSelectors = 'a:not(.work-card-link):not(.work-card), .navbar__link, button:not(.work-card), .btn-link, .btn-instagram, .contact-form-submit, .side-nav__dot, .bottom-bar__social, .bottom-bar__visualizer, .navbar__logo, .performance-hud__content';
+    const magneticSelectors = 'a:not(.work-card-link):not(.work-card), .navbar__link, button:not(.work-card), .btn-link, .btn-instagram, .contact-form-submit, .site-rail__item, .bottom-bar__social, .music-toggle, .navbar__logo, .performance-hud__content';
 
     // Text element selectors for text cursor behavior
     const textSelectors = 'h1, h2, h3, h4, h5, h6, p, input, textarea';
@@ -235,7 +253,14 @@ function initCustomCursor() {
         const circle = cursor.querySelector('.custom-cursor__circle');
         circle.style.width = `${lockedRect.width}px`;
         circle.style.height = `${lockedRect.height}px`;
-        circle.style.borderRadius = `0.8em`; // Rounded rect
+        // Match the target's corners when it draws its own box (square buttons get a square hover);
+        // bare text and icons get the soft rounded rect.
+        const cs = getComputedStyle(target);
+        const seen = (c) => c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c);
+        const hasBox = (parseFloat(cs.borderTopWidth) > 0 && seen(cs.borderTopColor)) || seen(cs.backgroundColor);
+        // "All projects" is bare text but belongs with the square Previous / Next buttons.
+        const square = target.matches('.pj-btn, .back-link');
+        circle.style.borderRadius = square ? '0px' : hasBox ? cs.borderRadius : '0.8em';
         circle.style.transform = `translate(-50%, -50%) scale(var(--cursor-scale, 1))`;
 
         // Light grow on target

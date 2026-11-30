@@ -1,546 +1,369 @@
-import { withVenetianPageTransition } from './venetianBlinds.js';
-import { gsap } from 'gsap';
+// Opens projects over the home page (and between projects) without leaving it, so the home page keeps its
+// place: the same scroll position, the 3D scene and the music state are all still there on the way back.
+//
+// - Project pages (project-details-*.htm) are fetched and their content is placed in the overlay.
+// - The Nexus case study has its own scripts and page scroll, so it runs in a full-screen frame in the overlay.
+// - Every move is one pass of the blinds (pageTransition.js). While they close, the page being left can't
+//   scroll; once they start opening, the destination can.
+import { runPageTransition } from './pageTransition.js';
+import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
+import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
+import { homeRailContext } from './homeRail.js';
 
-function isSameOriginUrl(url) {
-  try {
-    const u = new URL(url, window.location.href);
-    return u.origin === window.location.origin;
-  } catch {
-    return false;
-  }
-}
+const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
+const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
 
-function resolveSameOriginPath(href) {
-  const u = new URL(href, window.location.href);
-  // Preserve query/hash if ever used on project pages.
-  return `${u.pathname}${u.search || ''}${u.hash || ''}`;
-}
-
-function isProjectDetailsUrl(url) {
-  try {
-    const u = new URL(url, window.location.href);
-    return /\/project-details-.*\.htm$/.test(u.pathname);
-  } catch {
-    return false;
-  }
-}
-
-// Standalone case studies (the Nexus article) have their own scripts and page scroll, so they open in a
-// full-screen frame inside the overlay. The home page stays loaded underneath, like for any other project.
-function isStandaloneUrl(url) {
-  return /\/nexus\/?$/.test(new URL(url, window.location.href).pathname);
-}
-
-function setStandaloneOpen(isOpen) {
-  document.body.classList.toggle('standalone-open', isOpen);
-}
-
-function buildStandaloneOverlay(href) {
-  const overlay = ensureOverlay();
-  overlay.innerHTML = '';
-  setStandaloneOpen(true);
-  overlay.dataset.href = href;
-  overlay.scrollTop = 0;
-
-  const frame = document.createElement('iframe');
-  frame.className = 'project-overlay-frame';
-  frame.title = 'Case study';
-
-  // Resolve once the article has loaded, so the transition reveals a finished page.
-  return new Promise((resolve) => {
-    const done = () => { clearTimeout(timeout); resolve(null); };
-    const timeout = setTimeout(done, 8000);
-    frame.addEventListener('load', async () => {
-      try {
-        const doc = frame.contentDocument;
-        if (doc.title) document.title = doc.title;
-        await doc.fonts.ready;
-        frame.focus(); // so keyboard scrolling works straight away
-      } catch {}
-      done();
-    }, { once: true });
-    frame.src = href;
-    overlay.appendChild(frame);
-  });
-}
-
-function getScrollPosition() {
-  const ss = window.smoothScroll;
-  if (ss && typeof ss.scrollCurrent === 'number') return ss.scrollCurrent;
-  return window.scrollY || 0;
-}
-
-function setScrollPosition(y) {
-  const ss = window.smoothScroll;
-  if (ss && ss.content && !ss.isTouchDevice) {
-    ss.scrollTarget = y;
-    ss.scrollCurrent = y;
-    ss.onScroll();
-    if (ss.scrollbarContainer) ss.scrollbarContainer.scrollTop = y;
-    return;
-  }
-  window.scrollTo(0, y);
-}
-
-let lastHomeScroll = null;
+let homeScroll = null;
 let homeUrl = null;
+let openKey = null; // the project in the overlay
+// Set while "All projects" steps history back itself: that popstate is bookkeeping, not a move.
+let ownBack = false;
+let ownBackTimer = 0;
 
 let navQueue = Promise.resolve();
-function runNavExclusive(task) {
+function exclusive(task) {
   navQueue = navQueue.then(task, task);
   return navQueue;
 }
 
-function isOverlayOpen() {
-  return !!window.__projectOverlayOpen || document.body.classList.contains('project-overlay-open');
+function isSameOrigin(url) {
+  try { return new URL(url, window.location.href).origin === window.location.origin; } catch { return false; }
 }
 
-function setupOverlayBackButtonObserver(overlayRoot) {
-  if (!overlayRoot) return;
-  const fixedButton = overlayRoot.querySelector('.pd-back-button-fixed');
-  const regularButton = overlayRoot.querySelector('.pd-back-button:not(.pd-back-button-fixed)');
-  if (!fixedButton || !regularButton) return;
+function resolvePath(href) {
+  const u = new URL(href, window.location.href);
+  return `${u.pathname}${u.search || ''}${u.hash || ''}`;
+}
 
-  const showFixed = () => fixedButton.classList.add('is-visible');
-  const hideFixed = () => fixedButton.classList.remove('is-visible');
-
-  // Clean up any previous observer/listeners when swapping projects
-  if (overlayRoot.__pdBackBtnObserver) {
-    try { overlayRoot.__pdBackBtnObserver.disconnect(); } catch {}
-    overlayRoot.__pdBackBtnObserver = null;
-  }
-  if (typeof overlayRoot.__pdBackBtnCleanup === 'function') {
-    try { overlayRoot.__pdBackBtnCleanup(); } catch {}
-    overlayRoot.__pdBackBtnCleanup = null;
-  }
-
-  let rafId = null;
-  const update = () => {
-    rafId = null;
-    const rootRect = overlayRoot.getBoundingClientRect();
-    const rect = regularButton.getBoundingClientRect();
-    const isVisible = rect.bottom > rootRect.top && rect.top < rootRect.bottom;
-    if (isVisible) hideFixed();
-    else showFixed();
-  };
-
-  const requestUpdate = () => {
-    if (rafId != null) return;
-    rafId = window.requestAnimationFrame(update);
-  };
-
-  const onScroll = () => requestUpdate();
-  overlayRoot.addEventListener('scroll', onScroll, { passive: true });
-  window.addEventListener('resize', requestUpdate);
-  requestUpdate();
-
-  const observer = new IntersectionObserver(
-    (entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      if (!entry.isIntersecting) showFixed();
-      else hideFixed();
-    },
-    {
-      root: overlayRoot,
-      threshold: 0,
-    }
-  );
-
-  observer.observe(regularButton);
-  overlayRoot.__pdBackBtnObserver = observer;
-  overlayRoot.__pdBackBtnCleanup = () => {
-    overlayRoot.removeEventListener('scroll', onScroll);
-    window.removeEventListener('resize', requestUpdate);
-    if (rafId != null) window.cancelAnimationFrame(rafId);
-  };
+function isOverlayOpen() {
+  return !!window.__projectOverlayOpen;
 }
 
 function ensureOverlay() {
   let overlay = document.getElementById('project-overlay');
   if (overlay) return overlay;
-
   overlay = document.createElement('div');
   overlay.id = 'project-overlay';
   overlay.className = 'project-overlay';
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
-
   document.body.appendChild(overlay);
   return overlay;
 }
 
-function setOverlayOpen(isOpen) {
-  window.__projectOverlayOpen = isOpen;
-  document.body.classList.toggle('project-overlay-open', isOpen);
+function setOverlayOpen(open) {
+  window.__projectOverlayOpen = open;
+  document.body.classList.toggle('project-overlay-open', open);
 }
 
-function pauseSmoothScroll() {
+// ---------- Home scroll ----------
+
+function getHomeScroll() {
   const ss = window.smoothScroll;
-  if (ss && typeof ss.stop === 'function') ss.stop();
+  if (ss && !ss.isTouchDevice && typeof ss.scrollCurrent === 'number') return ss.scrollCurrent;
+  return window.scrollY || 0;
 }
 
-function resumeSmoothScroll() {
+/** Keep the home page exactly where it was: it never scrolls while a project is open. */
+function lockHome() {
   const ss = window.smoothScroll;
-  if (ss && !ss.isTouchDevice && typeof ss.start === 'function') ss.start();
+  if (ss && !ss.isTouchDevice) ss.stop();
+  // Touch: the window scrolls the home page; stop it (and the browser bars moving) under the overlay.
+  if (isTouch()) document.documentElement.classList.add('home-locked');
 }
 
-async function fetchProjectDom(href) {
-  const resolved = resolveSameOriginPath(href);
-  const res = await fetch(resolved, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Failed to load ${href}: ${res.status}`);
-  const html = await res.text();
-  return new DOMParser().parseFromString(html, 'text/html');
+function unlockHome(y) {
+  const ss = window.smoothScroll;
+  if (ss && !ss.isTouchDevice && ss.content) {
+    ss.scrollTarget = y;
+    ss.scrollCurrent = y;
+    ss.content.style.transform = `translate3d(0, -${Math.round(y * 100) / 100}px, 0)`;
+    if (ss.scrollbarContainer) ss.scrollbarContainer.scrollTop = y;
+    ss.start();
+  }
+  document.documentElement.classList.remove('home-locked');
+  if (isTouch() && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
 }
 
-function buildOverlayContentFromDoc(doc, href) {
+// ---------- Building the overlay ----------
+
+async function fetchProjectDoc(path) {
+  const res = await fetch(path, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
+  return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+
+function showProjectDoc(doc, path, project) {
   const overlay = ensureOverlay();
-  overlay.innerHTML = '';
-  setStandaloneOpen(false);
+  overlay.textContent = '';
+  document.body.classList.remove('standalone-open');
 
   const hero = doc.querySelector('.project-details-hero');
   const main = doc.querySelector('.project-details-content');
-
   const title = doc.querySelector('title')?.textContent?.trim();
   if (title) document.title = title;
 
   const insertedHero = hero ? document.importNode(hero, true) : null;
   const insertedMain = main ? document.importNode(main, true) : null;
+  if (insertedHero) overlay.appendChild(insertedHero);
+  if (insertedMain) overlay.appendChild(insertedMain);
 
-  if (insertedHero) {
-    overlay.appendChild(insertedHero);
-    gsap.set(insertedHero, { autoAlpha: 0, y: 20 });
-  }
-  if (insertedMain) {
-    overlay.appendChild(insertedMain);
-    // Don't translate the entire main container: it contains a fixed-position back button.
-    // A transformed ancestor would make `position: fixed` behave like `absolute`.
-    gsap.set(insertedMain, { autoAlpha: 0 });
-  }
-
-  // Cursor wiring happens on initial DOMContentLoaded. Project pages are injected later,
-  // so refresh hover targets to enable text cursor + magnetic hover.
-  if (typeof window.__refreshCursorTargets === 'function') {
-    window.__refreshCursorTargets(overlay);
-  }
-
-  overlay.dataset.href = href;
+  window.__refreshCursorTargets?.(overlay);
+  overlay.dataset.href = path;
   overlay.scrollTop = 0;
 
-  // Ensure fixed back button visibility logic works inside the overlay scroller.
-  setupOverlayBackButtonObserver(overlay);
-
+  setRailContext(scrollerContext(overlay, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(overlay)), { delay: 250 });
   return { hero: insertedHero, main: insertedMain };
 }
 
-async function openProject(href, { pushState = true, replaceState = false, animate = true } = {}) {
-  return runNavExclusive(async () => {
-    if (!href || !isSameOriginUrl(href)) return;
-
-    const resolvedHref = resolveSameOriginPath(href);
-
-    const standalone = isStandaloneUrl(resolvedHref);
-    // The address bar gets "/nexus" without the slash, so the home page's relative URLs keep resolving.
-    const barHref = standalone ? resolvedHref.replace(/\/(?=$|[?#])/, '') : resolvedHref;
-
-    const homeScroll = isOverlayOpen()
-      ? (typeof lastHomeScroll === 'number' ? lastHomeScroll : getScrollPosition())
-      : getScrollPosition();
-    lastHomeScroll = homeScroll;
-
-    if (pushState) {
-      if (!homeUrl) homeUrl = window.location.href;
-      const baseState = history.state && typeof history.state === 'object' ? history.state : {};
-      history.replaceState({ ...baseState, homeScroll }, '', window.location.href);
-      history.pushState({ __project: true, href: resolvedHref, homeScroll }, '', barHref);
-    } else if (replaceState) {
-      history.replaceState({ __project: true, href: resolvedHref, homeScroll }, '', barHref);
-    }
-
-    const doSwap = async () => {
-      pauseSmoothScroll();
-      setOverlayOpen(true);
-      if (standalone) return buildStandaloneOverlay(resolvedHref);
-      const doc = await fetchProjectDom(resolvedHref);
-      const elements = buildOverlayContentFromDoc(doc, resolvedHref);
-      return elements;
-    };
-
-    if (animate) {
-      const elements = await withVenetianPageTransition(doSwap, { 
-        slats: 18, 
-        stagger: 0.025, 
-        coverReverse: false, 
-        revealReverse: false,
-        coverDuration: 0.9,
-        revealDuration: 1.1,
-        coverEase: 'power2.inOut',
-        revealEase: 'power2.inOut'
-      });
-    } else {
-      const elements = await doSwap();
-      // Instant reveal for non-animated navigation
-      if (elements) {
-        if (elements.hero) gsap.set(elements.hero, { autoAlpha: 1, y: 0 });
-        if (elements.main) gsap.set(elements.main, { autoAlpha: 1 });
+/** Loads the case study in a hidden frame inside the overlay; resolves when it's ready to show. */
+function loadFrame(path) {
+  const overlay = ensureOverlay();
+  const frame = document.createElement('iframe');
+  frame.className = 'project-overlay-frame';
+  frame.title = 'Case study';
+  frame.style.visibility = 'hidden';
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(frame); } };
+    const timer = setTimeout(finish, 8000);
+    frame.addEventListener('load', async () => {
+      let doc = null;
+      try { doc = frame.contentDocument; } catch {}
+      // If the server answered with something other than the case study (e.g. the home page, which a dev
+      // server started before .proxyrc.js existed returns for /nexus/), don't show it in the frame.
+      if (doc && !doc.querySelector('#app')) {
+        console.error(`Project router: ${path} did not return the case study. Is it built? (npm --prefix case-studies/nexus run build)`);
+        frame.remove();
+        done = true;
+        clearTimeout(timer);
+        resolve({ failed: true });
+        return;
       }
-    }
+      try { await doc.fonts.ready; } catch {}
+      requestAnimationFrame(() => requestAnimationFrame(finish));
+    }, { once: true });
+    frame.src = path;
+    overlay.appendChild(frame);
   });
 }
 
-async function closeProjectWithTransition(state, { animate = true } = {}) {
-  return runNavExclusive(async () => {
-    const doSwap = async () => {
-      closeProject(state);
-      return null;
-    };
+function showFrame(frame, path) {
+  const overlay = ensureOverlay();
+  [...overlay.children].forEach((n) => { if (n !== frame) n.remove(); });
+  document.body.classList.add('standalone-open');
+  overlay.dataset.href = path;
+  overlay.scrollTop = 0;
+  try { if (frame.contentDocument?.title) document.title = frame.contentDocument.title; } catch {}
+  frame.style.visibility = '';
+  try { frame.focus(); } catch {} // keyboard scrolling works straight away
+  setRailContext(null); // the case study draws its own strips
+  return { frame };
+}
 
-    if (animate) {
-      await withVenetianPageTransition(doSwap, { 
-        slats: 18, 
-        stagger: 0.025, 
-        coverReverse: false, 
-        revealReverse: false,
-        coverDuration: 0.9,
-        revealDuration: 1.1,
-        coverEase: 'power2.inOut',
-        revealEase: 'power2.inOut'
-      });
+// ---------- Moves ----------
+
+function openProject(href, { push = true } = {}) {
+  return exclusive(async () => {
+    if (!href || !isSameOrigin(href)) return;
+    const project = projectFor(href);
+    const standalone = project?.key === 'nexus';
+    const path = resolvePath(standalone ? new URL(NEXUS_ENTRY, document.baseURI).href : href);
+    // The address bar shows "/nexus" (no slash, no file), so the home page's relative URLs keep resolving.
+    const barHref = standalone ? path.replace(/\/index\.html(?=$|[?#])/, '') : path;
+    const fromHome = !isOverlayOpen();
+
+    if (fromHome) homeScroll = getHomeScroll();
+    if (push && fromHome) {
+      if (!homeUrl) homeUrl = window.location.href;
+      const base = history.state && typeof history.state === 'object' ? history.state : {};
+      history.replaceState({ ...base, homeScroll }, '', window.location.href);
+      history.pushState({ __project: true, href: path, homeScroll }, '', barHref);
     } else {
-      await doSwap();
+      history.replaceState({ __project: true, href: path, homeScroll }, '', barHref);
     }
+
+    window.__navLock = true;
+    if (fromHome) lockHome();
+    // The cursor may be magnetically locked to something that's about to go.
+    window.__cursorApi?.forceUnlock?.();
+
+    await runPageTransition({
+      color: project && project.color,
+      prepare: () => (standalone ? loadFrame(path) : fetchProjectDoc(path)),
+      swap: (payload) => {
+        if (payload && payload.failed) {
+          // The page that came back isn't the case study: stay where we were.
+          window.__navLock = false;
+          if (fromHome) {
+            unlockHome(homeScroll);
+            history.replaceState(history.state, '', homeUrl || './');
+          }
+          return null;
+        }
+        if (!payload) {
+          // Couldn't load it here: go there.
+          window.location.href = path;
+          return null;
+        }
+        if (fromHome) window.__music?.pauseForProject();
+        openKey = project ? project.key : null;
+        setOverlayOpen(true);
+        window.__navLock = false;
+        return standalone ? showFrame(payload, path) : showProjectDoc(payload, path, project);
+      },
+    });
   });
 }
 
-function closeProject(state) {
-  // If the cursor was magnetically locked to an element inside the overlay,
-  // the element will be removed on close. Force-unlock so the cursor doesn't
-  // get stuck/off-screen when returning to home.
-  if (window.__cursorApi && typeof window.__cursorApi.forceUnlock === 'function') {
-    window.__cursorApi.forceUnlock();
-  }
-
-  const overlay = document.getElementById('project-overlay');
-  if (overlay) overlay.innerHTML = '';
-  setStandaloneOpen(false);
-
-  document.title = 'Jribh Shandilya | Interaction Design';
-
-  setOverlayOpen(false);
-  resumeSmoothScroll();
-
-  if (window.__cursorApi && typeof window.__cursorApi.ensureVisible === 'function') {
-    window.__cursorApi.ensureVisible();
-  }
-
-  const y = state?.homeScroll;
-  const restoreY = (typeof y === 'number') ? y : lastHomeScroll;
-  if (typeof restoreY === 'number') setScrollPosition(restoreY);
+function closeToHome() {
+  return exclusive(async () => {
+    if (!isOverlayOpen()) return;
+    window.__navLock = true;
+    window.__cursorApi?.forceUnlock?.();
+    // Leaving in the colour we came in with.
+    const leaving = PROJECTS.find((p) => p.key === openKey);
+    await runPageTransition({
+      color: leaving && leaving.color,
+      prepare: () => null,
+      swap: () => {
+        const overlay = document.getElementById('project-overlay');
+        if (overlay) overlay.textContent = '';
+        document.body.classList.remove('standalone-open');
+        document.title = HOME_TITLE;
+        setOverlayOpen(false);
+        unlockHome(typeof homeScroll === 'number' ? homeScroll : getHomeScroll());
+        window.__navLock = false;
+        window.__cursorApi?.ensureVisible?.();
+        openKey = null;
+        setRailContext(homeRailContext(), { delay: 250 });
+        window.__music?.resumeAfterProject();
+        return null;
+      },
+    });
+  });
 }
 
-function scrollHomeToProject(projectKey) {
-  if (!projectKey) return;
-
-  const keyToHref = {
-    'nexus': 'nexus/',
-    'axis': 'project-details-axis.htm',
-    'enterprise': 'project-details-enterprise.htm',
-    'spacetime': 'project-details-spacetime.htm',
-    'tata-neu': 'project-details-tata-neu.htm',
-    'song-lyrics': 'project-details-song-lyrics.htm',
-    'remote-touch': 'project-details-remote-touch.htm',
-    'guardian': 'project-details-guardian.htm',
-  };
-
-  const projectHref = keyToHref[projectKey];
-  if (!projectHref) return;
-
-  // The intro holds the page at the top and cancels its camera zoom if the page scrolls, so wait for it.
-  if (!window.__startupDone) {
-    window.addEventListener('portfolio:startup-done', () => scrollHomeToProject(projectKey), { once: true });
+/**
+ * "All projects": close straight away, whatever the history holds. When the project was opened from this
+ * page, also step history back over its entry so Back/Forward stay in step, but don't wait on that
+ * popstate to close (it can be late, or land elsewhere if something else added an entry).
+ */
+function goHome() {
+  if (!isOverlayOpen()) return;
+  closeToHome();
+  if (history.state && history.state.__project && homeUrl) {
+    ownBack = true;
+    clearTimeout(ownBackTimer);
+    ownBackTimer = setTimeout(() => {
+      // No popstate came: put the home address back in place of the project's.
+      if (ownBack) { ownBack = false; showHomeUrl(); }
+    }, 1500);
+    history.back();
     return;
   }
-
-  const attemptScroll = (triesLeft = 120) => {
-    const ss = window.smoothScroll;
-    const targetLink = document.querySelector(`a.work-card-link[href$="${projectHref}"]`) ||
-      document.querySelector(`a.work-card-link[href*="${projectHref}"]`);
-
-    if (!targetLink || !ss) {
-      if (triesLeft > 0) requestAnimationFrame(() => attemptScroll(triesLeft - 1));
-      return;
-    }
-
-    // For desktop smooth scroll, wait until setup created the content container.
-    if (!ss.isTouchDevice && !ss.content) {
-      if (triesLeft > 0) requestAnimationFrame(() => attemptScroll(triesLeft - 1));
-      return;
-    }
-
-    // offsetTop is relative to the nearest positioned ancestor (the work section), so sum the chain
-    // to get the card's position on the page.
-    let cardTop = 0;
-    for (let n = targetLink; n; n = n.offsetParent) cardTop += n.offsetTop || 0;
-    const targetTop = Math.max(0, cardTop - Math.round(window.innerHeight * 0.12));
-
-    if (ss.isTouchDevice && typeof ss.animateScrollTo === 'function') {
-      ss.animateScrollTo(targetTop, 900);
-    } else if (typeof ss.scrollTo === 'function') {
-      ss.scrollTo(targetTop, 900);
-    } else {
-      window.scrollTo(0, targetTop);
-    }
-  };
-
-  attemptScroll();
+  showHomeUrl();
 }
 
-function setupInterceptors() {
-  // Capture-phase interceptor to prevent any default navigation when overlay is open.
-  document.addEventListener('click', (e) => {
-    if (!isOverlayOpen()) return;
+function showHomeUrl() {
+  const base = history.state && typeof history.state === 'object' ? history.state : {};
+  history.replaceState({ ...base, __project: false, homeScroll }, '', homeUrl || './');
+}
 
+// ---------- Arriving from a project page opened directly (#project=key) ----------
+
+function scrollHomeToProject(key) {
+  const project = PROJECTS.find((p) => p.key === key);
+  if (!project) return;
+  // The intro holds the page at the top and cancels its camera zoom if the page scrolls, so wait for it.
+  if (!window.__startupDone) {
+    window.addEventListener('portfolio:startup-done', () => scrollHomeToProject(key), { once: true });
+    return;
+  }
+  const attempt = (tries = 120) => {
+    const ss = window.smoothScroll;
+    // Built pages rewrite the links (e.g. to /project-details-axis.html), so match by project, not by text.
+    const link = [...document.querySelectorAll('a.work-card-link')].find((a) => projectFor(a.getAttribute('href')) === project);
+    if (!link || !ss || (!ss.isTouchDevice && !ss.content)) {
+      if (tries > 0) requestAnimationFrame(() => attempt(tries - 1));
+      return;
+    }
+    let top = 0;
+    for (let n = link; n; n = n.offsetParent) top += n.offsetTop || 0;
+    const target = Math.max(0, top - Math.round(window.innerHeight * 0.12));
+    if (ss.isTouchDevice && typeof ss.animateScrollTo === 'function') ss.animateScrollTo(target, 900);
+    else if (typeof ss.scrollTo === 'function') ss.scrollTo(target, 900);
+    else window.scrollTo(0, target);
+  };
+  attempt();
+}
+
+// ---------- Wiring ----------
+
+function init() {
+  homeUrl = window.location.href.replace(/#.*$/, '');
+
+  document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const target = e.target;
     if (!target || !target.closest) return;
 
-    const backBtn = target.closest('.pd-back-button');
-    if (backBtn) {
+    if (isOverlayOpen() && target.closest('[data-all-projects], .pd-back-button')) {
       e.preventDefault();
       e.stopPropagation();
-
-      // Prefer browser back when in a project history state.
-      if (history.state && history.state.__project) {
-        history.back();
-        return;
-      }
-
-	  closeProjectWithTransition({ homeScroll: lastHomeScroll }).catch(() => {
-		  closeProject({ homeScroll: lastHomeScroll });
-	  });
-      const targetHomeUrl = homeUrl || './index.htm';
-      const baseState = history.state && typeof history.state === 'object' ? history.state : {};
-      history.replaceState({ ...baseState, homeScroll: lastHomeScroll }, '', targetHomeUrl);
+      goHome();
       return;
     }
 
-    const anchor = target.closest('a');
-    const href = anchor && anchor.getAttribute && anchor.getAttribute('href');
-    if (anchor && href && isSameOriginUrl(href) && isProjectDetailsUrl(href)) {
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      e.preventDefault();
-      e.stopPropagation();
-	  openProject(href, { pushState: false, replaceState: true, animate: true }).catch((err) => {
-        console.warn('Failed to navigate overlay project:', err);
-      });
-    }
+    const a = target.closest('a[href]');
+    if (!a || a.target === '_blank') return;
+    const href = a.getAttribute('href');
+    if (!isSameOrigin(href) || !projectFor(href)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openProject(href, { push: !isOverlayOpen() }).catch((err) => {
+      console.warn('Failed to open project:', err);
+      window.location.href = href;
+    });
   }, true);
 
-  document.addEventListener('click', (e) => {
-    // Handle work card links
-    const link = e.target.closest && e.target.closest('a.work-card-link');
-    if (link) {
-      const href = link.getAttribute('href');
-      if (!href) return;
-
-      // Allow modifier-clicks to behave normally
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-
-      e.preventDefault();
-	  openProject(href, { pushState: true, animate: true }).catch((err) => {
-        console.warn('Failed to open project overlay:', err);
-        window.location.href = href;
-      });
-      return;
-    }
-
-    // Handle next/previous project navigation inside the overlay
-    const pdNavLink = e.target.closest && e.target.closest('.pd-project-nav a');
-    if (pdNavLink && isOverlayOpen()) {
-      const href = pdNavLink.getAttribute('href');
-      if (!href) return;
-
-      // Allow modifier-clicks to behave normally
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-
-      e.preventDefault();
-      openProject(href, { pushState: false, replaceState: true, animate: true }).catch((err) => {
-        console.warn('Failed to navigate to next/previous project:', err);
-      });
-      return;
-    }
-
-    // Handle project-to-project navigation inside the overlay without full page reload.
-    if (isOverlayOpen()) {
-      const a = e.target.closest && e.target.closest('a');
-      const href = a && a.getAttribute && a.getAttribute('href');
-      if (a && href && isSameOriginUrl(href) && isProjectDetailsUrl(href)) {
-        // Allow modifier-clicks to behave normally
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-		openProject(href, { pushState: false, replaceState: true, animate: true }).catch((err) => {
-          console.warn('Failed to navigate overlay project:', err);
-        });
-        return;
-      }
-    }
-  });
-
-  // "All projects" inside a framed case study.
+  // From inside the Nexus frame: "All projects" and "Next project".
   window.addEventListener('message', (e) => {
-    if (e.origin !== window.location.origin || e.data?.type !== 'portfolio:close') return;
-    if (isOverlayOpen() && history.state && history.state.__project) history.back();
+    if (e.origin !== window.location.origin || !e.data || !isOverlayOpen()) return;
+    if (e.data.type === 'portfolio:close') goHome();
+    if (e.data.type === 'portfolio:open' && typeof e.data.href === 'string') {
+      const project = PROJECTS.find((p) => p.key === e.data.key) || projectFor(e.data.href);
+      if (project) openProject(project.href, { push: false });
+    }
   });
 
-  window.addEventListener('popstate', async (e) => {
+  window.addEventListener('popstate', (e) => {
     const state = e.state;
-
-    if (state && state.__project && state.href) {
-	  openProject(state.href, { pushState: false, animate: true }).catch((err) => {
-        console.warn('Failed to restore project overlay:', err);
-      });
+    if (ownBack) {
+      // "All projects" already closed the project; this is its history step arriving.
+      ownBack = false;
+      clearTimeout(ownBackTimer);
+      if (state && state.__project) showHomeUrl();
       return;
     }
-
-	try {
-		await closeProjectWithTransition(state, { animate: true });
-	} catch {
-		closeProject(state);
-	}
+    if (state && state.__project && state.href) {
+      if (typeof state.homeScroll === 'number' && !isOverlayOpen()) homeScroll = state.homeScroll;
+      openProject(state.href, { push: false });
+      return;
+    }
+    closeToHome();
   });
-}
 
-function initProjectRouter() {
-  setupInterceptors();
-
-  // Remember the initial home URL for later URL restoration.
-  if (!homeUrl && !/project-details-.*\.htm$/.test(window.location.pathname)) {
+  // Coming back from a directly opened project page: scroll to its card, then tidy the URL.
+  const params = new URLSearchParams(window.location.search);
+  const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  const key = params.get('project') || hashParams.get('project');
+  if (key) {
+    scrollHomeToProject(key);
+    history.replaceState(history.state, document.title, window.location.pathname);
     homeUrl = window.location.href;
   }
-
-  // If we navigated from a standalone project page back to home, scroll to that card.
-  const params = new URLSearchParams(window.location.search);
-  const projectKeyFromQuery = params.get('project');
-  const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-  const projectKeyFromHash = hashParams.get('project');
-  const projectKey = projectKeyFromQuery || projectKeyFromHash;
-  if (projectKey) {
-    scrollHomeToProject(projectKey);
-
-    // Clean the URL (query and hash) so a reload doesn't scroll again.
-    const cleanUrl = window.location.pathname;
-    history.replaceState(history.state, document.title, cleanUrl);
-  }
-
-  // If user reloads while the overlay URL is in the bar but parcel served index.htm,
-  // try to open the overlay based on current path.
-  const path = window.location.pathname;
-  if (path && /project-details-.*\.htm$/.test(path)) {
-	openProject(path, { pushState: true, animate: false }).catch(() => {});
-  }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', initProjectRouter);
-} else {
-  initProjectRouter();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();

@@ -38,7 +38,7 @@
 
     /* Typography families */
     --font-heading-serif: 'Fraunces', serif;  /* for H1, H3 variants */
-    --font-heading-sans: 'Antonio', sans-serif; /* for tight caps H2 */
+    --font-heading-sans: 'Anton', 'Archivo', sans-serif; /* caps headings, as in the Nexus case study */
     --font-body: 'Outfit', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
 
     /* Line-height tokens */
@@ -91,21 +91,7 @@ body {
     /* No outer padding - grid extends to screen edges */
 }
 
-/* CSS scroll snap for touch devices (mobile)
-     Use mandatory to enforce snapping on iOS Safari. Apply to body/content wrapper.
-*/
-@media (pointer: coarse) {
-    html, body {
-        scroll-snap-type: y mandatory;
-        -webkit-overflow-scrolling: touch; /* iOS momentum */
-    }
-    #content, .content-wrapper {
-        scroll-snap-type: y mandatory;
-    }
-    .content-section {
-        scroll-snap-align: start;
-    }
-}
+
 
 /* Text selection styling */
 ::selection {
@@ -976,76 +962,8 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     aspect-ratio: 1.3 / 1;
 }
 
-.work-card__content {
-    display: flex;
-    flex-direction: column;
-    gap: 1.2vw;
-    max-width: 50%;
-    margin-right: 10%;
-}
-
-.work-card__title {
-    font-family: var(--font-body);
-    font-size: 2vw;
-    font-weight: 500;
-    color: rgba(255, 233, 206, 0.5);
-    margin: 0;
-}
-
 .work-card__highlight {
     color: rgba(255, 233, 206, 1);
-}
-
-.work-card__meta {
-    display: flex;
-    flex-direction: row;
-    gap: 0.8em;
-    align-items: center;
-    font-family: var(--font-body);
-    font-size: 1.2vw;
-    font-weight: 400;
-    color: rgba(255, 233, 206, 0.5);
-}
-
-.work-card__dot {
-    color: rgba(255, 233, 206, 0.5);
-}
-
-.work-card__title--enterprise {
-    color: rgba(235, 255, 206, 0.5);
-}
-
-.work-card__title--enterprise .work-card__highlight {
-    color: rgba(235, 255, 206, 1);
-}
-
-.work-card__meta--enterprise {
-    color: rgba(235, 255, 206, 0.5);
-}
-
-.work-card__meta--enterprise .work-card__dot {
-    color: rgba(235, 255, 206, 0.5);
-}
-
-.work-card-axis {
-    position: relative;
-    background: url('./assets/axis-banner.svg') center / cover no-repeat;
-}
-
-.work-card-axis-image {
-    width: 100%;
-    height: 100%;
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    object-fit: cover;
-    transform: scale(1);
-    transition: transform 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.work-card-axis:hover .work-card-axis-image {
-    transform: scale(1.05);
 }
 
 /* Nexus case study card (layout from the Nexus thumbnail; picture rendered from the article demo) */
@@ -1053,45 +971,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     position: relative;
     justify-content: flex-start;
     background: #D8132A;
-}
-
-.work-card-nexus-content {
-    position: relative;
-    z-index: 2;
-    display: flex;
-    flex-direction: column;
-    gap: 2.2vw;
-    padding-left: 6%;
-}
-
-.work-card-nexus-title {
-    margin: 0;
-    font-family: "Anton", sans-serif;
-    font-weight: 400;
-    font-size: 4.1vw;
-    line-height: 1;
-    letter-spacing: 0.004em;
-    text-transform: uppercase;
-    color: #ECE6DB;
-}
-
-.work-card-nexus-meta {
-    display: flex;
-    align-items: center;
-    gap: 1.2em;
-    font-family: "Archivo", sans-serif;
-    font-weight: 600;
-    font-size: 1.05vw;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    color: #ECE6DB;
-}
-
-.work-card-nexus-arrow {
-    width: 3.2em;
-    height: auto;
-    margin-left: 0.6em;
-    transition: transform 300ms ease-out;
 }
 
 .work-card-nexus-demo {
@@ -1109,14 +988,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 .work-card-nexus:hover .work-card-nexus-demo {
     /* Grows up and to the left from its bottom edge, so no background shows below the screen. */
     transform: translateX(-1.5%) scale(1.03);
-}
-
-.work-card-nexus:hover .work-card-nexus-arrow {
-    transform: translateX(0.6em);
-}
-
-.work-card-enterprise {
-    background: url('./assets/work-card-enterprise.svg') center / cover no-repeat;
 }
 
 .work-card-exploratory-projects {
@@ -1151,69 +1022,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     background: url('./assets/guardian-image.png') center / cover no-repeat;
 }
 
-.work-card-content-top-right {
-    background-color: #8987F3;
-    color: black;
-    border: 0.5vw solid black;
-    margin: -0.5vw -0.5vw 0 0;
-    padding: 2em;
-    gap: 1.6em;
-    width: 20vw;
-    max-width: 28em;
-    display: flex;
-    flex-direction: column;
-    border-radius: 2.6vw;
-    position: relative;
-    transform-origin: top right;
-    z-index: 10;
-}
-
-#work-card-tata-neu .work-card-content-top-right {
-    background-color: #C1A4FF;
-}
-
-#work-card-song-lyrics .work-card-content-bottom-right {
-    background-color: #9A68EA;
-}
-
-#work-card-remote-touch .work-card-content-bottom-right {
-    background-color: #3FCFBC;
-}
-
-#work-card-guardian .work-card-content-top-right {
-    background-color: #8293A5;
-}
-
-.work-card-content-bottom-right {
-    background-color: #8987F3;
-    color: black;
-    border: 0.5vw solid black;
-    margin: 0 -0.5vw -0.5vw 0;
-    padding: 2em;
-    gap: 1.6em;
-    display: flex;
-    flex-direction: column;
-    border-radius: 2.6vw;
-    position: relative;
-    transform-origin: top right;
-    z-index: 10;
-}
-
-.work-card-row .work-card-content-top-right, .work-card-content-bottom-right {
-    width: fit-content;
-    max-width: 22em;
-    right: -0.5px;
-    min-height: 10em;
-}
-
-#work-card-tata-neu .work-card-content-top-right {
-    max-width: 22em;
-}
-
-#work-card-remote-touch .work-card-content-bottom-right {
-    max-width: 20em;
-}
-
 .work-card-background {
     position: absolute;
     inset: 0;
@@ -1224,60 +1032,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 
 .work-card:hover .work-card-background {
     transform: scale(1.02);
-}
-
-.work-card-content-title {
-    font-family: var(--font-body);
-    font-size: 2.8em;
-    font-weight: 500;
-    margin: 0 3vw 0 0;
-}
-
-.work-card-content-description {
-    font-family: var(--font-body);
-    font-size: 1.4em;
-    font-weight: 400;
-    margin: 0;
-}
-
-.work-card-content-arrow-top-right {
-    width: 6vw;
-    height: auto;
-    position: absolute;
-    top: -0.2px;
-    right: -0.2px;
-    transform-origin: top right;
-    transition: transform 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.work-card-content-cutout {
-    position: absolute;
-}
-
-.work-card-content-cutout-1 {
-    height: 2.6vw;
-    width:auto;
-    top: 0;
-    left: -3.1vw;
-}
-
-.work-card-content-cutout-2 {
-    height: auto;
-    width: 2.6vw;
-    bottom: -3.1vw;
-    right: 0;
-}
-
-.work-card-content-bottom-right .work-card-content-cutout-1 {
-    transform: scaleY(-1);
-    top: auto;
-    bottom: 0;
-}
-
-.work-card-content-bottom-right .work-card-content-cutout-2 {
-    transform: scaleY(-1);
-    bottom: auto;
-    top: -3.1vw;
 }
 
 .spacetime-wave-svgs {
@@ -1358,19 +1112,8 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     /* opacity: 0; */
 }
 
-.work-card-exploratory-projects:hover {
-    .work-card-content-arrow-top-right {
-        transform: scale(1.1);
-    }
-    .spacetime-planets {
-        transform: scale(1.02);
-    }
-}
-
-.work-card-exploratory-projects:active {
-    .work-card-content-arrow-top-right {
-        transform: scale(1.02);
-    }
+.work-card-exploratory-projects:hover .spacetime-planets {
+    transform: scale(1.02);
 }
 
 .spacetime-stars-container {
@@ -1726,29 +1469,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     z-index: 3; /* above dark overlay */
 }
 
-/* Page navigation transition overlay (covers everything, including project overlay) */
-#page-transition-overlay {
-    position: fixed;
-    inset: 0;
-    width: 100vw;
-    height: 100vh;
-    pointer-events: none;
-    z-index: 20000;
-}
-
-#page-transition-overlay .page-transition-logo {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: clamp(4em, 6vw, 16em);
-    height: auto;
-    opacity: 0;
-    pointer-events: none;
-    z-index: 2;
-    filter: drop-shadow(0 0 18px rgba(0, 0, 0, 0.35));
-}
-
 /* Venetian blinds container (independent of dark overlay) */
 .venetian-blinds {
     position: absolute;
@@ -1778,11 +1498,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 
 .venetian-blinds__slat:last-child {
     margin-right: 0;
-}
-
-/* Page transition overlay uses purple slats */
-#page-transition-overlay .venetian-blinds__slat {
-    background: #290c00;
 }
 
 .loading-overlay {
@@ -2852,27 +2567,6 @@ body.standalone-open .custom-cursor {
     }
 }
 
-/* Largest laptops/desktops (>2600px) */
-@media (width > 2600px) {
-    .work-card__content {
-        gap: 2.4em;
-    }
-    .work-card__title {
-        font-size: 3em;
-    }
-    .work-card__meta {
-        font-size: 1.3vw;
-    }
-
-    .work-card-content-title {
-        font-size: 3em;
-    }
-
-    .work-card-content-description {
-        font-size: 1.5em;
-    }
-}
-
 /* Large laptops/desktops (<=1920px) */
 @media (width <= 1920px) {
     .content-section[data-section="2"] .section-heading { font-size: 5.5em; }
@@ -2901,31 +2595,6 @@ body.standalone-open .custom-cursor {
         padding-top: 10em;
     }
 
-    .work-card-content-title {
-        font-size: 2.4em;
-    }
-
-    .work-card-content-description {
-        font-size: 1.2em;
-    }
-
-    .work-card-content-top-right, .work-card-content-bottom-right {
-        padding: 2em;
-        gap: 1em;
-    }
-
-    .work-card-row .work-card-content-top-right, .work-card-content-bottom-right {
-        max-width: 16em;
-        min-height: 7em;
-    }
-
-    #work-card-tata-neu .work-card-content-top-right {
-        max-width: 15em;
-    }
-
-    #work-card-remote-touch .work-card-content-bottom-right {
-        max-width: 12em;
-    }
     .work-subheader-text { font-size: 1.8em; }
 
     /* Project details responsive - large laptops */
@@ -2976,31 +2645,6 @@ body.standalone-open .custom-cursor {
         height: 20em;
     }
 
-    .work-card-content-title {
-        font-size: 2.4em;
-    }
-
-    .work-card-content-description {
-        font-size: 1.2em;
-    }
-
-    .work-card-content-top-right, .work-card-content-bottom-right {
-        padding: 2em;
-        gap: 1em;
-    }
-
-    .work-card-row .work-card-content-top-right, .work-card-content-bottom-right {
-        max-width: 15em;
-        min-height: 6.5em;
-    }
-
-    #work-card-tata-neu .work-card-content-top-right {
-        max-width: 12em;
-    }
-
-    #work-card-remote-touch .work-card-content-bottom-right {
-        max-width: 11em;
-    }
     .work-subheader-text { font-size: 1.6em; }
 
     /* Project details responsive - medium laptops */
@@ -3063,31 +2707,6 @@ body.standalone-open .custom-cursor {
         gap: 2.2em;
     }
 
-    .work-card-content-title {
-        font-size: 2em;
-    }
-
-    .work-card-content-description {
-        font-size: 1em;
-    }
-
-    .work-card-content-top-right, .work-card-content-bottom-right {
-        padding: 1.6em;
-        gap: 0.8em;
-    }
-
-    .work-card-row .work-card-content-top-right, .work-card-content-bottom-right {
-        max-width: 13em;
-        min-height: 6em;
-    }
-
-    #work-card-tata-neu .work-card-content-top-right {
-        max-width: 12em;
-    }
-
-    #work-card-remote-touch .work-card-content-bottom-right {
-        max-width: 10em;
-    }
 
     .work-cards { gap: 3.2em;}
     .work-card-row { gap: 3.2em;}
@@ -3199,40 +2818,6 @@ body.standalone-open .custom-cursor {
         gap: 2em;
     }
 
-    .work-card-content-title {
-        font-size: 2em;
-    }
-
-    .work-card-content-description {
-        font-size: 1em;
-    }
-
-    .work-card-content-title {
-        font-size: 1.8em;
-    }
-
-    .work-card-content-description {
-        font-size: 1em;
-    }
-
-    .work-card-content-top-right, .work-card-content-bottom-right {
-        padding: 1.2em;
-        gap: 0.6em;
-        width: 30vw;
-    }
-
-    .work-card-row .work-card-content-top-right, .work-card-content-bottom-right {
-        max-width: 12em;
-        min-height: 5em;
-    }
-
-    #work-card-tata-neu .work-card-content-top-right {
-        max-width: 10em;
-    }
-
-    #work-card-remote-touch .work-card-content-bottom-right {
-        max-width: 9em;
-    }
 
     .content-section[data-section="5"] .section-content { grid-column: 1 / -1; gap: 4em;}
     .work-cards { gap: 2.5em;}
@@ -3445,7 +3030,7 @@ body.standalone-open .custom-cursor {
         background: transparent !important;
     }
 
-    .work-card-axis-image,
+    .wc-art, .wc-noise,
     .work-card-background {
         display: none !important;
     }
@@ -3985,4 +3570,860 @@ body.standalone-open .custom-cursor {
 
     /* Project details responsive - very small phones */
     .project-details-hero { height: clamp(12.5em, 80vw, 24em); }
+}
+
+/* =====================================================================================================
+   2026-11 refresh
+   ===================================================================================================== */
+
+/* ---------- Anton headings (as in the Nexus case study: weight 400, tracking .004em, line-height 1) ---------- */
+.heading-h2 {
+    font-weight: 400;
+    font-size: 5.6em;
+    line-height: 1;
+    letter-spacing: 0.004em;
+}
+.content-section[data-section="2"] .section-heading-eyecandy { font-weight: 400; }
+@media (width <= 1920px) { .heading-h2 { font-size: 4.8em; } }
+@media (width <= 1440px) { .heading-h2 { font-size: 4.6em; } }
+@media (width <= 1280px) { .heading-h2 { font-size: 4.3em; } }
+@media (width <= 1024px) { .heading-h2 { font-size: 3.9em; } }
+@media (width <= 768px) {
+    .heading-h2 { font-size: 3.6em; }
+    .content-section[data-section="4"] .heading-h2 { font-size: 3.2em; }
+    .content-section[data-section="5"] .heading-h2 { font-size: 3.2em; }
+}
+@media (width <= 600px) { .heading-h2 { font-size: 3.6em; } }
+/* Clipped (letter-by-letter) headings keep room for Anton's tall caps. */
+.content-section[data-section="3"] .heading-h2,
+.content-section[data-section="6"] .heading-h2--primary,
+.curtains-text-1, .curtains-text-2 { padding-block: 0.04em; }
+
+/* ---------- Work section: "+ — CASE STUDIES — +" / "+ — EXPLORATORY — +" ---------- */
+.section-content--work { gap: 3.5em; }
+.work-heading {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    color: rgb(255 235 230 / 0.55);
+}
+.work-heading__plus { font: 300 22px/1 'Archivo', var(--font-body); }
+.work-heading__rule { flex: 1; height: 1px; background: rgb(255 235 230 / 0.32); }
+.work-heading__title {
+    margin: 0 0.35em;
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    font-size: clamp(34px, 3.6vw, 60px);
+    line-height: 1;
+    letter-spacing: 0.004em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    background: linear-gradient(135deg, #C2392A 0%, #F25A4C 50%, #FFA1AB 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+#exploratory { margin-top: 3.5em; }
+
+/* ---------- Work cards: edge to edge, no borders, radii or corner arrows (spacing as in the big cats grid) ---------- */
+.work-cards {
+    gap: 0.4em;
+    width: 100vw;
+    margin-left: calc(-1 * ((100vw - 100%) / 2));
+    padding-bottom: 0;
+}
+.work-card-row { gap: 0.4em; }
+.work-card-link { overflow: hidden; }
+.work-card,
+.work-card-exploratory-projects,
+#work-card-song-lyrics,
+#work-card-remote-touch { border-radius: 0; }
+.work-card:hover, .work-card:active { transform: none; }
+
+/* Exploratory cards: the words sit on the picture, over a soft shade in their corner. */
+.work-card-exploratory-projects::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    background: radial-gradient(120% 110% at 100% 0%, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.28) 32%, transparent 58%);
+}
+
+/* Phones: one column, the title over the bottom of the picture. */
+@media (width <= 768px) {
+    .section-content--work { gap: 2.5em; }
+    #exploratory { margin-top: 2.5em; }
+    .work-heading { gap: 10px; }
+    .work-heading__plus { font-size: 18px; }
+    .work-heading__title { font-size: clamp(28px, 8.4vw, 40px); margin: 0 0.25em; }
+    .work-cards, .work-card-row { gap: 0.4em; }
+    .work-cards { padding-bottom: 0; }
+    .work-card,
+    .work-card-exploratory-projects,
+    .work-card-mobile,
+    .work-card-mobile-banner { border-radius: 0 !important; }
+    .work-card-mobile { position: relative; gap: 0; }
+    .work-card-mobile-banner { border: 0; }
+    .work-card-exploratory-projects::after { display: none; }
+    .work-card-mobile-footer {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: block;
+        padding: 72px 20px 20px;
+        border-radius: 0;
+        background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.74));
+        pointer-events: none;
+    }
+    .work-card-mobile-title,
+    .work-card-axis .work-card-mobile-title,
+    .work-card-nexus .work-card-mobile-title,
+    .work-card-enterprise .work-card-mobile-title,
+    #work-card-spacetime .work-card-mobile-title,
+    #work-card-tata-neu .work-card-mobile-title,
+    #work-card-song-lyrics .work-card-mobile-title,
+    #work-card-remote-touch .work-card-mobile-title,
+    #work-card-guardian .work-card-mobile-title {
+        background: none;
+        padding: 0;
+        border-radius: 0;
+        color: #fff;
+        font-family: 'Anton', sans-serif;
+        font-weight: 400;
+        font-size: clamp(24px, 7.2vw, 32px);
+        line-height: 1.04;
+        letter-spacing: 0.004em;
+        text-transform: uppercase;
+    }
+}
+
+/* ---------- Progressive blur over the scene behind the Work section (backgroundVeil.js) ---------- */
+.veil { position: absolute; inset: 0; pointer-events: none; visibility: hidden; --t: 108%; --b: 124%; }
+.veil__blur, .veil__dark { position: absolute; inset: 0; }
+.veil__blur {
+    -webkit-backdrop-filter: blur(var(--r));
+    backdrop-filter: blur(var(--r));
+    -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--t) + var(--o) - 8%), #000 calc(var(--t) + var(--o)), #000 calc(var(--b) - var(--o)), transparent calc(var(--b) - var(--o) + 8%));
+    mask-image: linear-gradient(to bottom, transparent calc(var(--t) + var(--o) - 8%), #000 calc(var(--t) + var(--o)), #000 calc(var(--b) - var(--o)), transparent calc(var(--b) - var(--o) + 8%));
+}
+.veil__dark {
+    background: #000;
+    -webkit-mask-image: linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + 24%), #000 calc(var(--b) - 24%), transparent var(--b));
+    mask-image: linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + 24%), #000 calc(var(--b) - 24%), transparent var(--b));
+}
+
+/* ---------- Page transition: one pass of blinds (pageTransition.js) ---------- */
+#page-transition-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: grid;
+    grid-template-columns: repeat(var(--slats, 14), 1fr);
+    pointer-events: none;
+    visibility: hidden;
+}
+.pt-slat {
+    margin: 0 -0.5px;
+    background: #0c0c0d linear-gradient(90deg, rgb(255 255 255 / 0.03), transparent 55%);
+    transform: scaleX(0);
+    transform-origin: 0% 50%;
+    will-change: transform;
+}
+.pt-slat:nth-child(even) { background-color: #0e0e10; }
+
+/* While a project is open on a touch device, the home page underneath doesn't scroll. */
+html.home-locked, html.home-locked body { overflow: hidden !important; }
+.project-overlay { overscroll-behavior: contain; }
+
+/* ---------- Side strips (sideRail.js), from the Nexus case study, in white/grey with a red active dot ---------- */
+.site-rail {
+    --frame-x: clamp(16px, 2.6vw, 36px);
+    position: fixed;
+    inset: 0;
+    z-index: 10500;
+    pointer-events: none;
+}
+.site-rail.is-off { display: none; }
+.site-rail__line { position: fixed; top: 0; bottom: 0; width: 1px; }
+.site-rail__line--l {
+    left: var(--frame-x);
+    background: rgb(255 255 255 / 0.16);
+    -webkit-mask-image: linear-gradient(to bottom, #000 24px, transparent 24px, transparent calc(48px + var(--rail-label-h, 0px)), #000 calc(48px + var(--rail-label-h, 0px)));
+    mask-image: linear-gradient(to bottom, #000 24px, transparent 24px, transparent calc(48px + var(--rail-label-h, 0px)), #000 calc(48px + var(--rail-label-h, 0px)));
+}
+.site-rail__line--r {
+    right: var(--frame-x);
+    background: rgb(255 255 255 / 0.12);
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% + var(--rail-dots-h, 0px) / 2 + 6px), #000 calc(50% + var(--rail-dots-h, 0px) / 2 + 6px));
+    mask-image: linear-gradient(to bottom, #000 calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% + var(--rail-dots-h, 0px) / 2 + 6px), #000 calc(50% + var(--rail-dots-h, 0px) / 2 + 6px));
+}
+.site-rail__progress {
+    position: absolute;
+    inset: 0;
+    background: rgb(255 255 255 / 0.62);
+    transform-origin: top;
+    transform: scaleY(0);
+}
+.site-rail__label {
+    position: fixed;
+    top: 36px;
+    left: calc(var(--frame-x) - 4.5px);
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    font: 600 10px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.26em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgb(255 255 255 / 0.5);
+}
+.site-rail__dots {
+    position: fixed;
+    top: 50%;
+    right: calc(var(--frame-x) - 11px);
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+    margin: 0;
+    pointer-events: auto;
+}
+.site-rail__item {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    background: none;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.site-rail__dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.55);
+    transition: all 0.35s ease;
+}
+.site-rail__halo {
+    position: absolute;
+    inset: 3px;
+    border: 1px solid rgb(255 255 255 / 0.7);
+    border-radius: 50%;
+    opacity: 0;
+    transform: scale(0.4);
+    transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.site-rail__item:hover .site-rail__dot { background: #fff; }
+.site-rail__item.is-active .site-rail__dot { width: 6px; height: 6px; background: var(--primary-main); }
+.site-rail__item.is-active .site-rail__halo { opacity: 1; transform: none; }
+.site-rail__tip {
+    position: absolute;
+    right: 30px;
+    top: 50%;
+    transform: translateY(-50%);
+    white-space: nowrap;
+    pointer-events: none;
+    font: 600 10px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #fff;
+    background: rgb(12 12 12 / 0.82);
+    padding: 6px 8px;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+.site-rail__item:hover .site-rail__tip,
+.site-rail__item:focus-visible .site-rail__tip { opacity: 1; }
+@media (max-width: 900px) { .site-rail { display: none; } }
+/* The old dots are replaced by the strips. */
+.side-nav { display: none !important; }
+
+/* ---------- Music (main.js) ---------- */
+.music-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 16px 0 6px;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / 0.18);
+    background: rgb(10 10 10 / 0.35);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    color: #fff;
+    font: 600 11px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+.music-toggle:hover { background: rgb(255 255 255 / 0.1); border-color: rgb(255 255 255 / 0.36); }
+.music-toggle:focus-visible { outline: 2px solid var(--primary-main); outline-offset: 2px; }
+.music-toggle__icon {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    border-radius: 50%;
+    background: #fff;
+    color: #0c0c0c;
+    display: grid;
+    place-items: center;
+    transition: background-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
+}
+.music-toggle:hover .music-toggle__icon { transform: scale(1.08); }
+.music-toggle__play {
+    width: 11px;
+    height: 11px;
+    margin-left: 2px;
+    fill: currentColor;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+.music-toggle__bars {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+.music-toggle__bars i {
+    width: 2px;
+    height: 12px;
+    border-radius: 1px;
+    background: currentColor;
+    transform: scaleY(0.25);
+}
+/* Not playing yet: a slow ring invites a click. */
+.music-toggle__icon::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 1px solid rgb(255 255 255 / 0.55);
+    opacity: 0;
+    pointer-events: none;
+}
+.music-toggle[data-state="idle"] .music-toggle__icon::after { animation: musicInvite 2.6s ease-out infinite; }
+.music-toggle[data-state="loading"] .music-toggle__icon::after {
+    opacity: 1;
+    border-color: rgb(255 255 255 / 0.2);
+    border-top-color: #fff;
+    animation: musicSpin 0.9s linear infinite;
+}
+.music-toggle[data-state="playing"] .music-toggle__icon { background: var(--primary-main); color: #fff; }
+.music-toggle[data-state="playing"] .music-toggle__play { opacity: 0; transform: scale(0.5); }
+.music-toggle[data-state="playing"] .music-toggle__bars { opacity: 1; }
+@keyframes musicInvite {
+    0% { opacity: 0.7; transform: scale(0.85); }
+    70%, 100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes musicSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+    .music-toggle[data-state="idle"] .music-toggle__icon::after { animation: none; }
+}
+/* Phones: the nav fills the bottom bar, so the music button sits alone at the top right, icon only. */
+@media (width <= 768px) {
+    .bottom-bar__left {
+        display: flex !important;
+        position: fixed;
+        top: 14px;
+        right: 14px;
+        z-index: 11;
+    }
+    .music-toggle { width: 40px; height: 40px; padding: 0; justify-content: center; }
+    .music-toggle__label { display: none; }
+    .music-toggle__icon { width: 28px; height: 28px; }
+}
+
+/* ---------- Project pages: "All projects", Previous / Next, title ---------- */
+.project-details-content .pj-btn {
+    position: fixed !important;
+    top: 28px;
+    left: calc(clamp(16px, 2.6vw, 36px) + 22px);
+    z-index: 11002;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 11px 16px 11px 14px;
+    font: 600 12px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: #fff;
+    background: rgb(14 14 14 / 0.66);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 999px;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease;
+}
+.project-details-content .pj-btn:hover { color: #0c0c0c; background: var(--primary-main); border-color: var(--primary-main); }
+.pj-btn__arrow { font-size: 14px; letter-spacing: 0; transition: transform 0.3s ease; }
+.pj-btn:hover .pj-btn__arrow { transform: translateX(-3px); }
+@media (max-width: 900px) {
+    .project-details-content .pj-btn { top: 12px; left: 12px; transform: none !important; }
+}
+
+.project-details-content .pj-nav {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: end;
+    margin-top: 6em;
+    padding: 2.5em 0 4em;
+    border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+.pj-nav__link {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 8px 0;
+    text-decoration: none;
+    color: #fff;
+}
+.pj-nav__link--next { grid-column: 2; align-items: flex-end; text-align: right; }
+.pj-nav__kicker {
+    font: 600 12px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.6);
+    transition: color 0.3s ease;
+}
+.pj-nav__name {
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    font-size: clamp(30px, 3.4vw, 56px);
+    line-height: 1;
+    letter-spacing: 0.004em;
+    text-transform: uppercase;
+    color: #fff;
+    transition: color 0.3s ease, transform 0.4s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.pj-nav__link:hover .pj-nav__kicker { color: #fff; }
+.pj-nav__link:hover .pj-nav__name { color: var(--primary-main); }
+.pj-nav__link--next:hover .pj-nav__name { transform: translateX(6px); }
+.pj-nav__link--prev:hover .pj-nav__name { transform: translateX(-6px); }
+
+.project-details-content .pd-type-h1 {
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    font-size: clamp(36px, 4vw, 68px);
+    line-height: 1;
+    letter-spacing: 0.004em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    margin-top: 1.2em;
+}
+@media (width <= 768px) {
+    .project-details-content .pd-type-h1 { font-size: clamp(30px, 8vw, 40px); margin-top: 1em; }
+}
+
+/* Full-bleed card lists: don't let the centred column shift them. */
+.work-cards { align-self: flex-start; }
+/* The fps readout sits just inside the left strip, clear of its label. */
+.performance-hud { left: calc(clamp(16px, 2.6vw, 36px) + 22px) !important; top: 30px !important; }
+/* "and" / "for people" overlap BRANDS a touch less, now that Anton sets it narrower than Antonio did. */
+@media (width > 768px) {
+    .work-overlay--and { left: 0.12em; }
+    .work-overlay--for-people { right: -1.78em; }
+}
+@media (768px < width <= 1920px) {
+    .work-overlay--and { left: 0.2em; }
+    .work-overlay--for-people { right: -1.7em; }
+}
+@media (width <= 768px) {
+    /* Previous above Next, each on one line. */
+    .project-details-content .pj-nav { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 4em; }
+    .pj-nav__link--next { grid-column: 1; }
+    .pj-nav__kicker { font-size: 11px; }
+    .pj-nav__name { font-size: clamp(30px, 9vw, 40px); }
+}
+@media (width <= 768px) {
+    /* Stacked rows: links take their card's height (flex-basis 0 collapsed them once they clip their card). */
+    .work-card-row > .work-card-link { flex: none; }
+    /* Over the (transformed) picture. */
+    .work-card-mobile-footer { z-index: 5; }
+}
+
+/* =====================================================================================================
+   2026-11 refresh, round 2
+   ===================================================================================================== */
+
+/* Side strips: the vertical label starts lower, clear of the fps readout and the "All projects" button. */
+.site-rail { --rail-label-top: 104px; }
+.site-rail__label { top: var(--rail-label-top); }
+.site-rail__line--l {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)), #000 calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)));
+    mask-image: linear-gradient(to bottom, #000 calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)), #000 calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)));
+}
+
+/* Exploratory cards: text kept clear of the side strips, in a light tint of each picture's dominant colour
+   (dominant hue measured from the card images, lifted to ~86% lightness so it reads on the picture). */
+#work-card-spacetime { --card-ink: hsl(254 80% 86%); }
+#work-card-tata-neu { --card-ink: hsl(246 80% 88%); }
+#work-card-song-lyrics { --card-ink: hsl(277 70% 87%); }
+#work-card-remote-touch { --card-ink: hsl(235 70% 88%); }
+#work-card-guardian { --card-ink: hsl(207 24% 87%); }
+@media (width <= 768px) {
+    .work-card-exploratory-projects .work-card-mobile-title { color: var(--card-ink, #fff); }
+}
+
+/* Blinds: flat, no gradient. */
+.pt-slat, .pt-slat:nth-child(even) { background: #0c0c0d; }
+
+/* "All projects", Previous and Next: the Nexus button (square corners, hairline border), in the dark pages' colours. */
+.project-details-content .pj-btn {
+    border-radius: 0;
+    background: #0c0c0c;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: rgb(255 255 255 / 0.32);
+}
+.project-details-content .pj-btn:hover { color: #0c0c0c; background: #fff; border-color: #fff; }
+.project-details-content .pj-nav { align-items: center; padding: 2.5em 0 4em; }
+.pj-nav__link {
+    flex-direction: row;
+    align-items: center;
+    justify-self: start;
+    gap: 10px;
+    padding: 11px 16px;
+    border: 1px solid rgb(255 255 255 / 0.32);
+    font: 600 12px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease;
+}
+.pj-nav__link--next { justify-self: end; }
+.pj-nav__name { display: none; }
+.pj-nav__kicker { color: inherit; font: inherit; letter-spacing: inherit; }
+.pj-nav__link:hover { color: #0c0c0c; background: #fff; border-color: #fff; }
+.pj-nav__link:hover .pj-nav__kicker { color: inherit; }
+@media (width <= 768px) {
+    .project-details-content .pj-nav { grid-template-columns: auto auto; justify-content: space-between; gap: 12px; margin-top: 4em; }
+    .pj-nav__link--next { grid-column: 2; }
+    .pj-nav__link { padding: 11px 12px; letter-spacing: 0.16em; }
+}
+
+/* Music: a waveform, no words. Calm until played; then it moves with the music. */
+.music-toggle {
+    width: 64px;
+    height: 40px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    border-radius: 0;
+    border: 1px solid transparent;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.music-toggle:hover { background: rgb(255 255 255 / 0.06); border-color: rgb(255 255 255 / 0.16); }
+.music-toggle__icon, .music-toggle__label { display: none !important; }
+.music-wave { width: 56px; height: 28px; overflow: visible; display: block; transition: opacity 0.3s ease; }
+.music-wave path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.music-wave__a { stroke: #fff; stroke-width: 1.6; opacity: 0.9; }
+.music-wave__b { stroke: var(--primary-main); stroke-width: 1.4; opacity: 0.85; }
+.music-wave__c { stroke: #fff; stroke-width: 1; opacity: 0.35; }
+.music-toggle[data-state="idle"] .music-wave,
+.music-toggle[data-state="paused"] .music-wave { opacity: 0.72; }
+.music-toggle:hover .music-wave { opacity: 1; }
+.music-toggle[data-state="loading"] .music-wave { animation: musicLoading 1s ease-in-out infinite alternate; }
+@keyframes musicLoading { from { opacity: 0.35; } to { opacity: 0.9; } }
+@media (width <= 768px) {
+    .music-toggle { width: 52px; height: 40px; padding: 0; background: rgb(10 10 10 / 0.4); border-color: rgb(255 255 255 / 0.14); }
+    .music-wave { width: 40px; height: 24px; }
+}
+
+/* ---------- 2026-11 round 3 ---------- */
+
+/* "All projects": bare text and arrow, no border or fill (as in Nexus). */
+.project-details-content .pj-btn,
+.project-details-content .pj-btn:hover {
+    padding: 11px 0;
+    background: none;
+    border: 0;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+.project-details-content .pj-btn { color: rgb(255 255 255 / 0.82); text-shadow: 0 1px 14px rgb(0 0 0 / 0.7); }
+.project-details-content .pj-btn:hover { color: #fff; }
+.pj-btn:hover .pj-btn__arrow { transform: translateX(-4px); }
+/* Above the page's sections. An older rule gives every direct child of the content z-index 1 and outranks
+   .pj-btn's own z-index, so sections later in the page painted over the button and took its clicks once
+   scrolled under it ("All projects" sometimes did nothing). */
+.project-details-content > a.pj-btn.pd-back-button { z-index: 11002; }
+
+/* Blinds: the colour of the project being opened (or left), set by pageTransition.js. */
+.pt-slat, .pt-slat:nth-child(even) { background: var(--pt-color, #0c0c0d); }
+
+/* Side strips fade in (sideRail.js restarts this on every page): the hairlines draw down from the top,
+   then the label and the dots, one after another, come in. */
+.site-rail__line {
+    clip-path: inset(0 0 100% 0);
+    transition: clip-path 1.6s cubic-bezier(0.65, 0, 0.2, 1);
+}
+.site-rail__line--r { transition-delay: 0.12s; }
+.site-rail__label {
+    opacity: 0;
+    transition: opacity 1.1s ease 0.6s;
+}
+.site-rail__item {
+    opacity: 0;
+    transform: translateX(8px);
+    transition: opacity 0.8s ease, transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition-delay: calc(0.5s + var(--i, 0) * 70ms);
+}
+.site-rail.is-shown .site-rail__line { clip-path: inset(0); }
+.site-rail.is-shown .site-rail__label,
+.site-rail.is-shown .site-rail__item { opacity: 1; transform: none; }
+.site-rail.is-resetting,
+.site-rail.is-resetting * { transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+    .site-rail__item { transform: none; }
+    .site-rail__line { clip-path: none; opacity: 0; transition: opacity 0.6s ease; }
+    .site-rail.is-shown .site-rail__line { opacity: 1; }
+}
+
+/* ---------- 2026-12 round 4 ---------- */
+
+/* Lighter caps headings: Anton comes in one weight only, so these are set in Antonio (its variable-weight
+   cousin), where 700 matches Anton and 500 is 200 lighter. */
+.content-section[data-section="2"] .section-heading-eyecandy,
+.work-heading__title {
+    font-family: 'Antonio', 'Anton', sans-serif;
+    font-weight: 500;
+}
+
+/* Work section: twice the original room above CASE STUDIES; the original room above EXPLORATORY.
+   Above EXPLORATORY = the section's gap + its own margin, so the margin takes up the difference. */
+.section-content--work { padding-top: 12em; }
+#exploratory { margin-top: 3.5em; }                  /* 3.5em gap + 3.5em margin -> 7em */
+.big-cats-section { margin-top: 1.75em; }            /* 3.5em gap -> 5.25em (+50%) */
+@media (width <= 768px) {
+    #exploratory { margin-top: 2.5em; }              /* 2.5em gap + 2.5em margin -> 5em */
+    .big-cats-section { margin-top: 1.25em; }        /* 2.5em gap -> 3.75em */
+}
+
+/* Music: no box on hover, only the waveform brightens. */
+@media (width > 768px) {
+    .music-toggle:hover { background: transparent; border-color: transparent; }
+}
+
+/* "All projects": some room either side, so the hover shape covers the arrow and the text
+   (the negative margin keeps the words where they were). */
+.project-details-content .pj-btn,
+.project-details-content .pj-btn:hover {
+    padding: 11px 14px;
+    margin-left: -14px;
+}
+
+/* No text under 12px. */
+.site-rail__label,
+.site-rail__tip { font-size: 12px; }
+.site-rail__label { left: calc(var(--frame-x) - 5.5px); }
+.music-toggle { font-size: 12px; }
+@media (width <= 768px) { .pj-nav__kicker { font-size: 12px; } }
+
+/* ---------- 2026-12 round 5 ---------- */
+
+/* CASE STUDIES / EXPLORATORY: a step heavier, in ENTERPRISE's flat red (no gradient). */
+.work-heading__title {
+    font-weight: 600;
+    background: none;
+    color: var(--primary-main);
+    -webkit-text-fill-color: currentColor;
+}
+
+/* Top and bottom bars sit further in from the side strips (shown above 900px). */
+@media (width > 900px) {
+    .bottom-bar {
+        padding-left: calc(clamp(16px, 2.6vw, 36px) + 48px);
+        padding-right: calc(clamp(16px, 2.6vw, 36px) + 48px);
+    }
+    .performance-hud { left: calc(clamp(16px, 2.6vw, 36px) + 38px) !important; }
+    .project-details-content .pj-btn { left: calc(clamp(16px, 2.6vw, 36px) + 48px); }
+}
+
+/* ---------- 2026-12 round 6: work cards ----------
+   One set of words for every card: a title (Anton caps), an optional line under it (Outfit), and
+   "CASE STUDY · N MINUTE READ" (Archivo caps), at the same sizes and insets everywhere. Each card keeps its
+   own ink colour and its own corner. AXIS and Enterprise draw their pictures as inline SVG (workCardArt.js
+   animates them on scroll). Words never sit closer to the side strips than the inset. */
+.work-cards {
+    --wc-inset: clamp(48px, 7vw, 132px);          /* from the card's side edge (the left strip is at ~2.6vw) */
+    --wc-inset-y: clamp(22px, 2.6vw, 48px);       /* from the card's top or bottom edge */
+    --wc-title: clamp(34px, 3.6vw, 68px);
+    --wc-title-half: clamp(24px, 2.7vw, 50px);
+    --wc-sub: clamp(15px, 1.2vw, 21px);
+    --wc-meta: clamp(12px, 0.86vw, 15px);
+    --wc-gap: clamp(12px, 1.25vw, 22px);
+}
+.work-card { position: relative; }
+.work-card-nexus { --ink: #ECE6DB; }
+.work-card-axis { --ink: #FFE9CE; background: #080300; }
+.work-card-enterprise { --ink: #EBFFCE; background: #030700; }
+.work-card-exploratory-projects { --ink: var(--card-ink, #fff); }
+
+.wc-art {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+}
+/* The grain the Figma exports carried as an embedded picture, shared by both cards. */
+.wc-noise {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: url('./assets/card-noise.png') 0 0 / 26.33% auto repeat;
+    mix-blend-mode: plus-lighter;
+    opacity: 0.19;
+}
+.work-card-enterprise .wc-noise { opacity: 0.14; }
+
+.wc-copy {
+    position: absolute;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--wc-gap);
+    text-align: left;
+    color: var(--ink, #fff);
+    pointer-events: none;
+}
+.wc-copy--left { left: calc(var(--wc-inset) + 2.5vw); right: 50%; top: 50%; translate: 0 -50%; }
+.wc-copy--right { left: 42%; right: var(--wc-inset); top: 50%; translate: 0 -50%; }
+.wc-copy--top-right { top: var(--wc-inset-y); right: var(--wc-inset); width: min(30em, 36%); }
+.wc-copy--bottom-left { left: var(--wc-inset); bottom: var(--wc-inset-y); max-width: calc(100% - 2 * var(--wc-inset)); }
+.work-card-exploratory-projects .wc-copy { filter: drop-shadow(0 2px 22px rgb(0 0 0 / 0.38)); }
+.wc-copy--top-right .wc-sub { max-width: 30ch; }
+
+.wc-title {
+    margin: 0;
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    font-size: var(--wc-title);
+    line-height: 1;
+    letter-spacing: 0.004em;
+    text-transform: uppercase;
+    text-wrap: balance;
+    color: var(--ink, #fff);
+    transition: letter-spacing 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.wc-copy--right .wc-title { max-width: 17em; }
+/* Half cards: two short lines at most, kept off the middle of the picture. */
+.work-card-row .wc-title { font-size: var(--wc-title-half); max-width: 6.5em; }
+/* Lines fixed by workCardTitles.js (measured at the hover spacing, so hover never re-breaks them). */
+.wc-title__line { display: block; white-space: nowrap; }
+.wc-title__word { white-space: nowrap; }
+.wc-nowrap { white-space: nowrap; }
+.wc-sub {
+    margin: 0;
+    max-width: 34ch;
+    font-family: var(--font-body);
+    font-size: var(--wc-sub);
+    font-weight: 400;
+    line-height: 1.45;
+    color: color-mix(in srgb, var(--ink, #fff) 72%, transparent);
+    text-wrap: pretty;
+    transition: color 0.5s ease;
+}
+.wc-meta {
+    margin: 0;
+    font: 600 var(--wc-meta)/1.2 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+}
+.wc-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6em 0.9em;
+    margin-top: calc(var(--wc-gap) * 0.4);
+    color: color-mix(in srgb, var(--ink, #fff) 86%, transparent);
+    white-space: nowrap;
+}
+.wc-meta__dot { opacity: 0.7; }
+.wc-meta__note { color: color-mix(in srgb, var(--ink, #fff) 50%, transparent); }
+.wc-copy--right { container-type: inline-size; }
+@container (width < 700px) {
+    .wc-meta__dot--note { display: none; }
+    .wc-meta__note { flex-basis: 100%; }
+}
+
+/* Exploratory shade: behind the words, in their corner. */
+.work-card-row .work-card-exploratory-projects::after {
+    background: radial-gradient(120% 110% at 0% 100%, rgb(0 0 0 / 0.6) 0%, rgb(0 0 0 / 0.26) 32%, transparent 58%);
+}
+
+/* ----- AXIS picture: the rings, the mark and the components (hover here; scroll in workCardArt.js) ----- */
+.axis-ring__in,
+.axis-logo__in { transform-origin: 417px 350px; }
+.axis-ring__in { transition: transform 1s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--i, 0) * 40ms); }
+.axis-logo__in { transition: transform 0.8s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.axis-comps { transform-origin: 949.5px 350px; transition: transform 500ms cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+.axis-cap__in { transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+
+/* ----- Enterprise picture ----- */
+.ent-dot__in { transform-origin: 644.732px 220.889px; }
+.ent-dot__in { transition: transform 0.6s cubic-bezier(0.34, 1.4, 0.5, 1); }
+.ent-proj-line,
+.ent-proj { transition: opacity 0.6s ease; }
+.ent-glow--c .ent-glow__in { transform-origin: 387px 349.5px; transition: transform 1.4s cubic-bezier(0.2, 0.7, 0.2, 1); }
+
+/* ----- Hover (and keyboard focus): the words and the pictures answer ----- */
+@media (hover: hover) and (width > 768px) {
+    /* The heading opens up a touch. */
+    .work-card-link:is(:hover, :focus-visible) .wc-title { letter-spacing: 0.016em; }
+    .work-card-link:is(:hover, :focus-visible) .axis-comps { transform: scale(1.05); }
+    .work-card-link:is(:hover, :focus-visible) .wc-sub { color: color-mix(in srgb, var(--ink, #fff) 90%, transparent); }
+
+    .work-card-link:is(:hover, :focus-visible) .axis-ring__in { transform: scale(1.035); }
+    .work-card-link:is(:hover, :focus-visible) .axis-logo__in { transform: scale(1.045); }
+    .work-card-link:is(:hover, :focus-visible) .axis-cap--t .axis-cap__in { transform: translate(0, -9px); }
+    .work-card-link:is(:hover, :focus-visible) .axis-cap--b .axis-cap__in { transform: translate(0, 9px); }
+    .work-card-link:is(:hover, :focus-visible) .axis-cap--l .axis-cap__in { transform: translate(-9px, 0); }
+    .work-card-link:is(:hover, :focus-visible) .axis-cap--r .axis-cap__in { transform: translate(9px, 0); }
+
+    .work-card-link:is(:hover, :focus-visible) .ent-dot__in { transform: scale(1.3); }
+    .work-card-link:is(:hover, :focus-visible) .ent-proj-line { opacity: 0.6; }
+    .work-card-link:is(:hover, :focus-visible) .ent-proj { opacity: 0.75; }
+    .work-card-link:is(:hover, :focus-visible) .ent-glow--c .ent-glow__in { transform: scale(1.14); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .wc-art *,
+    .wc-title { transition: none !important; }
+}
+
+/* Phones: the longer card titles wrap into even lines (no lone last word). */
+@media (width <= 768px) {
+    .work-card-mobile-title { text-wrap: balance; }
+}
+
+/* ---------- 2026-12 round 7 ---------- */
+
+/* ENTERPRISE (About): 100 lighter. Anton has one weight, so it is set in Antonio, where 700 matches Anton. */
+.enterprise-headings .heading-h2 {
+    font-family: 'Antonio', 'Anton', sans-serif;
+    font-weight: 600;
+}
+
+/* Phones: no music button. */
+@media (width <= 768px) {
+    .bottom-bar__left { display: none !important; }
 }

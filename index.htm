@@ -31,7 +31,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <!-- Typography families used for design tokens -->
-    <link href="https://fonts.googleapis.com/css2?family=Antonio:wght@100;200;300;400;500;600;700&family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,100..900,0..100,0..1&family=Outfit:wght@400;500;600&family=Anton&family=Archivo:wdth,wght@62..125,500..700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,100..900,0..100,0..1&family=Outfit:wght@400;500;600&family=Anton&family=Antonio:wght@100..700&family=Archivo:wdth,wght@62..125,500..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="src/styles.css">
     <!-- EmailJS SDK -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
@@ -111,111 +111,224 @@
         </div>
     </section>
     
-    <section class="content-section" data-section="4">
-        <div class="section-content section-content--centered">
-            <div class="work-wrapper">
-                <h2 class="heading-h2 heading-h2--lightest">
-                    <span class="work-line work-line--1">mobile-First</span>
-                    <span class="work-line work-line--2">Design systems </span>
-                    <span class="work-line work-line--3">dashboards</span>
-                    <span class="work-line work-line--4">Landing pages</span>
-                    <span class="work-line work-line--5">brands</span>
-                </h2>
-                <span class="heading-h3-regular work-overlay work-overlay--crafting">Crafting</span>
-                <span class="heading-h3-regular work-overlay work-overlay--and">and</span>
-                <span class="heading-h3-regular work-overlay work-overlay--for-people">for people</span>
-            </div>
-        </div>
-    </section>
-    
     <section id="work" class="content-section" data-section="5">
         <div class="section-content section-content--work">
-            <h1 id="work-header" class="heading-h1 heading-h1--gradient-work">Work that lands.</h1>
+            <div class="work-heading" id="case-studies">
+                <span class="work-heading__plus" aria-hidden="true">+</span>
+                <span class="work-heading__rule" aria-hidden="true"></span>
+                <h2 class="work-heading__title">Case Studies</h2>
+                <span class="work-heading__rule" aria-hidden="true"></span>
+                <span class="work-heading__plus" aria-hidden="true">+</span>
+            </div>
             <div class="work-cards">
-                <div class="work-subheader-divider">
-                    <div class="work-subheader-line"></div>
-                    <div class="work-subheader-wrapper">
-                        <span class="work-subheader-text">Case studies</span>
-                    </div>
-                </div>
-                <a href="nexus/" class="work-card-link" aria-label="View the Nexus case study: revamping a data visualization tool for a hedge fund">
+                <a href="nexus/" class="work-card-link" aria-label="View the Nexus case study: complete revamp of a data visualization tool for a hedge fund">
                     <div class="work-card work-card-nexus">
                         <img src="src/assets/nexus-card-demo.jpg" alt="" class="work-card-nexus-demo" />
-                        <div class="work-card-nexus-content">
-                            <h3 class="work-card-nexus-title">Revamping a<br>data visualization<br>tool for a<br>hedge fund</h3>
-                            <div class="work-card-nexus-meta">
-                                <span>Case study</span>
-                                <span aria-hidden="true">·</span>
-                                <span>10 minute read</span>
-                                <svg class="work-card-nexus-arrow" viewBox="0 0 48 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M0 6h46M40 1l6 5-6 5"/></svg>
-                            </div>
+                        <div class="wc-copy wc-copy--left">
+                            <h3 class="wc-title">Complete revamp of a data visualization tool for a hedge fund</h3>
+                            <p class="wc-meta"><span>Case study</span><span class="wc-meta__dot" aria-hidden="true">·</span><span>10 minute read</span></p>
                         </div>
                         <div class="work-card-mobile" aria-hidden="true">
                             <div class="work-card-mobile-banner">
                                 <img src="src/assets/nexus-card-demo.jpg" alt="" class="work-card-nexus-mobile-demo" />
                             </div>
                             <div class="work-card-mobile-footer">
-                                <div class="work-card-mobile-title">Revamping a data visualization tool for a hedge fund</div>
-                                <div class="work-card-mobile-arrow">
-                                    <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                </div>
+                                <div class="work-card-mobile-title">Complete revamp of a data visualization tool for a hedge fund</div>
                             </div>
                         </div>
                     </div>
                 </a>
                 <a href="project-details-axis.htm" class="work-card-link" aria-label="View AXIS design system case study">
                     <div class="work-card work-card-axis">
-                        <img src="src/assets/axis-components.svg" alt="" class="work-card-axis-image" />
-                        <div class="work-card__content">
-                            <h3 class="work-card__title">Creating <span class="work-card__highlight">{AXIS}</span>: A high density, scalable and modern <span class="work-card__highlight">design system</span> for a Hedge Fund.</h3>
-                            <div class="work-card__meta">
-                                <span>8 min read</span>
-                                <span class="work-card__dot">•</span>
-                                <span>Content adapted to preserve privacy</span>
-                            </div>
+<svg class="wc-art axis-art" viewBox="0 0 1899 700" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true" focusable="false">
+<defs>
+<path id="axr0" d="M-901 350C-901 -377.911 -310.911 -968 417 -968V-968C1144.91 -968 1735 -377.911 1735 350V350C1735 1077.91 1144.91 1668 417 1668V1668C-310.911 1668 -901 1077.91 -901 350V350Z"/>
+<path id="axr1" d="M-550 350C-550 303.575 -550 280.362 -549.159 260.742C-528.78 -214.86 -147.86 -595.78 327.742 -616.159C347.362 -617 370.575 -617 417 -617V-617C463.425 -617 486.638 -617 506.258 -616.159C981.86 -595.78 1362.78 -214.86 1383.16 260.742C1384 280.362 1384 303.575 1384 350V350C1384 396.425 1384 419.638 1383.16 439.258C1362.78 914.86 981.86 1295.78 506.258 1316.16C486.638 1317 463.425 1317 417 1317V1317C370.575 1317 347.362 1317 327.742 1316.16C-147.86 1295.78 -528.78 914.86 -549.159 439.258C-550 419.638 -550 396.425 -550 350V350Z"/>
+<path id="axr2" d="M-258 350C-258 289.64 -258 259.46 -255.865 234.009C-230.981 -62.6267 4.37326 -297.981 301.009 -322.865C326.46 -325 356.64 -325 417 -325V-325C477.36 -325 507.54 -325 532.991 -322.865C829.627 -297.981 1064.98 -62.6267 1089.86 234.009C1092 259.46 1092 289.64 1092 350V350C1092 410.36 1092 440.54 1089.86 465.991C1064.98 762.627 829.627 997.981 532.991 1022.86C507.54 1025 477.36 1025 417 1025V1025C356.64 1025 326.46 1025 301.009 1022.86C4.37326 997.981 -230.981 762.627 -255.865 465.991C-258 440.54 -258 410.36 -258 350V350Z"/>
+<path id="axr3" d="M-80.5 350C-80.5 268.24 -80.5 227.36 -74.6883 193.212C-45.4691 21.5245 89.0245 -112.969 260.712 -142.188C294.86 -148 335.74 -148 417.5 -148V-148C499.26 -148 540.14 -148 574.288 -142.188C745.975 -112.969 880.469 21.5245 909.688 193.212C915.5 227.36 915.5 268.24 915.5 350V350C915.5 431.76 915.5 472.64 909.688 506.788C880.469 678.475 745.975 812.969 574.288 842.188C540.14 848 499.26 848 417.5 848V848C335.74 848 294.86 848 260.712 842.188C89.0245 812.969 -45.4691 678.475 -74.6883 506.788C-80.5 472.64 -80.5 431.76 -80.5 350V350Z"/>
+<path id="axr4" d="M41 350C41 263.517 41 220.275 50.3738 184.766C76.3716 86.2852 153.285 9.37155 251.766 -16.6262C287.275 -26 330.517 -26 417 -26V-26C503.483 -26 546.725 -26 582.234 -16.6262C680.715 9.37155 757.628 86.2852 783.626 184.766C793 220.275 793 263.517 793 350V350C793 436.483 793 479.725 783.626 515.234C757.628 613.715 680.715 690.628 582.234 716.626C546.725 726 503.483 726 417 726V726C330.517 726 287.275 726 251.766 716.626C153.285 690.628 76.3716 613.715 50.3738 515.234C41 479.725 41 436.483 41 350V350Z"/>
+<path id="axr5" d="M129 353C129 273.871 129 234.307 140.039 202.474C160.109 144.597 205.597 99.1089 263.474 79.0388C295.307 68 334.871 68 414 68V68C493.129 68 532.693 68 564.526 79.0388C622.403 99.1089 667.891 144.597 687.961 202.474C699 234.307 699 273.871 699 353V353C699 432.129 699 471.693 687.961 503.526C667.891 561.403 622.403 606.891 564.526 626.961C532.693 638 493.129 638 414 638V638C334.871 638 295.307 638 263.474 626.961C205.597 606.891 160.109 561.403 140.039 503.526C129 471.693 129 432.129 129 353V353Z"/>
+<path id="axr6" d="M203 350.5C203 277.251 203 240.626 216.835 212.467C230 185.674 251.674 164 278.467 150.835C306.626 137 343.251 137 416.5 137V137C489.749 137 526.374 137 554.533 150.835C581.326 164 603 185.674 616.165 212.467C630 240.626 630 277.251 630 350.5V350.5C630 423.749 630 460.374 616.165 488.533C603 515.326 581.326 537 554.533 550.165C526.374 564 489.749 564 416.5 564V564C343.251 564 306.626 564 278.467 550.165C251.674 537 230 515.326 216.835 488.533C203 460.374 203 423.749 203 350.5V350.5Z"/>
+<path id="axr7" d="M253 333.2C253 281.675 253 255.913 263.027 236.233C271.848 218.922 285.922 204.848 303.233 196.027C322.913 186 348.675 186 400.2 186H433.8C485.325 186 511.087 186 530.767 196.027C548.078 204.848 562.152 218.922 570.973 236.233C581 255.913 581 281.675 581 333.2V366.8C581 418.325 581 444.087 570.973 463.767C562.152 481.078 548.078 495.152 530.767 503.973C511.087 514 485.325 514 433.8 514H400.2C348.675 514 322.913 514 303.233 503.973C285.922 495.152 271.848 481.078 263.027 463.767C253 444.087 253 418.325 253 366.8V333.2Z"/>
+<path id="axr8" d="M291.719 311.117C291.719 280.874 291.719 265.753 297.604 254.201C302.782 244.041 311.043 235.78 321.203 230.602C332.754 224.717 347.876 224.717 378.119 224.717H456.233C486.476 224.717 501.598 224.717 513.149 230.602C523.31 235.78 531.57 244.041 536.748 254.201C542.633 265.753 542.633 280.874 542.633 311.117V389.231C542.633 419.474 542.633 434.596 536.748 446.147C531.57 456.308 523.31 464.569 513.149 469.746C501.598 475.631 486.476 475.631 456.233 475.631H378.119C347.876 475.631 332.754 475.631 321.203 469.746C311.043 464.569 302.782 456.308 297.604 446.147C291.719 434.596 291.719 419.474 291.719 389.231V311.117Z"/>
+<path id="axr9" d="M319.133 296.933C319.133 281.251 319.133 273.411 322.185 267.421C324.869 262.153 329.153 257.869 334.421 255.185C340.411 252.133 348.251 252.133 363.933 252.133H470.414C486.095 252.133 493.936 252.133 499.926 255.185C505.194 257.869 509.478 262.153 512.162 267.421C515.214 273.411 515.214 281.251 515.214 296.933V403.414C515.214 419.095 515.214 426.936 512.162 432.926C509.478 438.194 505.194 442.478 499.926 445.162C493.936 448.214 486.095 448.214 470.414 448.214H363.933C348.251 448.214 340.411 448.214 334.421 445.162C329.153 442.478 324.869 438.194 322.185 432.926C319.133 426.936 319.133 419.095 319.133 403.414V296.933Z"/>
+<path id="axlogo" d="M348.39 397.332C360.332 397.332 370.015 407.013 370.015 418.956C370.015 430.899 360.332 440.581 348.39 440.581C336.447 440.581 326.766 430.899 326.766 418.956C326.766 407.013 336.447 397.332 348.39 397.332ZM394.244 397.332C406.187 397.332 415.868 407.013 415.868 418.956C415.868 430.899 406.187 440.581 394.244 440.581C382.301 440.581 372.62 430.899 372.62 418.956C372.62 407.013 382.301 397.332 394.244 397.332ZM485.952 351.478C497.895 351.478 507.577 361.16 507.577 373.103C507.577 384.783 498.315 394.299 486.734 394.711V394.739C486.475 394.731 486.214 394.727 485.952 394.727C472.571 394.727 461.723 405.575 461.723 418.956C461.723 419.043 461.723 419.13 461.724 419.217H461.72C461.58 431.039 451.954 440.581 440.099 440.581C428.243 440.581 418.616 431.04 418.477 419.217H418.473C418.474 419.13 418.474 419.043 418.474 418.956C418.473 405.574 407.626 394.727 394.244 394.727C393.983 394.727 393.722 394.731 393.463 394.739V394.711C381.882 394.3 372.62 384.784 372.62 373.103C372.62 361.16 382.301 351.478 394.244 351.478C406.1 351.478 415.726 361.019 415.865 372.842H415.87C415.869 372.928 415.868 373.016 415.868 373.103C415.868 386.484 426.717 397.332 440.099 397.332C453.48 397.332 464.328 386.484 464.328 373.103C464.328 373.016 464.327 372.928 464.326 372.842H464.331C464.471 361.019 474.096 351.478 485.952 351.478ZM485.952 397.332C497.895 397.332 507.577 407.013 507.577 418.956C507.577 430.899 497.895 440.581 485.952 440.581C474.009 440.581 464.328 430.899 464.328 418.956C464.328 407.013 474.01 397.332 485.952 397.332ZM394.244 305.624C406.187 305.624 415.868 315.305 415.868 327.248C415.868 338.929 406.606 348.445 395.025 348.856V348.885C394.766 348.877 394.506 348.872 394.244 348.872C380.862 348.872 370.015 359.721 370.015 373.103C370.015 373.189 370.015 373.276 370.016 373.362H370.012C369.872 385.185 360.246 394.727 348.39 394.727C336.447 394.726 326.766 385.045 326.766 373.103C326.766 361.247 336.307 351.62 348.13 351.48V351.477C348.216 351.477 348.303 351.478 348.39 351.478C361.771 351.478 372.62 340.63 372.62 327.248C372.62 327.161 372.619 327.074 372.618 326.987H372.623C372.763 315.165 382.388 305.624 394.244 305.624ZM440.099 351.478C452.041 351.478 461.723 361.16 461.723 373.103C461.722 385.045 452.041 394.726 440.099 394.727C428.156 394.727 418.474 385.045 418.474 373.103C418.474 361.16 428.156 351.478 440.099 351.478ZM348.39 305.624C360.332 305.624 370.015 315.305 370.015 327.248C370.015 339.191 360.332 348.872 348.39 348.872C336.447 348.872 326.766 339.191 326.766 327.248C326.766 315.305 336.447 305.624 348.39 305.624ZM394.505 259.772C406.241 259.911 415.727 269.398 415.865 281.134H415.87C415.869 281.22 415.868 281.307 415.868 281.394C415.868 294.775 426.717 305.624 440.099 305.624C440.36 305.624 440.62 305.62 440.88 305.611V305.639C452.461 306.05 461.723 315.567 461.723 327.248C461.723 339.191 452.041 348.872 440.099 348.872C428.243 348.872 418.616 339.331 418.477 327.509H418.473C418.474 327.422 418.474 327.335 418.474 327.248C418.474 313.866 407.626 303.019 394.244 303.019C394.157 303.019 394.07 303.019 393.983 303.02L347.608 303.019V303.003C336.028 302.591 326.766 293.075 326.766 281.394C326.766 269.713 336.028 260.196 347.608 259.784V259.77H394.505V259.772ZM485.952 259.77C497.808 259.77 507.434 269.311 507.573 281.134H507.577V328.029H507.562C507.15 339.61 497.633 348.872 485.952 348.872C474.271 348.872 464.755 339.61 464.344 328.029H464.328V281.134H464.331C464.47 269.311 474.096 259.77 485.952 259.77ZM440.099 259.77C452.041 259.77 461.722 269.451 461.723 281.394C461.723 293.336 452.041 303.018 440.099 303.019C428.156 303.019 418.474 293.336 418.474 281.394C418.474 269.451 428.156 259.77 440.099 259.77Z"/>
+<filter id="axglow" x="311.966" y="244.97" width="210.413" height="210.413" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="bg"/><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="a"/><feGaussianBlur stdDeviation="7.4"/><feComposite in2="a" operator="out"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.25 0"/><feBlend mode="normal" in2="bg" result="s"/><feBlend mode="normal" in="SourceGraphic" in2="s"/></filter>
+<mask id="axsel" fill="white"><path d="M1417.5 164C1417.5 159.582 1421.08 156 1425.5 156H1643.5V206H1425.5C1421.08 206 1417.5 202.418 1417.5 198V164Z"/></mask>
+<mask id="axinp" fill="white"><path d="M1164.5 517C1164.5 512.582 1168.08 509 1172.5 509H1432.5C1436.92 509 1440.5 512.582 1440.5 517V551C1440.5 555.418 1436.92 559 1432.5 559H1172.5C1168.08 559 1164.5 555.418 1164.5 551V517Z"/></mask>
+<clipPath id="axbar"><rect x="1015.5" y="131" width="253" height="11" rx="5.5"/></clipPath>
+</defs>
+<rect width="1899" height="700" fill="#080300"/>
+<g class="axis-rings">
+<g class="axis-ring" style="--i:9"><use class="axis-ring__in" href="#axr0" fill="#0E0600" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:8"><use class="axis-ring__in" href="#axr1" fill="#150900" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:7"><use class="axis-ring__in" href="#axr2" fill="#1D0C00" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:6"><use class="axis-ring__in" href="#axr3" fill="#230E00" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:5"><use class="axis-ring__in" href="#axr4" fill="#2D1200" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:4"><use class="axis-ring__in" href="#axr5" fill="#3A1900" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:3"><use class="axis-ring__in" href="#axr6" fill="#411F00" stroke="#fff" stroke-opacity="0.04"/></g>
+<g class="axis-ring" style="--i:2"><use class="axis-ring__in" href="#axr7" fill="#572D00" stroke="#fff" stroke-opacity="0.06"/></g>
+<g class="axis-ring" style="--i:1"><use class="axis-ring__in" href="#axr8" fill="#774000" stroke="#fff" stroke-opacity="0.08"/></g>
+<g class="axis-ring" style="--i:0"><use class="axis-ring__in" href="#axr9" fill="#C17400" stroke="#fff" stroke-opacity="0.12"/></g>
+</g>
+<g class="axis-mark">
+<g class="axis-mark__hair" stroke="#fff" stroke-opacity="0.15"><line x1="417.5" y1="224.717" x2="417.5" y2="475.631"/><line x1="291.719" y1="349.5" x2="542.286" y2="349.5"/></g>
+<g class="axis-cap axis-cap--t"><g class="axis-cap__in"><line x1="403.812" y1="224.062" x2="429.841" y2="224.062" stroke-width="2" stroke="#FFBE5C"/><rect x="420.297" y="205.629" width="0.694093" height="10.0643" transform="rotate(45 420.297 205.629)" fill="#FFBE5C"/><rect width="0.694093" height="10.0643" transform="matrix(-0.707107 0.707107 0.707107 0.707107 413.672 205.629)" fill="#FFBE5C"/></g></g>
+<g class="axis-cap axis-cap--b"><g class="axis-cap__in"><line x1="403.812" y1="474.629" x2="429.841" y2="474.629" stroke-width="2" stroke="#FFBE5C"/></g></g>
+<g class="axis-cap axis-cap--r"><g class="axis-cap__in"><line x1="541.633" y1="362.84" x2="541.633" y2="336.811" stroke-width="2" stroke="#FFBE5C"/><rect x="559.469" y="346.531" width="0.694093" height="10.0643" transform="rotate(45 559.469 346.531)" fill="#FFBE5C"/><rect width="0.694093" height="10.0643" transform="matrix(-0.707107 0.707107 0.707107 0.707107 552.836 346.531)" fill="#FFBE5C"/></g></g>
+<g class="axis-cap axis-cap--l"><g class="axis-cap__in"><line x1="291.414" y1="362.84" x2="291.414" y2="336.811" stroke-width="2" stroke="#FFBE5C"/></g></g>
+<g class="axis-plus" fill="#FFBE5C" opacity="0.33"><rect x="257.539" y="185.848" width="0.694093" height="10.0643"/><rect x="252.852" y="190.533" width="10.0643" height="0.694093"/><rect x="257.531" y="504.02" width="0.694093" height="10.0643"/><rect x="252.852" y="508.705" width="10.0643" height="0.694093"/><rect x="575.773" y="185.848" width="0.694093" height="10.0643"/><rect x="571.094" y="190.533" width="10.0643" height="0.694093"/><rect x="575.773" y="504.092" width="0.694093" height="10.0643"/><rect x="571.094" y="508.777" width="10.0643" height="0.694093"/></g>
+</g>
+<g class="axis-logo"><g class="axis-logo__in"><use href="#axlogo" fill="#fff" filter="url(#axglow)"/></g></g>
+<g class="axis-comps">
+<g class="axis-ui" data-depth="0.6"><g class="axis-ui__in">
+<g class="axis-progress"><g clip-path="url(#axbar)"><rect class="axis-progress__fill" x="1015.5" y="131" width="161" height="11" rx="5.5" fill="#FFEFD4" fill-opacity="0.15"/></g><rect x="1015" y="130.5" width="254" height="12" rx="6" stroke="#FFEFD4" stroke-opacity="0.15"/></g>
+</g></g>
+<g class="axis-ui" data-depth="1"><g class="axis-ui__in">
+<g class="axis-select"><path d="M1416.5 164C1416.5 159.029 1420.53 155 1425.5 155H1643.5V157H1425.5C1421.63 157 1418.5 160.134 1418.5 164H1416.5ZM1643.5 207H1425.5C1420.53 207 1416.5 202.971 1416.5 198H1418.5C1418.5 201.866 1421.63 205 1425.5 205H1643.5V207ZM1425.5 207C1420.53 207 1416.5 202.971 1416.5 198V164C1416.5 159.029 1420.53 155 1425.5 155V157C1421.63 157 1418.5 160.134 1418.5 164V198C1418.5 201.866 1421.63 205 1425.5 205V207ZM1643.5 156V206V156Z" fill="#FFEFD4" fill-opacity="0.15" mask="url(#axsel)"/><rect class="axis-select__value" x="1430.5" y="174" width="114" height="14" rx="7" fill="#FFEFD4" fill-opacity="0.15"/><path d="M1685.5 156.5C1689.64 156.5 1693 159.858 1693 164V198C1693 202.142 1689.64 205.5 1685.5 205.5H1644V156.5H1685.5Z" stroke="#FFEFD4" stroke-opacity="0.15"/><path class="axis-select__chev" d="M1660.5 178.484L1668.99 186.97L1677.47 178.484" stroke-width="2" stroke="#FFEFD4" stroke-opacity="0.15"/></g>
+</g></g>
+<g class="axis-ui" data-depth="-0.7"><g class="axis-ui__in">
+<g class="axis-input"><path d="M1172.5 509V510H1432.5V509V508H1172.5V509ZM1440.5 517H1439.5V551H1440.5H1441.5V517H1440.5ZM1432.5 559V558H1172.5V559V560H1432.5V559ZM1164.5 551H1165.5V517H1164.5H1163.5V551H1164.5ZM1172.5 559V558C1168.63 558 1165.5 554.866 1165.5 551H1164.5H1163.5C1163.5 555.971 1167.53 560 1172.5 560V559ZM1440.5 551H1439.5C1439.5 554.866 1436.37 558 1432.5 558V559V560C1437.47 560 1441.5 555.971 1441.5 551H1440.5ZM1432.5 509V510C1436.37 510 1439.5 513.134 1439.5 517H1440.5H1441.5C1441.5 512.029 1437.47 508 1432.5 508V509ZM1172.5 509V508C1167.53 508 1163.5 512.029 1163.5 517H1164.5H1165.5C1165.5 513.134 1168.63 510 1172.5 510V509Z" fill="#FFEFD4" fill-opacity="0.15" mask="url(#axinp)"/><rect class="axis-input__value" x="1177.5" y="527" width="114" height="14" rx="7" fill="#FFEFD4" fill-opacity="0.15"/><path class="axis-input__clear" d="M1424.5 525L1407.5 542M1407.5 525L1424.5 542" stroke-width="2" stroke="#FFEFD4" stroke-opacity="0.15"/><line x1="1391" y1="520" x2="1391" y2="548" stroke="#FFEFD4" stroke-opacity="0.15"/></g>
+</g></g>
+<g class="axis-ui" data-depth="-0.4"><g class="axis-ui__in">
+<g class="axis-slider"><rect x="781" y="578.5" width="202" height="12" rx="6" stroke="#FFEFD4" stroke-opacity="0.15"/><circle class="axis-slider__knob" cx="923" cy="584.5" r="16.5" fill="#473628"/></g>
+</g></g>
+</g>
+</svg>
+                        <div class="wc-noise" aria-hidden="true"></div>
+                        <div class="wc-copy wc-copy--right">
+                            <h3 class="wc-title">Axis: A scalable and high density design system for a hedge fund</h3>
+                            <p class="wc-meta"><span>Case study</span><span class="wc-meta__dot" aria-hidden="true">·</span><span>8 minute read</span><span class="wc-meta__dot wc-meta__dot--note" aria-hidden="true">·</span><span class="wc-meta__note">Content adapted to preserve privacy</span></p>
                         </div>
                         <div class="work-card-mobile" aria-hidden="true">
                             <div class="work-card-mobile-banner"></div>
                             <div class="work-card-mobile-footer">
-                                <div class="work-card-mobile-title">
-                                    <span class="work-card__highlight">{AXIS}</span><span class="axis-text-dim">: A dense & modern </span><span class="work-card__highlight">design system</span><span class="axis-text-dim"> for a Hedge Fund.</span>
-                                </div>
-                                <div class="work-card-mobile-arrow">
-                                    <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                </div>
+                                <div class="work-card-mobile-title">Axis: A scalable and high density design system for a hedge fund</div>
                             </div>
                         </div>
                     </div>
                 </a>
                 <a href="project-details-enterprise.htm" class="work-card-link" aria-label="View data-dense enterprise patterns">
                     <div class="work-card work-card-enterprise">
-                        <div class="work-card__content work-card__content--enterprise">
-                            <h3 class="work-card__title work-card__title--enterprise">Designing for <span class="work-card__highlight">data-dense enterprise</span>: Patterns from visualisation, trading and systems tools.</h3>
-                            <div class="work-card__meta work-card__meta--enterprise">
-                                <span>16 min read</span>
-                                <span class="work-card__dot">•</span>
-                                <span>Content adapted to preserve privacy</span>
-                            </div>
+<svg class="wc-art ent-art" viewBox="0 0 1899 700" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true" focusable="false">
+<defs>
+<linearGradient id="enbg" x1="1899" y1="350" x2="0" y2="350" gradientUnits="userSpaceOnUse">
+<stop stop-color="#020400"/>
+<stop offset="1" stop-color="#040B00"/>
+</linearGradient>
+<linearGradient id="enarea" x1="12.8244" y1="520.052" x2="638.685" y2="366.771" gradientUnits="userSpaceOnUse">
+<stop stop-color="#537C24" stop-opacity="0.25"/>
+<stop offset="1" stop-color="#284A00" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="enline" x1="644.732" y1="220.889" x2="-6.23865" y2="507.13" gradientUnits="userSpaceOnUse">
+<stop stop-color="#DEFF4A"/>
+<stop offset="0.35921" stop-color="#70FF0C"/>
+<stop offset="0.720358" stop-color="#56BD00"/>
+<stop offset="1" stop-color="#658700"/>
+</linearGradient>
+<linearGradient id="enproj" x1="643.633" y1="404.709" x2="742.17" y2="333.402" gradientUnits="userSpaceOnUse">
+<stop stop-color="#3F3F3F"/>
+<stop offset="1" stop-color="#3F3F3F" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="enprojline" x1="643.636" y1="221.637" x2="747.636" y2="114.605" gradientUnits="userSpaceOnUse">
+<stop stop-color="#AAD000"/>
+<stop offset="1" stop-color="#3A8C00" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="encursor" x1="643.133" y1="106" x2="643.133" y2="594" gradientUnits="userSpaceOnUse">
+<stop stop-color="#DAFFBD" stop-opacity="0"/>
+<stop offset="0.238814" stop-color="#DAFFBD"/>
+<stop offset="1" stop-color="#DAFFBD" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="engrid" x1="0" y1="106" x2="0" y2="594" gradientUnits="userSpaceOnUse"><stop stop-color="#DAFFBD" stop-opacity="0"/><stop offset="0.5" stop-color="#DAFFBD"/><stop offset="1" stop-color="#DAFFBD" stop-opacity="0"/></linearGradient>
+<radialGradient id="endot" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(644.732 220.889) rotate(90) scale(5.47085 5.48175)"><stop stop-color="#FAFFE6"/><stop offset="1" stop-color="#E2FF6E"/></radialGradient>
+<radialGradient id="englowb"><stop offset="0" stop-color="#BFFF00" stop-opacity="0.0376"/><stop offset="0.2" stop-color="#BFFF00" stop-opacity="0.0314"/><stop offset="0.4" stop-color="#BFFF00" stop-opacity="0.0183"/><stop offset="0.6" stop-color="#BFFF00" stop-opacity="0.0074"/><stop offset="0.8" stop-color="#BFFF00" stop-opacity="0.0021"/><stop offset="1" stop-color="#BFFF00" stop-opacity="0"/></radialGradient>
+<radialGradient id="englowt"><stop offset="0" stop-color="#BFFF00" stop-opacity="0.0215"/><stop offset="0.2" stop-color="#BFFF00" stop-opacity="0.0179"/><stop offset="0.4" stop-color="#BFFF00" stop-opacity="0.0104"/><stop offset="0.6" stop-color="#BFFF00" stop-opacity="0.0042"/><stop offset="0.8" stop-color="#BFFF00" stop-opacity="0.0012"/><stop offset="1" stop-color="#BFFF00" stop-opacity="0"/></radialGradient>
+<radialGradient id="englowc"><stop offset="0" stop-color="#BFFF00" stop-opacity="0.0565"/><stop offset="0.2" stop-color="#BFFF00" stop-opacity="0.0472"/><stop offset="0.4" stop-color="#BFFF00" stop-opacity="0.0275"/><stop offset="0.6" stop-color="#BFFF00" stop-opacity="0.0112"/><stop offset="0.8" stop-color="#BFFF00" stop-opacity="0.0032"/><stop offset="1" stop-color="#BFFF00" stop-opacity="0"/></radialGradient>
+<filter id="endotglow" x="566.35" y="142.518" width="156.761" height="156.741" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="bg"/><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="a"/><feMorphology radius="25" operator="dilate" in="SourceAlpha" result="d1"/><feOffset/><feGaussianBlur stdDeviation="23.95"/><feComposite in2="a" operator="out"/><feColorMatrix type="matrix" values="0 0 0 0 0.882353 0 0 0 0 1 0 0 0 0 0.407843 0 0 0 0.25 0"/><feBlend mode="normal" in2="bg" result="s1"/><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="a2"/><feMorphology radius="2" operator="dilate" in="SourceAlpha" result="d2"/><feOffset/><feGaussianBlur stdDeviation="4.2"/><feComposite in2="a2" operator="out"/><feColorMatrix type="matrix" values="0 0 0 0 0.815678 0 0 0 0 1 0 0 0 0 0.0722468 0 0 0 0.79 0"/><feBlend mode="normal" in2="s1" result="s2"/><feBlend mode="normal" in="SourceGraphic" in2="s2"/></filter>
+</defs>
+<rect width="1899" height="700" fill="url(#enbg)"/>
+<g class="ent-glow ent-glow--b" data-depth="-1"><g class="ent-glow__in"><circle cx="1096" cy="738.5" r="621.8" fill="url(#englowb)"/></g></g>
+<g class="ent-glow ent-glow--t" data-depth="0.8"><g class="ent-glow__in"><circle cx="1096" cy="11.5" r="690.5" fill="url(#englowt)"/></g></g>
+<g class="ent-chart">
+<path class="ent-area" d="M644.732 403.275H611.988V416.011H579.245V425.107H546.502V434.204H513.758V445.12H481.015V456.035H448.271V425.107H415.527V434.204H382.784V445.12H350.04V456.035H317.297V463.312H284.554V474.229H251.81V488.783H219.066V501.519H186.323V514.253H55.3379V519.561H-6.5V506.058L0.666992 503.677L6.33789 496.961L11.375 498.916H17.3896L21.2119 506.058L28.2842 501.708L34.5898 505.581L42.2354 503.677L48.9238 506.533L53.7021 503.677L59.5234 480.586L65.0254 473.309L68.6934 460.572L77.8633 456.934L83.3652 442.378L88.8672 456.934L94.3691 442.378L97.1807 427.98L101.959 420.546L107.207 411.448L114.543 418.726L120.045 411.448L125.547 429.643L131.104 437.502L135.883 429.643L141.138 397.036L147.555 398.713L151.223 387.796L156.428 392.274L160.728 376.88L167.895 385.134L175.064 378.699L182.4 387.796L187.902 389.895L190.351 360.505L195.238 356.866L199.429 349.589L204.408 356.866L208.984 369.423L217.246 349.589L220.914 335.033L228.097 331.395L233.353 324.195L237.652 338.672L242.908 329.909L250.257 327.756L254.853 341.335L260.108 331.395L263.095 315.02L270.143 305.152L275.933 311.381L280.176 322.298L285.432 311.381L292.121 321.339L297.94 318.659L301.608 335.033L310.778 344.131L314.446 360.505L317.443 329.909L321.782 322.298L329.118 338.672L331.777 361.806L336.454 375.061L347.458 376.88L353.756 387.99L362.13 376.88V360.505L364.745 347.523L369.466 344.131L373.134 364.144L377.646 377.517L383.379 370.852L385.972 404.171L390.068 416.079L396.279 407.51L398.81 391.435L403.925 384.657L407.979 367.782L417.149 378.699L422.651 373.241L428.153 360.505L434.503 372.279L440.991 367.782L446.493 382.338L453.829 373.241L457.497 355.047L464.126 352.284L472.169 360.505L475.837 338.672L484.193 341.811L488.972 329.909L496.139 335.033L502.827 331.337L511.428 328.957L517.64 333.241L522.417 359.426L527.195 365.139L530.54 322.298L537.229 317.055L543.694 322.298L547.362 309.562L552.864 311.381L556.532 295.007L562.034 289.548L569.37 295.007L573.038 271.354L578.54 273.174L582.208 258.618L589.544 254.979L595.046 271.354L602.382 262.257L604.216 249.521L613.386 245.883L617.054 229.508L625.143 225.869L630.876 249.521L636.609 225.869L644.732 220.887V403.275Z" fill="url(#enarea)"/>
+<path class="ent-step" pathLength="1" d="M-6.5 519.563H55.3381V514.255H186.326V501.52H219.07V488.785H251.813V474.23H284.557V463.314H317.3V456.037H350.044V445.121H382.787V434.206H415.531V425.109H448.274V456.037H481.018V445.121H513.761V434.206H546.505V425.109H579.248V416.012H611.992V403.277H643.5" stroke-width="2" stroke="#3F3F3F"/>
+<path class="ent-line" pathLength="1" d="M-6.5 506.059L0.666898 503.679L6.33786 496.962L11.3751 498.918H17.3897L21.212 506.059L28.2839 501.71L34.5902 505.583L42.2349 503.679L48.924 506.535L53.7019 503.679L59.5233 480.588L65.0252 473.31L68.6932 460.574L77.8631 456.935L83.3651 442.38L88.867 456.935L94.3689 442.38L97.1811 427.982L101.959 420.547L107.207 411.45L114.543 418.728L120.045 411.45L125.547 429.644L131.104 437.504L135.882 429.644L141.138 397.037L147.554 398.714L151.222 387.798L156.427 392.277L160.728 376.881L167.895 385.135L175.064 378.701L182.4 387.798L187.902 389.896L190.351 360.507L195.238 356.868L199.429 349.59L204.408 356.868L208.985 369.425L217.246 349.59L220.914 335.035L228.096 331.396L233.352 324.198L237.652 338.674L242.908 329.91L250.257 327.758L254.853 341.336L260.109 331.396L263.095 315.022L270.142 305.154L275.933 311.383L280.176 322.299L285.432 311.383L292.121 321.341L297.941 318.66L301.609 335.035L310.779 344.132L314.447 360.507L317.444 329.91L321.783 322.299L329.118 338.674L331.778 361.808L336.454 375.062L347.458 376.881L353.756 387.992L362.13 376.881V360.507L364.745 347.525L369.466 344.132L373.134 364.146L377.646 377.518L383.379 370.853L385.972 404.173L390.068 416.081L396.28 407.511L398.81 391.437L403.924 384.659L407.98 367.784L417.15 378.701L422.651 373.243L428.153 360.507L434.503 372.281L440.991 367.784L446.493 382.34L453.829 373.243L457.497 355.049L464.126 352.286L472.169 360.507L475.837 338.674L484.194 341.812L488.972 329.91L496.138 335.035L502.828 331.339L511.428 328.958L517.639 333.243L522.417 359.427L527.195 365.14L530.54 322.299L537.229 317.056L543.694 322.299L547.362 309.563L552.864 311.383L556.532 295.008L562.034 289.55L569.37 295.008L573.038 271.356L578.54 273.175L582.208 258.62L589.544 254.981L595.046 271.356L602.382 262.259L604.216 249.523L613.385 245.884L617.053 229.51L625.143 225.871L630.876 249.523L636.61 225.871L644.732 220.889" stroke-width="2" stroke="url(#enline)"/>
+<g class="ent-future"><g class="ent-future__in">
+<path class="ent-proj" opacity="0.48" d="M644.5 404.162L644.5 371.07H676.376V353.427H709.12V334.084H741.863" stroke-width="2" stroke="url(#enproj)"/>
+<path class="ent-proj-line" opacity="0.27" d="M744.672 120.226L741.004 132.962L735.502 131.143L731.834 147.517L726.332 152.975L718.996 147.517L715.328 171.169L709.826 169.35L706.158 183.905L698.822 187.544L693.32 171.169L685.984 180.266L684.15 193.002L674.981 196.641L671.313 213.016L663.223 216.655L657.49 193.002L651.756 216.655L643.634 221.637" stroke-width="2" stroke="url(#enprojline)"/>
+</g></g>
+<line class="ent-cursor" opacity="0.48" x1="644.633" y1="106" x2="644.633" y2="594" stroke-width="2" stroke="url(#encursor)"/>
+<g class="ent-grid" opacity="0.08" stroke="url(#engrid)" stroke-width="2"><path opacity="0.48" d="M21.5 105.867V593.867"/><path opacity="0.48" d="M54.2969 105.867V593.867"/><path opacity="0.48" d="M87.1016 105.867V593.867"/><path opacity="0.48" d="M119.898 105.867V593.867"/><path opacity="0.48" d="M152.703 105.867V593.867"/><path opacity="0.48" d="M185.5 105.867V593.867"/><path opacity="0.48" d="M218.297 105.867V593.867"/><path opacity="0.48" d="M251.102 105.867V593.867"/><path opacity="0.48" d="M283.898 105.867V593.867"/><path opacity="0.48" d="M316.703 105.867V593.867"/><path opacity="0.48" d="M349.5 105.867V593.867"/><path opacity="0.48" d="M382.297 105.867V593.867"/><path opacity="0.48" d="M415.102 105.867V593.867"/><path opacity="0.48" d="M447.898 105.867V593.867"/><path opacity="0.48" d="M480.703 105.867V593.867"/><path opacity="0.48" d="M513.5 105.867V593.867"/><path opacity="0.48" d="M546.297 105.867V593.867"/><path opacity="0.48" d="M579.102 105.867V593.867"/><path opacity="0.48" d="M611.898 105.867V593.867"/></g>
+<g class="ent-dot"><g class="ent-dot__in"><ellipse cx="644.732" cy="220.889" rx="5.48175" ry="5.47085" fill="url(#endot)" filter="url(#endotglow)"/></g></g>
+</g>
+<g class="ent-glow ent-glow--c" data-depth="0.5"><g class="ent-glow__in"><circle cx="387" cy="349.5" r="621.8" fill="url(#englowc)"/></g></g>
+<g class="ent-range" opacity="0.28">
+<path d="M227.162 614V602.752H229.306V614H227.162ZM224.954 604.64V602.752H229.146V604.64H224.954ZM233.101 614V612.064H235.965C236.69 612.064 237.325 611.915 237.869 611.616C238.413 611.307 238.834 610.875 239.133 610.32C239.442 609.765 239.597 609.109 239.597 608.352C239.597 607.616 239.442 606.976 239.133 606.432C238.824 605.877 238.397 605.451 237.853 605.152C237.309 604.843 236.68 604.688 235.965 604.688H233.053V602.752H235.997C236.829 602.752 237.597 602.891 238.301 603.168C239.016 603.445 239.634 603.84 240.157 604.352C240.69 604.853 241.101 605.445 241.389 606.128C241.688 606.811 241.837 607.557 241.837 608.368C241.837 609.179 241.688 609.931 241.389 610.624C241.101 611.307 240.696 611.904 240.173 612.416C239.65 612.917 239.032 613.307 238.317 613.584C237.613 613.861 236.85 614 236.029 614H233.101ZM231.613 614V602.752H233.789V614H231.613Z" fill="#EBFFCE" fill-opacity="0.5"/>
+<path d="M281.305 614.16C280.526 614.16 279.817 614.027 279.177 613.76C278.537 613.483 278.003 613.088 277.577 612.576L279.017 611.152C279.23 611.472 279.534 611.728 279.929 611.92C280.334 612.112 280.777 612.208 281.257 612.208C281.694 612.208 282.073 612.128 282.393 611.968C282.723 611.808 282.979 611.584 283.161 611.296C283.353 610.997 283.449 610.651 283.449 610.256C283.449 609.84 283.353 609.488 283.161 609.2C282.979 608.912 282.734 608.693 282.425 608.544C282.115 608.395 281.769 608.32 281.385 608.32C280.979 608.32 280.611 608.373 280.281 608.48C279.961 608.576 279.651 608.736 279.353 608.96L279.481 607.584C279.683 607.371 279.897 607.2 280.121 607.072C280.345 606.933 280.595 606.832 280.873 606.768C281.161 606.693 281.497 606.656 281.881 606.656C282.702 606.656 283.385 606.827 283.929 607.168C284.483 607.499 284.905 607.947 285.193 608.512C285.481 609.067 285.625 609.68 285.625 610.352C285.625 611.088 285.443 611.744 285.081 612.32C284.718 612.896 284.211 613.349 283.561 613.68C282.921 614 282.169 614.16 281.305 614.16ZM279.353 608.96L278.313 607.936L278.825 602.752H280.793L280.217 608.016L279.353 608.96ZM279.161 604.64L278.825 602.752H285.001V604.64H279.161ZM288.788 614V612.064H291.652C292.378 612.064 293.012 611.915 293.556 611.616C294.1 611.307 294.522 610.875 294.82 610.32C295.13 609.765 295.284 609.109 295.284 608.352C295.284 607.616 295.13 606.976 294.82 606.432C294.511 605.877 294.084 605.451 293.54 605.152C292.996 604.843 292.367 604.688 291.652 604.688H288.74V602.752H291.684C292.516 602.752 293.284 602.891 293.988 603.168C294.703 603.445 295.322 603.84 295.844 604.352C296.378 604.853 296.788 605.445 297.076 606.128C297.375 606.811 297.524 607.557 297.524 608.368C297.524 609.179 297.375 609.931 297.076 610.624C296.788 611.307 296.383 611.904 295.86 612.416C295.338 612.917 294.719 613.307 294.004 613.584C293.3 613.861 292.538 614 291.716 614H288.788ZM287.3 614V602.752H289.476V614H287.3Z" fill="#EBFFCE" fill-opacity="0.5"/>
+<path d="M334.74 614V602.752H336.884V614H334.74ZM332.532 604.64V602.752H336.724V604.64H332.532ZM339.191 614V602.752H340.727L345.287 610.048H344.407L348.951 602.752H350.487V614H348.327V606.48L348.743 606.608L345.575 611.696H344.103L340.935 606.608L341.367 606.48V614H339.191Z" fill="#EBFFCE" fill-opacity="0.5"/>
+<path d="M384.617 609.664L380.265 602.752H382.777L386.153 608.288H384.713L388.089 602.752H390.569L386.169 609.664H384.617ZM384.329 614V608.496H386.521V614H384.329ZM394.147 614V602.992H396.339V614H394.147ZM390.563 604.688V602.752H399.923V604.688H390.563ZM402.913 614V612.064H405.777C406.503 612.064 407.137 611.915 407.681 611.616C408.225 611.307 408.647 610.875 408.945 610.32C409.255 609.765 409.409 609.109 409.409 608.352C409.409 607.616 409.255 606.976 408.945 606.432C408.636 605.877 408.209 605.451 407.665 605.152C407.121 604.843 406.492 604.688 405.777 604.688H402.865V602.752H405.809C406.641 602.752 407.409 602.891 408.113 603.168C408.828 603.445 409.447 603.84 409.969 604.352C410.503 604.853 410.913 605.445 411.201 606.128C411.5 606.811 411.649 607.557 411.649 608.368C411.649 609.179 411.5 609.931 411.201 610.624C410.913 611.307 410.508 611.904 409.985 612.416C409.463 612.917 408.844 613.307 408.129 613.584C407.425 613.861 406.663 614 405.841 614H402.913ZM401.425 614V602.752H403.601V614H401.425Z" fill="#EBFFCE" fill-opacity="0.5"/>
+<path d="M444.506 614V602.752H446.65V614H444.506ZM442.298 604.64V602.752H446.49V604.64H442.298ZM452.445 609.664L448.093 602.752H450.605L453.981 608.288H452.541L455.917 602.752H458.397L453.997 609.664H452.445ZM452.157 614V608.496H454.349V614H452.157Z" fill="#EBFFCE" fill-opacity="0.5"/>
+<rect x="480.5" y="594" width="48" height="28" rx="8" fill="white"/>
+<path d="M490.006 614L494.486 602.704H496.758L501.19 614H498.534L495.142 604.624H496.054L492.614 614H490.006ZM492.55 611.952V609.904H498.71V611.952H492.55ZM502.385 614V602.704H504.897V614H502.385ZM504.321 614V611.792H509.905V614H504.321ZM511.354 614V602.704H513.866V614H511.354ZM513.29 614V611.792H518.874V614H513.29Z" fill="black"/>
+</g>
+<g class="ent-cells" data-depth="-0.6"><g class="ent-cells__in">
+<rect x="1438.26" y="466" width="71.8456" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1518.5" y="466" width="71.8456" height="42.5" rx="13" fill="#151F0C" fill-opacity="0.17"/>
+<rect x="1680.9" y="466" width="71.8456" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1842.66" y="466" width="71.8456" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1357.38" y="516.5" width="71.8456" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1438.26" y="516.5" width="71.8456" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1600.02" y="516.5" width="71.8456" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1680.9" y="516.5" width="71.8456" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1842.66" y="516.5" width="71.8456" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1276.5" y="567" width="72.75" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1357.25" y="567" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1438" y="567" width="72.75" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1518.75" y="567" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1599.5" y="567" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1680.25" y="567" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1761" y="567" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1841.75" y="567" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1276.5" y="617.5" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1357.25" y="617.5" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1438" y="617.5" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1518.75" y="617.5" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1599.5" y="617.5" width="72.75" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1680.25" y="617.5" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1761" y="617.5" width="72.75" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1841.75" y="617.5" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1276.5" y="668" width="72.75" height="42.5" rx="13" fill="#141F0B" fill-opacity="0.17"/>
+<rect x="1357.25" y="668" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1438" y="668" width="72.75" height="42.5" rx="13" fill="#17230D" fill-opacity="0.17"/>
+<rect x="1518.75" y="668" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1599.5" y="668" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1680.25" y="668" width="72.75" height="42.5" rx="13" fill="#47672B" fill-opacity="0.17"/>
+<rect x="1761" y="668" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+<rect x="1841.75" y="668" width="72.75" height="42.5" rx="13" fill="#233414" fill-opacity="0.17"/>
+</g></g>
+</svg>
+                        <div class="wc-noise" aria-hidden="true"></div>
+                        <div class="wc-copy wc-copy--right">
+                            <h3 class="wc-title">Data-dense enterprise: Patterns from visualization, trading &amp; systems tools</h3>
+                            <p class="wc-meta"><span>Case study</span><span class="wc-meta__dot" aria-hidden="true">·</span><span>16 minute read</span><span class="wc-meta__dot wc-meta__dot--note" aria-hidden="true">·</span><span class="wc-meta__note">Content adapted to preserve privacy</span></p>
                         </div>
                         <div class="work-card-mobile" aria-hidden="true">
                             <div class="work-card-mobile-banner"></div>
                             <div class="work-card-mobile-footer">
-                                <div class="work-card-mobile-title">
-                                    <span class="work-card__highlight">Data-dense enterprise</span>: Patterns from various tools.
-                                </div>
-                                <div class="work-card-mobile-arrow">
-                                    <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                </div>
+                                <div class="work-card-mobile-title">Data-dense enterprise: Patterns from visualization, trading &amp; systems tools</div>
                             </div>
                         </div>
                     </div>
                 </a>
-                <div class="work-subheader-divider work-subheader-divider--no-scroll-mobile">
-                    <div class="work-subheader-line"></div>
-                    <div class="work-subheader-wrapper">
-                        <span class="work-subheader-text">Exploratory projects</span>
-                    </div>
-                </div>
+            </div>
+            <div class="work-heading" id="exploratory">
+                <span class="work-heading__plus" aria-hidden="true">+</span>
+                <span class="work-heading__rule" aria-hidden="true"></span>
+                <h2 class="work-heading__title">Exploratory</h2>
+                <span class="work-heading__rule" aria-hidden="true"></span>
+                <span class="work-heading__plus" aria-hidden="true">+</span>
+            </div>
+            <div class="work-cards work-cards--exploratory">
                 <a href="project-details-spacetime.htm" class="work-card-link" aria-label="View Visualising Space and Time project">
                     <div class="work-card work-card-exploratory-projects" id="work-card-spacetime">
                         <div class="work-card-background">
@@ -268,12 +381,9 @@
                             <img src="src/assets/planets.svg" alt="" class="spacetime-planets" />
                             <img src="src/assets/work-cards-noise.png" alt="" class="spacetime-noise" />
                         </div>
-                        <div class="work-card-content-top-right">
-                            <img src="src/assets/work-card-cutout-1.svg" alt="" class="work-card-content-cutout work-card-content-cutout-1" />
-                            <img src="src/assets/work-card-cutout-2.svg" alt="" class="work-card-content-cutout work-card-content-cutout-2" />
-                            <img src="src/assets/spacetime-arrow-mask.svg" alt="" class="work-card-content-arrow-top-right" />
-                            <h3 class="work-card-content-title">Visualising Space and Time</h3>
-                            <p class="work-card-content-description">An interactive online guide with visualisations to understand all there is behind the Special and General Theories of Relativity.</p>
+                        <div class="wc-copy wc-copy--top-right">
+                            <h3 class="wc-title">Visualising Space and Time</h3>
+                            <p class="wc-sub">An interactive online guide with visualisations to understand all there is behind the Special and General Theories of Relativity.</p>
                         </div>
                         <div class="work-card-mobile" aria-hidden="true">
                             <div class="work-card-mobile-banner">
@@ -328,9 +438,6 @@
                             </div>
                             <div class="work-card-mobile-footer">
                                 <div class="work-card-mobile-title">Visualising Space and Time</div>
-                                <div class="work-card-mobile-arrow">
-                                    <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                </div>
                             </div>
                         </div>
                     </div>
@@ -339,20 +446,13 @@
                     <a href="project-details-tata-neu.htm" class="work-card-link" aria-label="View TATA Neu project">
                         <div class="work-card work-card-exploratory-projects" id="work-card-tata-neu">
                             <div class="work-card-background"></div>
-                            <div class="work-card-content-top-right">
-                                <img src="src/assets/work-card-cutout-1.svg" alt="" class="work-card-content-cutout work-card-content-cutout-1" />
-                                <img src="src/assets/work-card-cutout-2.svg" alt="" class="work-card-content-cutout work-card-content-cutout-2" />
-                                <img src="src/assets/tata-neu-arrow-mask.svg" alt="" class="work-card-content-arrow-top-right" />
-                                <h3 class="work-card-content-title">TATA Neu</h3>
-                                <p class="work-card-content-description">A super-app offering many products and services under a single umbrella.</p>
+                            <div class="wc-copy wc-copy--bottom-left">
+                                <h3 class="wc-title">TATA Neu</h3>
                             </div>
                             <div class="work-card-mobile" aria-hidden="true">
                                 <div class="work-card-mobile-banner"></div>
                                 <div class="work-card-mobile-footer">
                                     <div class="work-card-mobile-title">TATA Neu</div>
-                                    <div class="work-card-mobile-arrow">
-                                        <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -360,19 +460,13 @@
                     <a href="project-details-song-lyrics.htm" class="work-card-link" aria-label="View Visualising Song Lyrics project">
                         <div class="work-card work-card-exploratory-projects" id="work-card-song-lyrics">
                             <div class="work-card-background"></div>
-                            <div class="work-card-content-bottom-right">
-                                <img src="src/assets/work-card-cutout-1.svg" alt="" class="work-card-content-cutout work-card-content-cutout-1" />
-                                <img src="src/assets/work-card-cutout-2.svg" alt="" class="work-card-content-cutout work-card-content-cutout-2" />
-                                <img src="src/assets/song-lyrics-arrow-mask.svg" alt="" class="work-card-content-arrow-top-right" />
-                                <h3 class="work-card-content-title">Visualising Song Lyrics</h3>
+                            <div class="wc-copy wc-copy--bottom-left">
+                                <h3 class="wc-title">Visualising Song Lyrics</h3>
                             </div>
                             <div class="work-card-mobile" aria-hidden="true">
                                 <div class="work-card-mobile-banner"></div>
                                 <div class="work-card-mobile-footer">
                                     <div class="work-card-mobile-title">Visualising Song Lyrics</div>
-                                    <div class="work-card-mobile-arrow">
-                                        <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -382,19 +476,13 @@
                     <a href="project-details-remote-touch.htm" class="work-card-link" aria-label="View Remote Touch project">
                         <div class="work-card work-card-exploratory-projects" id="work-card-remote-touch">
                             <div class="work-card-background"></div>
-                            <div class="work-card-content-bottom-right">
-                                <img src="src/assets/work-card-cutout-1.svg" alt="" class="work-card-content-cutout work-card-content-cutout-1" />
-                                <img src="src/assets/work-card-cutout-2.svg" alt="" class="work-card-content-cutout work-card-content-cutout-2" />
-                                <img src="src/assets/remote-touch-arrow-mask.svg" alt="" class="work-card-content-arrow-top-right" />
-                                <h3 class="work-card-content-title">Remote Touch</h3>
+                            <div class="wc-copy wc-copy--bottom-left">
+                                <h3 class="wc-title">Remote Touch</h3>
                             </div>
                             <div class="work-card-mobile" aria-hidden="true">
                                 <div class="work-card-mobile-banner"></div>
                                 <div class="work-card-mobile-footer">
                                     <div class="work-card-mobile-title">Remote Touch</div>
-                                    <div class="work-card-mobile-arrow">
-                                        <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -402,20 +490,13 @@
                     <a href="project-details-guardian.htm" class="work-card-link" aria-label="View Guardian project">
                         <div class="work-card work-card-exploratory-projects" id="work-card-guardian">
                             <div class="work-card-background"></div>
-                            <div class="work-card-content-top-right">
-                                <img src="src/assets/work-card-cutout-1.svg" alt="" class="work-card-content-cutout work-card-content-cutout-1" />
-                                <img src="src/assets/work-card-cutout-2.svg" alt="" class="work-card-content-cutout work-card-content-cutout-2" />
-                                <img src="src/assets/guardian-arrow-mask.svg" alt="" class="work-card-content-arrow-top-right" />
-                                <h3 class="work-card-content-title">Guardian</h3>
-                                <p class="work-card-content-description">An app for managing school performances.</p>
+                            <div class="wc-copy wc-copy--bottom-left">
+                                <h3 class="wc-title">Guardian</h3>
                             </div>
                             <div class="work-card-mobile" aria-hidden="true">
                                 <div class="work-card-mobile-banner"></div>
                                 <div class="work-card-mobile-footer">
                                     <div class="work-card-mobile-title">Guardian</div>
-                                    <div class="work-card-mobile-arrow">
-                                        <img src="src/assets/arrow-up-right.svg" alt="" class="work-card-mobile-arrow-icon" />
-                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -439,6 +520,23 @@
                     <span class="btn-instagram__text">More on instagram</span>
                     <img src="src/assets/arrow-up-right-art-section-icon.svg" alt="" class="btn-instagram__icon" />
                 </a>
+            </div>
+        </div>
+    </section>
+    
+    <section class="content-section" data-section="4">
+        <div class="section-content section-content--centered">
+            <div class="work-wrapper">
+                <h2 class="heading-h2 heading-h2--lightest">
+                    <span class="work-line work-line--1">mobile-First</span>
+                    <span class="work-line work-line--2">Design systems </span>
+                    <span class="work-line work-line--3">dashboards</span>
+                    <span class="work-line work-line--4">Landing pages</span>
+                    <span class="work-line work-line--5">brands</span>
+                </h2>
+                <span class="heading-h3-regular work-overlay work-overlay--crafting">Crafting</span>
+                <span class="heading-h3-regular work-overlay work-overlay--and">and</span>
+                <span class="heading-h3-regular work-overlay work-overlay--for-people">for people</span>
             </div>
         </div>
     </section>
@@ -514,9 +612,15 @@
 </div>
 
 <div class="bottom-bar" id="site-bottom-bar">
-    <!-- Music Visualizer on the left -->
+    <!-- Music on the left -->
     <div class="bottom-bar__left">
-        <canvas id="music-visualizer" class="bottom-bar__visualizer" width="160" height="96"></canvas>
+        <button class="music-toggle" id="music-toggle" type="button" aria-pressed="false" aria-label="Play music" title="Play music" data-state="idle">
+            <svg class="music-wave" viewBox="0 0 56 28" aria-hidden="true">
+                <path class="music-wave__c" d="M0 14H56"/>
+                <path class="music-wave__b" d="M0 14H56"/>
+                <path class="music-wave__a" d="M0 14H56"/>
+            </svg>
+        </button>
     </div>
     
     <!-- Navbar in the center -->
@@ -541,14 +645,6 @@
     </div>
 </div>
 
-<!-- Side Navigation (Right) -->
-<nav class="side-nav" aria-label="Section navigation">
-    <a href="#home" class="side-nav__dot is-active" data-section="home" aria-label="Home section"></a>
-    <a href="#about" class="side-nav__dot" data-section="about" aria-label="About section"></a>
-    <a href="#work" class="side-nav__dot" data-section="work" aria-label="Work section"></a>
-    <a href="#contact" class="side-nav__dot" data-section="contact" aria-label="Contact section"></a>
-</nav>
-
 <script type="module" src="./src/smoothScroll.js"></script>
 <script type="module" src="./src/stickyColumn.js"></script>
 <script type="module" src="./src/cursor.js"></script>
@@ -556,8 +652,9 @@
 <script type="module" src="./src/textReveal.js"></script>
 <script type="module" src="./src/textAnimations.js"></script>
 <script type="module" src="./src/bigCatsReveal.js"></script>
-<script type="module" src="./src/caseStudiesDivider.js"></script>
 <script type="module" src="./src/workCardsAnimation.js"></script>
+<script type="module" src="./src/workCardArt.js"></script>
+<script type="module" src="./src/workCardTitles.js"></script>
 <script type="module" src="./src/contactCopy.js"></script>
 <script type="module" src="./src/contactForm.js"></script>
 <script type="module" src="./src/gsapButtonFlair.js"></script>

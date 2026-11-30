@@ -144,7 +144,7 @@ export function Impact() {
             <span data-count="3">3</span>×
           </div>
           <div class="impact-label">as many users filtering</div>
-          <div class="picto" aria-hidden="true">
+          <div class="picto picto--mid" aria-hidden="true">
             <span class="pbox pbox--small" />
             <span class="parrow">→</span>
             <span class="pbar" {...sda("growy", "cover 18% cover 36%", IMP)} />
@@ -232,9 +232,10 @@ export function Learnings() {
                 <span class="plus">+</span>
               </div>
               <p class="note">[ Product and team names are proprietary and have been changed or redacted. ]</p>
-              <button class="top-btn" type="button" data-top>
-                Back to top ↑
-              </button>
+              {/* Portfolio addition: the way on to the next project, as on every project page. */}
+              <a class="pj-next" href="../project-details-axis.html" data-next="axis">
+                Next project <span aria-hidden="true">→</span>
+              </a>
             </div>
           </div>
         </div>

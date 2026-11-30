@@ -313,7 +313,7 @@ export function DockPivot() {
             </div>
           </div>
           <div class="dock-box" data-box="data"><em>Data</em></div>
-          <div class="dock-box" data-box="configure"><em>Configure</em></div>
+          <div class="dock-box" data-box="configure"><em><span class="dock-long">Configure</span><span class="dock-short">Config</span></em></div>
           <div class="dock-box" data-box="filters"><em>Filters</em></div>
         </div>
         <div class="dock-caption">

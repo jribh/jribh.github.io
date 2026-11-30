@@ -17,11 +17,19 @@ export function startPortfolioShell() {
     requestAnimationFrame(() => { queued = false; window.__refreshCursorTargets?.(app); });
   }).observe(app, { childList: true, subtree: true });
 
-  // Opened from the home page, the article is in a frame over it: ask the home page to close it.
+  // Opened from the home page, the article is in a frame over it: the home page closes it, or opens the
+  // next project in its place.
   if (window.parent !== window) {
     document.querySelector("[data-back]")?.addEventListener("click", (e) => {
       e.preventDefault();
       window.parent.postMessage({ type: "portfolio:close" }, location.origin);
     });
+    document.querySelectorAll<HTMLAnchorElement>("[data-next]").forEach((a) =>
+      a.addEventListener("click", (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        window.parent.postMessage({ type: "portfolio:open", key: a.dataset.next, href: a.href }, location.origin);
+      }),
+    );
   }
 }

@@ -24,10 +24,6 @@ let audioContext = null;
 let analyser = null;
 let gainNode = null;
 let dataArray = null;
-let visualizerCanvas = null;
-let visualizerCtx = null;
-let animationId = null;
-let barHeights = [];
 
 // Startup sequence state
 let startupActive = true;
@@ -2090,7 +2086,9 @@ function updateSection6Effects(isActive) {
 
   // Progress integrator (same constant both ways -> symmetric pace)
   const progressSpeed = 0.017;     // 3x slower than earlier
-  const targetProgress = isActive ? 1 : 0;
+  // Phones: the contact section is one column, so the head stays where it is.
+  const singleColumn = window.innerWidth <= 768;
+  const targetProgress = (isActive && !singleColumn) ? 1 : 0;
   section6AnimationProgress += (targetProgress - section6AnimationProgress) * progressSpeed;
 
   // Ease-in-out cubic for a gentle start and finish (symmetric by definition)
@@ -2223,6 +2221,9 @@ function resumeAnimation() {
 let _autoPausedByOcclusion = false;
 
 function _isSceneFullyObscured() {
+  // A project page covers the whole screen.
+  if (window.__projectOverlayOpen) return true;
+
   // If blinds fully cover, scene is not visible.
   const blindsOverlay = document.getElementById('blinds-overlay');
   if (blindsOverlay?.dataset?.blindsCovered === '1') return true;
@@ -2408,8 +2409,6 @@ async function startStartupSequence(){
 
   // Hide navigation elements initially for startup reveal
   const bottomBar = document.querySelector('.bottom-bar');
-  const sideNav = document.querySelector('.side-nav'); // Parent container for side dots
-  const sideNavDots = document.querySelectorAll('.side-nav__dot');
   const navbarLinks = document.querySelectorAll('.navbar__link');
   const navbarLogoHero = document.querySelector('.navbar__logo-hero'); // Hero logo for section 1
   const bottomBarLeft = document.querySelector('.bottom-bar__left');
@@ -2608,21 +2607,8 @@ async function startStartupSequence(){
     ease: 'power2.out'
   }, 'navReveal+=0.18'); // 3x of 60ms
   
-  // Side nav container becomes visible first (set both opacity and visibility)
-  tl.to(sideNav, { 
-    opacity: 1,
-    visibility: 'visible',
-    duration: 1.5,
-  }, 'navReveal+=0.45'); // 3x of 150ms
-  
-  // Side nav dots fade in with stagger (top to bottom)
-  tl.to(sideNavDots, { 
-    opacity: 1,
-    visibility: 'visible',
-    duration: 2.4,
-    ease: 'power2.out',
-    stagger: 0.15 // 3x of 50ms
-  }, 'navReveal+=0.45'); // 3x of 150ms
+  // Side strips (sideRail.js) draw in with the rest of the navigation.
+  tl.call(() => window.__siteRail?.release(), null, 'navReveal+=0.45');
 
   // Phase 4: exposure/background 800ms after eyes
   tl.add('phase4', 'eyesOn+=0.8');
@@ -2709,79 +2695,64 @@ window.resumeAnimation = resumeAnimation;
 window.animationPauseTimeout = null;
 window.animationResumeTimeout = null;
 
-// Music Visualizer setup with smooth fade in/out (globals declared above)
+// ---------- Music ----------
+// A play/pause button (bottom left). Paused it shows a play triangle and "Play music"; playing, four level
+// bars follow the music. Volume follows the scroll (quieter while reading), music pauses while a project is
+// open or the tab is hidden, and resumes afterwards if it was playing.
 bgAudio = null;
 isAudioPlaying = false;
 audioContext = null;
 analyser = null;
 gainNode = null;
 dataArray = null;
-visualizerCanvas = null;
-visualizerCtx = null;
-animationId = null;
-let audioLoaded = false; // Track if audio file has been loaded
-let audioLoading = false; // Track if audio is currently loading
-let prePlayAnimationActive = true; // Start with pre-play animation
-let prePlayAnimationTime = 0; // Time for smooth wave animation
-let prePlayAnimationId = null; // Animation frame ID for pre-play animation
+let audioLoaded = false;
 let volumeOverride = null; // When set (0..1), overrides scroll-based target during fades
-// barHeights declared above
-
-// Visualizer configuration (can be adjusted at runtime via window.updateVisualizerConfig())
-const visualizerConfig = {
-  numBars: 24,           // Number of frequency bars
-  barWidth: 0.4,         // Bar width as fraction of available space (0-1)
-  minBarHeightPx: 5,     // Minimum bar height in pixels
-};
+let musicButton = null;
+let musicWaves = [];
+let musicWaveRaf = 0;
+let musicPauseTimer = 0;
+let pausedForProject = false;
+let pausedForHidden = false;
 const AUDIO_FADE_MS = 1200; // Smooth fade duration for play/pause
 const VOLUME_SMOOTH_TC = AUDIO_FADE_MS / 1000 / 3; // ~3 time constants ~= fade duration
 
-function initMusicVisualizer() {
-  visualizerCanvas = document.getElementById('music-visualizer');
-  if (!visualizerCanvas) return;
-
-  visualizerCtx = visualizerCanvas.getContext('2d');
-  visualizerCanvas.style.cursor = 'pointer';
-
-  // Initialize bar heights to a static diamond shape
-  barHeights = [];
-  for (let i = 0; i < visualizerConfig.numBars; i++) {
-    const center = Math.floor(visualizerConfig.numBars / 2);
-    const dist = Math.abs(i - center);
-    const shape = 1 - (dist / center); // taper at edges
-    barHeights[i] = Math.max(0.1, shape * 0.6);
-  }
-
-  // Setup audio element (lazy-load: only preload metadata, not full file)
-  bgAudio = new Audio(bgAudioUrl);
-  bgAudio.loop = true;
-  bgAudio.preload = 'metadata'; // Only load metadata for fast startup, full audio loads on first play
-  bgAudio.crossOrigin = 'anonymous';
-
-  // Track when audio can start playing (buffer progress)
-  bgAudio.addEventListener('canplay', () => { audioLoaded = true; }, { once: true });
-  bgAudio.addEventListener('progress', trackAudioDownloadProgress);
-
-  // Click handler for play/pause
-  visualizerCanvas.addEventListener('click', toggleAudioVisualizer);
-
-  // Start pre-play animation (will be stopped when user plays music)
-  prePlayAnimationActive = true;
-  animatePrePlayVisualizer();
-  // Set initial opacity based on play state
-  updateVisualizerOpacity();
+function setMusicState(state) {
+  if (!musicButton) return;
+  musicButton.dataset.state = state;
+  const playing = state === 'playing';
+  musicButton.setAttribute('aria-pressed', String(playing));
+  musicButton.setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
+  musicButton.title = playing ? 'Pause music' : 'Play music';
 }
 
-// Track audio download progress for UX feedback on slow connections
-function trackAudioDownloadProgress() {
-  if (!bgAudio) return;
-  const buffered = bgAudio.buffered;
-  if (buffered.length > 0) {
-    const downloadProgress = buffered.end(buffered.length - 1) / bgAudio.duration;
-    if (window.__audioDebug) {
-      window.__audioDebug.downloadProgress = Math.round(downloadProgress * 100);
-    }
-  }
+function initMusic() {
+  musicButton = document.getElementById('music-toggle');
+  if (!musicButton) return;
+  musicWaves = ['a', 'b', 'c'].map((k) => musicButton.querySelector(`.music-wave__${k}`));
+  startMusicWave();
+
+  bgAudio = new Audio(bgAudioUrl);
+  bgAudio.loop = true;
+  bgAudio.preload = 'metadata'; // the full file loads on first play
+  bgAudio.crossOrigin = 'anonymous';
+  bgAudio.addEventListener('canplay', () => { audioLoaded = true; }, { once: true });
+
+  musicButton.addEventListener('click', () => {
+    if (isAudioPlaying) { pausedForProject = false; pausedForHidden = false; pauseMusic(); }
+    else startMusic();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && isAudioPlaying) { pausedForHidden = true; pauseMusic(); }
+    else if (!document.hidden && pausedForHidden && !window.__projectOverlayOpen) { pausedForHidden = false; startMusic(); }
+  });
+
+  // The router pauses the music while a project is open and resumes it on the way back.
+  window.__music = {
+    pauseForProject() { if (isAudioPlaying) { pausedForProject = true; pauseMusic(); } },
+    resumeAfterProject() { if (pausedForProject) { pausedForProject = false; startMusic(); } },
+  };
+  setMusicState('idle');
 }
 
 function setupAudioContext() {
@@ -2789,352 +2760,121 @@ function setupAudioContext() {
   try {
     audioContext = new (window.AudioContext || window.webkitAudioContext)();
     analyser = audioContext.createAnalyser();
-    // Use configurable FFT size for better beat sensitivity/resolution
     analyser.fftSize = musicReactiveConfig.fftSize || 256;
-
     gainNode = audioContext.createGain();
-    gainNode.gain.value = 0.0; // start muted; we'll fade in on play
-
+    gainNode.gain.value = 0.0; // start muted; fade in on play
     const source = audioContext.createMediaElementSource(bgAudio);
     // source -> gain -> analyser -> destination
     source.connect(gainNode);
     gainNode.connect(analyser);
     analyser.connect(audioContext.destination);
-
     dataArray = new Uint8Array(analyser.frequencyBinCount);
   } catch (e) {
     console.warn('Web Audio API not supported:', e);
   }
 }
 
-function updateVisualizerOpacity() {
-  if (!visualizerCanvas) return;
-  visualizerCanvas.style.opacity = isAudioPlaying ? '1' : '0.8';
-}
-
-function toggleAudioVisualizer() {
+function startMusic() {
   if (!bgAudio) return;
-
-  if (isAudioPlaying) {
-    // Freeze bars immediately and fade audio out
-    isAudioPlaying = false;
-    updateVisualizerOpacity();
-    if (animationId) {
-      cancelAnimationFrame(animationId);
-      animationId = null;
-    }
-    smoothPause();
-  } else {
-    if (!audioContext) setupAudioContext();
-    
-    // If audio not yet loaded, initiate lazy load on first click
-    if (!audioLoaded && !audioLoading) {
-      audioLoading = true;
-      console.log('Audio not yet loaded, buffering...');
-      // Start buffering and play when ready
-      bgAudio.addEventListener('canplay', playAudioWhenReady, { once: true });
-      bgAudio.load(); // Explicitly trigger download
-    } else if (audioLoaded) {
-      // Audio is ready, play immediately
-      playAudioImmediately();
-    } else {
-      // Audio is currently loading, wait for it
-      console.log('Audio buffering in progress, waiting...');
-      bgAudio.addEventListener('canplay', playAudioWhenReady, { once: true });
-    }
-  }
-}
-
-function playAudioWhenReady() {
-  audioLoaded = true;
-  audioLoading = false;
-  console.log('Audio ready, starting playback');
-  playAudioImmediately();
-}
-
-function playAudioImmediately() {
-  // Stop pre-play animation
-  prePlayAnimationActive = false;
-  if (prePlayAnimationId) {
-    cancelAnimationFrame(prePlayAnimationId);
-    prePlayAnimationId = null;
-  }
-  
-  smoothPlay()
-    .then(() => {
-      isAudioPlaying = true;
-      updateVisualizerOpacity();
-      visualizeAudio();
-    })
-    .catch(e => console.warn('Background audio failed to play:', e));
-}
-
-async function smoothPlay() {
+  clearTimeout(musicPauseTimer);
   if (!audioContext) setupAudioContext();
-  try { await audioContext.resume(); } catch {}
-  await bgAudio.play();
-  const now = audioContext.currentTime;
-  try {
-    // Clear pause override and begin smoothing toward scroll-based target
-    volumeOverride = null;
-    // Kick smoothing immediately so users feel the fade start
-    const desired = Math.max(0, Math.min(1, (volumeOverride ?? targetMusicVolume)));
-    gainNode.gain.setTargetAtTime(desired, now, VOLUME_SMOOTH_TC);
-  } catch {}
+  if (!audioLoaded) setMusicState('loading');
+  // play() first, inside the click, so mobile browsers allow it; it buffers and starts when it can.
+  const playing = bgAudio.play();
+  try { audioContext && audioContext.resume(); } catch {}
+  Promise.resolve(playing)
+    .then(() => {
+      audioLoaded = true;
+      isAudioPlaying = true;
+      volumeOverride = null;
+      if (audioContext && gainNode) {
+        try { gainNode.gain.setTargetAtTime(Math.max(0, Math.min(1, targetMusicVolume)), audioContext.currentTime, VOLUME_SMOOTH_TC); } catch {}
+      }
+      setMusicState('playing');
+    })
+    .catch((e) => {
+      console.warn('Background audio failed to play:', e);
+      setMusicState('paused');
+    });
 }
 
-function smoothPause() {
+function pauseMusic() {
+  isAudioPlaying = false;
+  setMusicState('paused');
   if (!audioContext || !gainNode) { try { bgAudio.pause(); } catch {} return; }
-  const now = audioContext.currentTime;
   try {
-    // Force target to 0 and let smoothing handle fade-out
     volumeOverride = 0.0;
-    gainNode.gain.setTargetAtTime(0.0, now, VOLUME_SMOOTH_TC);
+    gainNode.gain.setTargetAtTime(0.0, audioContext.currentTime, VOLUME_SMOOTH_TC);
   } catch {}
-  // Pause after fade completes
-  setTimeout(() => { 
-    try { 
+  clearTimeout(musicPauseTimer);
+  musicPauseTimer = setTimeout(() => {
+    if (isAudioPlaying) return;
+    try {
       bgAudio.pause();
-      // Reset gainNode to 0 to ensure clean state
       gainNode.gain.setValueAtTime(0.0, audioContext.currentTime);
-    } catch {} 
+    } catch {}
   }, AUDIO_FADE_MS + 30);
 }
 
-// Initialize pseudo-random bar patterns for paused visualizer
-let prePlayBarSeeds = [];
-let prePlayBarHeights = []; // Smooth previous heights for continuity
-let prePlayAnimationStartTime = 0; // Track when the burst animation started
-const PRE_PLAY_BURST_DURATION = 3000; // 3 seconds of animation
-const PRE_PLAY_BURST_CYCLE = 10000; // 10 second total cycle (2 sec on, 8 sec off)
-function initializePrePlayBarSeeds() {
-  prePlayBarSeeds = [];
-  prePlayBarHeights = [];
-  for (let i = 0; i < visualizerConfig.numBars; i++) {
-    // Generate pseudo-random seed per bar for deterministic but varied animation
-    prePlayBarSeeds[i] = Math.sin(i * 12.9898) * 43758.5453; // Common hash function
-    prePlayBarSeeds[i] = prePlayBarSeeds[i] - Math.floor(prePlayBarSeeds[i]);
-    prePlayBarHeights[i] = 0.45; // Initialize with base height
-  }
+// Four bars from four frequency bands, eased, scaled by the scroll-based range (quieter sections move less).
+// The button's waveform: three soft sine strands in a 56×28 box, tapering to the ends.
+// Not playing: low and slowly drifting, so it reads as sound waiting to be switched on.
+// Playing: each strand's height follows a band of the music (bass, mids, highs) and it flows faster.
+const WAVE_W = 56, WAVE_H = 28, WAVE_POINTS = 29;
+const WAVE_STRANDS = [
+  { band: [1, 5], k: 0.30, speed: 2.4, gain: 11, rest: 1.8 },   // white, bass
+  { band: [5, 16], k: 0.44, speed: 3.4, gain: 8, rest: 1.2 },   // red, mids
+  { band: [16, 48], k: 0.22, speed: 1.6, gain: 6, rest: 2.4 },  // faint, highs
+];
+const waveAmp = WAVE_STRANDS.map((w) => w.rest);
+const wavePhase = [0, 1.7, 3.3];
+let waveLastT = 0;
+
+function waveLevel(band) {
+  if (!isAudioPlaying || !analyser || !dataArray) return 0;
+  let sum = 0;
+  for (let k = band[0]; k < band[1] && k < dataArray.length; k++) sum += dataArray[k];
+  return sum / ((band[1] - band[0]) * 255);
 }
 
-// Pre-play animation: complex organic pattern with multiple wave frequencies
-function animatePrePlayVisualizer() {
-  if (!prePlayAnimationActive || !visualizerCanvas || !visualizerCtx) return;
-  
-  prePlayAnimationId = requestAnimationFrame(animatePrePlayVisualizer);
-  
-  // Calculate position in the 6-second cycle
-  const now = performance.now();
-  if (prePlayAnimationStartTime === 0) {
-    prePlayAnimationStartTime = now;
-  }
-  const timeInCycle = (now - prePlayAnimationStartTime) % PRE_PLAY_BURST_CYCLE;
-  const isInBurstPhase = timeInCycle < PRE_PLAY_BURST_DURATION;
-  
-  // Only animate during burst phase; render static otherwise
-  if (isInBurstPhase) {
-    // Progressive time during burst (0 to 1 over 2 seconds)
-    const burstProgress = timeInCycle / PRE_PLAY_BURST_DURATION;
-    prePlayAnimationTime += 0.025; // Continue time progression during burst
-    
-    // Initialize seeds once
-    if (prePlayBarSeeds.length === 0) {
-      initializePrePlayBarSeeds();
+function drawMusicWave(t) {
+  musicWaveRaf = requestAnimationFrame(drawMusicWave);
+  if (document.hidden || window.__projectOverlayOpen || !musicWaves.length) { waveLastT = t; return; }
+  const dt = Math.min(0.05, (t - (waveLastT || t)) / 1000);
+  waveLastT = t;
+  if (isAudioPlaying && analyser && dataArray) analyser.getByteFrequencyData(dataArray);
+  const loading = musicButton && musicButton.dataset.state === 'loading';
+  WAVE_STRANDS.forEach((w, i) => {
+    const playing = isAudioPlaying;
+    // Quieter sections move the strands less, as the volume drops.
+    const target = playing
+      ? w.rest + Math.min(1, waveLevel(w.band) * 1.3) * w.gain * (0.55 + 0.45 * currentVisualizerRange)
+      : (loading ? w.rest * 1.6 : w.rest) * (1 + 0.25 * Math.sin(t / 900 + i));
+    waveAmp[i] += (target - waveAmp[i]) * Math.min(1, dt * (playing ? 14 : 4));
+    wavePhase[i] += dt * (playing ? w.speed : w.speed * 0.18);
+    let d = '';
+    for (let n = 0; n < WAVE_POINTS; n++) {
+      const u = n / (WAVE_POINTS - 1);
+      const x = u * WAVE_W;
+      const env = Math.pow(Math.sin(Math.PI * u), 1.4);
+      const y = WAVE_H / 2 + waveAmp[i] * env * Math.sin(x * w.k + wavePhase[i]);
+      d += (n ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(2);
     }
-    
-    const width = visualizerCanvas.width;
-    const height = visualizerCanvas.height;
-    
-    // Calculate bar width and gap based on config
-    const barWidth = width * visualizerConfig.barWidth / visualizerConfig.numBars;
-    const totalGapWidth = width - (barWidth * visualizerConfig.numBars);
-    const gap = totalGapWidth / visualizerConfig.numBars;
-    
-    visualizerCtx.clearRect(0, 0, width, height);
-    
-    for (let i = 0; i < visualizerConfig.numBars; i++) {
-      const centerIndex = Math.floor(visualizerConfig.numBars / 2);
-      const distanceFromCenter = Math.abs(i - centerIndex);
-      const shapeFactor = 1 - (distanceFromCenter / centerIndex) * 0.6; // taper edges
-      
-      // Per-bar seed for organic variation
-      const seed = prePlayBarSeeds[i];
-      
-      // Combine multiple wave frequencies at different speeds for organic feel
-      // Fundamental wave (slow, main rhythm)
-      const fundamentalFreq = 0.8;
-      const fundamental = (Math.sin(prePlayAnimationTime * fundamentalFreq + seed * 6.28) + 1) / 2;
-      
-      // Second harmonic (faster, adds complexity)
-      const harmonic2Freq = 1.9;
-      const harmonic2 = (Math.sin(prePlayAnimationTime * harmonic2Freq + seed * 3.14) + 1) / 2;
-      
-      // Third harmonic (even faster, adds detail)
-      const harmonic3Freq = 3.2;
-      const harmonic3 = (Math.sin(prePlayAnimationTime * harmonic3Freq - seed * 2.0) + 1) / 2;
-      
-      // Slow wandering drift (very long period, creates unpredictable motion)
-      const driftFreq = 0.15;
-      const drift = (Math.sin(prePlayAnimationTime * driftFreq + seed * 10.0) + 1) / 2;
-      
-      // Combine all waves with weighted mix:
-      // Fundamental drives the motion, harmonics add texture, drift adds subtle randomness
-      const waveValue = (
-        fundamental * 0.55 +      // Main driver
-        harmonic2 * 0.25 +         // Secondary variation
-        harmonic3 * 0.12 +         // Fine detail
-        drift * 0.08               // Slow, unpredictable drift
-      );
-      
-      // Add smooth per-bar variation (continuous, no abrupt changes)
-      // Use multiple smooth sine waves at different frequencies for organic feel
-      const variation1 = Math.sin(prePlayAnimationTime * 0.3 + seed * 7.77) * 0.04;
-      const variation2 = Math.sin(prePlayAnimationTime * 0.7 - seed * 5.23) * 0.03;
-      const variation3 = Math.sin(prePlayAnimationTime * 1.1 + seed * 3.14) * 0.02;
-      const smoothJitter = variation1 + variation2 + variation3;
-      
-      // Modulate height with all combined effects
-      const baseHeight = 0.45;
-      const heightWithVariation = baseHeight + (waveValue - 0.5) * 0.45 + smoothJitter;
-      const targetHeight = Math.max(0.15, heightWithVariation) * shapeFactor; // Clamp to 15% minimum
-      
-      // Apply exponential smoothing for ultra-smooth animation (prevents any tiny discontinuities)
-      // Use consistent lerp factor for smooth transitions between phases
-      prePlayBarHeights[i] += (targetHeight - prePlayBarHeights[i]) * 0.50; // Smooth lerp factor
-      const animatedHeight = prePlayBarHeights[i];
-      
-      const x = i * (barWidth + gap) + gap / 2;
-      let barHeightNorm = animatedHeight * height * currentVisualizerRange;
-      // Ensure minimum bar height of 5px
-      const barHeight = Math.max(visualizerConfig.minBarHeightPx, barHeightNorm);
-      const y = (height - barHeight) / 2;
-      visualizerCtx.fillStyle = '#E8EFFF';
-      visualizerCtx.fillRect(x, y, barWidth, barHeight);
-    }
-  } else {
-    // Render static visualization during off phase
-    renderStaticVisualizer();
-  }
+    if (musicWaves[i]) musicWaves[i].setAttribute('d', d);
+  });
 }
 
-function renderStaticVisualizer() {
-  if (!visualizerCtx) return;
-  const width = visualizerCanvas.width;
-  const height = visualizerCanvas.height;
-  
-  // Calculate bar width and gap based on config
-  const barWidth = width * visualizerConfig.barWidth / visualizerConfig.numBars;
-  const totalGapWidth = width - (barWidth * visualizerConfig.numBars);
-  const gap = totalGapWidth / visualizerConfig.numBars;
-  
-  visualizerCtx.clearRect(0, 0, width, height);
-  
-  // Initialize seeds once if needed
-  if (prePlayBarSeeds.length === 0) {
-    initializePrePlayBarSeeds();
-  }
-  
-  for (let i = 0; i < visualizerConfig.numBars; i++) {
-    const centerIndex = Math.floor(visualizerConfig.numBars / 2);
-    const distanceFromCenter = Math.abs(i - centerIndex);
-    const shapeFactor = 1 - (distanceFromCenter / centerIndex) * 0.6; // taper edges
-    
-    // Per-bar seed for organic variation
-    const seed = prePlayBarSeeds[i];
-    
-    // Very subtle slow animation even in static phase for randomization
-    // Use very low frequency waves to create gentle variation
-    const slowWave1 = (Math.sin(prePlayAnimationTime * 0.15 + seed * 6.28) + 1) / 2;
-    const slowWave2 = (Math.sin(prePlayAnimationTime * 0.08 - seed * 3.14) + 1) / 2;
-    
-    // Subtle jitter to break symmetry
-    const jitter = (Math.sin(prePlayAnimationTime * 0.2 + seed * 9.99) + 1) / 2;
-    
-    // Combine for static base height with slight variation
-    const baseHeight = 0.45;
-    const variation = (slowWave1 * 0.15 + slowWave2 * 0.1 + jitter * 0.05) * shapeFactor;
-    const targetHeight = Math.max(0.15, baseHeight + (variation - 0.15) * 0.3) * shapeFactor;
-    
-    // Apply smooth lerp to prePlayBarHeights to ensure smooth transition
-    prePlayBarHeights[i] += (targetHeight - prePlayBarHeights[i]) * 0.28; // Slower lerp for smooth transition
-    const animatedHeight = prePlayBarHeights[i];
-    
-    const x = i * (barWidth + gap) + gap / 2;
-    let barHeightNorm = animatedHeight * height * currentVisualizerRange;
-    // Ensure minimum bar height of 5px
-    const barHeight = Math.max(visualizerConfig.minBarHeightPx, barHeightNorm);
-    const y = (height - barHeight) / 2;
-    visualizerCtx.fillStyle = '#E8EFFF';
-    visualizerCtx.fillRect(x, y, barWidth, barHeight);
-  }
+function startMusicWave() {
+  if (!musicWaveRaf) musicWaveRaf = requestAnimationFrame(drawMusicWave);
 }
 
-function visualizeAudio() {
-  if (!isAudioPlaying || !analyser) return;
-
-  animationId = requestAnimationFrame(visualizeAudio);
-  analyser.getByteFrequencyData(dataArray);
-
-  const width = visualizerCanvas.width;
-  const height = visualizerCanvas.height;
-  
-  // Calculate bar width and gap based on config
-  const barWidth = width * visualizerConfig.barWidth / visualizerConfig.numBars;
-  const totalGapWidth = width - (barWidth * visualizerConfig.numBars);
-  const gap = totalGapWidth / visualizerConfig.numBars;
-
-  visualizerCtx.clearRect(0, 0, width, height);
-
-  for (let i = 0; i < visualizerConfig.numBars; i++) {
-    const centerIndex = Math.floor(visualizerConfig.numBars / 2);
-    const distanceFromCenter = Math.abs(i - centerIndex);
-    const shapeFactor = 1 - (distanceFromCenter / centerIndex) * 0.6; // taper edges
-
-    const dataIndex = Math.min(i + 2, dataArray.length - 1);
-    const targetHeight = (dataArray[dataIndex] / 255) * shapeFactor;
-
-    // Smooth animation: interpolate between current and target
-    barHeights[i] += (targetHeight - barHeights[i]) * 0.25;
-
-    const x = i * (barWidth + gap) + gap / 2;
-    let barHeightNorm = barHeights[i] * height * currentVisualizerRange;
-    // Ensure minimum bar height of 5px
-    const barHeight = Math.max(visualizerConfig.minBarHeightPx, barHeightNorm);
-    const y = (height - barHeight) / 2;
-    visualizerCtx.fillStyle = '#E8EFFF';
-    visualizerCtx.fillRect(x, y, barWidth, barHeight);
-  }
-}
-
-// Expose configuration updater for console tweaks
-window.updateVisualizerConfig = function(config) {
-  Object.assign(visualizerConfig, config);
-  // Reinitialize bar heights array if numBars changed
-  if (config.numBars) {
-    barHeights = [];
-    prePlayBarHeights = [];
-    for (let i = 0; i < visualizerConfig.numBars; i++) {
-      const center = Math.floor(visualizerConfig.numBars / 2);
-      const dist = Math.abs(i - center);
-      const shape = 1 - (dist / center);
-      barHeights[i] = Math.max(0.1, shape * 0.6);
-      prePlayBarHeights[i] = 0.45; // Initialize with base height
-    }
-  }
-  if (!isAudioPlaying) renderStaticVisualizer();
-  console.log('Visualizer config updated:', visualizerConfig);
-};
-
-// Initialize visualizer after startup
-setTimeout(initMusicVisualizer, 100);
+setTimeout(initMusic, 100);
 
 // Debug: expose audio loading state
 window.__audioDebug = {
   get state() {
     return {
       audioLoaded,
-      audioLoading,
       isPlaying: isAudioPlaying,
       canPlayThrough: bgAudio ? bgAudio.readyState >= 3 : false,
       downloadProgress: bgAudio ? `${Math.round((bgAudio.buffered.length > 0 ? bgAudio.buffered.end(bgAudio.buffered.length - 1) / bgAudio.duration : 0) * 100)}%` : 'N/A'
