@@ -228,8 +228,9 @@ function closeToHome() {
       color: leaving && leaving.color,
       prepare: () => null,
       swap: () => {
-        const overlay = document.getElementById('project-overlay');
-        if (overlay) overlay.textContent = '';
+        // Remove it, not just empty it: iOS 26 Safari colours the status bar area from the topmost fixed
+        // element at the top edge, and a leftover invisible overlay let the page show through there.
+        document.getElementById('project-overlay')?.remove();
         document.body.classList.remove('standalone-open');
         document.title = HOME_TITLE;
         setOverlayOpen(false);

@@ -2120,14 +2120,17 @@ body.project-overlay-open .performance-hud {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
     opacity: 0;
+    visibility: hidden; /* while loading, before it opens: see the note in closeToHome (projectRouter.js) */
     pointer-events: none;
-    transition: opacity 160ms ease-out;
+    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
     overflow-x: hidden;
 }
 
 body.project-overlay-open .project-overlay {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition: opacity 160ms ease-out, visibility 0s;
 }
 
 /* A standalone case study fills the overlay and draws its own cursor inside the frame. */

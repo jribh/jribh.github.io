@@ -48,6 +48,7 @@ export async function runPageTransition({ prepare, swap, color }) {
 
   gsap.killTweensOf(slats);
   gsap.set(slats, { scaleX: 0, transformOrigin: '0% 50%' });
+  layer.style.display = '';
   layer.style.visibility = 'visible';
   // Covering: the page being left takes no clicks or scrolls.
   layer.style.pointerEvents = 'auto';
@@ -70,4 +71,7 @@ export async function runPageTransition({ prepare, swap, color }) {
   gsap.set(slats, { transformOrigin: '100% 50%' });
   await tween(slats, { scaleX: 0, duration: dur + 0.08, ease: 'power2.out', stagger: { each } });
   layer.style.visibility = 'hidden';
+  // Out of the page when idle: iOS 26 Safari colours the status bar area from the topmost fixed element at
+  // the top edge, and this full-screen layer would win over the home page's top fade (.top-edge-fade).
+  layer.style.display = 'none';
 }
