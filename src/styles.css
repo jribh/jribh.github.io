@@ -4163,6 +4163,34 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
    .pj-btn's own z-index, so sections later in the page painted over the button and took its clicks once
    scrolled under it ("All projects" sometimes did nothing). */
 .project-details-content > a.pj-btn.pd-back-button { z-index: 11002; }
+/* Phones: the page scrolls up under "All projects", so a band behind it blurs and fades the page out into
+   the page colour (::after the stronger blur at the very top, ::before a lighter one with the tint). */
+@media (max-width: 900px) {
+    .project-details-content .pj-btn::before,
+    .project-details-content .pj-btn::after {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 84px;
+        z-index: -1;
+        pointer-events: none;
+    }
+    .project-details-content .pj-btn::before {
+        background-color: rgb(12 12 12 / 0.8);
+        -webkit-backdrop-filter: blur(3px);
+        backdrop-filter: blur(3px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / 0.5) 72%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / 0.5) 72%, transparent 100%);
+    }
+    .project-details-content .pj-btn::after {
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+    }
+}
 
 /* Blinds: the colour of the project being opened (or left), set by pageTransition.js. */
 .pt-slat, .pt-slat:nth-child(even) { background: var(--pt-color, #0c0c0d); }

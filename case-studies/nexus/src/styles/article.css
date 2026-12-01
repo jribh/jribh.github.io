@@ -142,6 +142,28 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .back-link.on-red { color: var(--paper); }
 .back-link.on-red:hover { color: #fff; }
 @media (max-width: 900px) { .back-link { top: 12px; left: 12px; } }
+/* Phones: the text scrolls up under "All projects", so a band behind it blurs and fades the page out
+   (::after the stronger blur at the very top, ::before a lighter one with the tint). It stays fixed to the
+   screen while the link is fixed too. The tint is paper, or red while a red band is behind the link. */
+@media (max-width: 900px) {
+  .back-link::before,
+  .back-link::after {
+    content: ""; position: fixed; top: 0; left: 0; right: 0; height: 84px; z-index: -1; pointer-events: none;
+  }
+  .back-link::before {
+    background-color: rgb(236 230 219 / .82);
+    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
+    transition: background-color .3s ease;
+  }
+  .back-link.on-red::before { background-color: rgb(216 19 42 / .82); }
+  .back-link::after {
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+    mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
+  }
+}
 
 /* Next project (portfolio addition): the same button as "All projects", in the end panel's paper on red. */
 .pj-next {
