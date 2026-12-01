@@ -44,7 +44,20 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/styles.css`, `src/cursor.css` | Styles; design tokens are in `:root` |
 | `case-studies/nexus/` | Nexus article, built to `dist/nexus/` and prerendered |
 
-`.github/copilot-instructions.md` has more detail on the 3D scene, but it predates the project router and Nexus. Trust the code where they differ.
+## 3D scene (`src/main.js`)
+
+- Orthographic camera. `updateOrthoFrustum()` handles aspect ratio and device type. `scene.position.x` is 0.35 to centre the off-centre model.
+- The model is `src/assets/head_packed.glb` (Meshopt compressed). The code looks up the bones `Chin`, `Neck`, `Head`, `Left_shoulder`, `Right_shoulder`, the `Wind` animation clip and the `sweater_black` nodes by name, so keep those names when re-exporting.
+- Postprocessing order matters: render, bloom and colour grading, bottom vignette, reeded glass, grain. The vignette comes before the glass and grain stays on top. Custom effects are in `src/effects/OverlayEffects.js`.
+- Touch devices have no head follow, only breathing. `startupActive`, `allowHeadLook` and `allowBreathing` gate behaviour until the intro finishes.
+- Resolution and effect quality adapt to frame rate. Check performance changes against this rather than assuming a fixed quality.
+- Console helpers: `window.__perfDebug` (`status`, `forceBucket()`, `forceTier()`), `window.reededParams`, `window.updateReeded()`.
+
+## Style
+
+- Use the tokens in `:root` for colours, type and spacing.
+- Class names follow `block__element--modifier`.
+- JavaScript uses ES modules. Add `window.*` globals only where modules really need to share state.
 
 ## Things that break easily
 
@@ -56,6 +69,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - `.htmlnanorc` disables SVG minification on purpose. With it on, elements after an inline SVG were dropped from the build.
 - `three` (0.130.0) and `postprocessing` (6.29.3) are pinned. Don't upgrade them as a side effect.
 - Adding or reordering a project means updating both `index.htm` and `src/projects.js`.
+- The contact form sends real email through EmailJS (`src/contactForm.js`). Don't submit it while testing.
 
 **Nexus**
 - The article imports the portfolio's `src/cursor.js`, so cursor changes affect both.
