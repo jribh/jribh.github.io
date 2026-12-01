@@ -2279,11 +2279,33 @@ function _isSceneFullyObscured() {
   return false;
 }
 
+// Phones: while a project covers the home page, shrink the scene's GPU buffers (drawing buffer, postprocessing
+// targets, depth target) to 1px so the project (the Nexus article runs in a frame on top) has the memory. iOS
+// reloads a page that runs out of it. Scene state is untouched; sizes come back before the next render.
+let _sceneBuffersReleased = false;
+function _releaseSceneBuffers() {
+  if (_sceneBuffersReleased) return;
+  _sceneBuffersReleased = true;
+  renderer.setSize(1, 1, false); // false: the canvas keeps its CSS size
+  composer.setSize(1, 1, false);
+  if (animate._depthRT) animate._depthRT.setSize(1, 1);
+}
+function _restoreSceneBuffers() {
+  if (!_sceneBuffersReleased) return;
+  _sceneBuffersReleased = false;
+  _applyRendererPixelRatio(); // back to _lastCSSW x _lastCSSH; animate() resizes the depth target to match
+}
+
 function _syncRenderPauseWithOcclusion() {
   // Don't pause during startup so initial experience stays consistent.
   if (typeof startupActive !== 'undefined' && startupActive) return;
 
   const obscured = _isSceneFullyObscured();
+
+  if (IS_TOUCH_DEVICE) {
+    if (window.__projectOverlayOpen && isAnimationPaused) _releaseSceneBuffers();
+    else if (!window.__projectOverlayOpen) _restoreSceneBuffers();
+  }
 
   if (obscured && !isAnimationPaused) {
     _autoPausedByOcclusion = true;

@@ -400,6 +400,26 @@ function tabs() {
   });
 }
 
+// ---------- Idle far-away scroll animations ----------
+// The page has ~440 scroll-driven CSS animations (sda), and with `fill: both` every one stays in effect, and
+// keeps its own compositing layer, wherever the reader is: ~300 layers on a phone. On iOS that runs Safari
+// out of memory on a fast scroll and it reloads the page ("A problem repeatedly occurred").
+// Their state is a pure function of the scroll position, so switching them off more than a screen away
+// (data-sda-idle, article.css) and back on as they approach changes nothing on screen.
+function idleFarAnimations() {
+  const units = new Set<HTMLElement>();
+  document.querySelectorAll<HTMLElement>("[data-sda]").forEach((el) => {
+    units.add(el.closest<HTMLElement>("[data-sec]") ?? el.parentElement ?? el);
+  });
+  const io = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) (e.target as HTMLElement).toggleAttribute("data-sda-idle", !e.isIntersecting);
+    },
+    { rootMargin: "100% 0px" },
+  );
+  units.forEach((u) => io.observe(u));
+}
+
 // ---------- Loop ----------
 function measureAll() {
   vw = document.documentElement.clientWidth;
@@ -440,6 +460,7 @@ export function startEffects() {
   countUps();
   tabs();
   overRed();
+  idleFarAnimations();
 
   const io = new IntersectionObserver(
     (entries) => {

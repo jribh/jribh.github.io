@@ -485,6 +485,8 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 /* Scroll-driven animation rules (animations.md §2) */
 html[data-motion="reduced"] [data-rv] { animation: none !important; }
 @supports not (animation-timeline: view()) { [data-sda] { animation: none !important; } }
+/* More than a screen away: off, so they don't each hold a layer (idleFarAnimations in effects.ts). */
+[data-sda-idle][data-sda], [data-sda-idle] [data-sda] { animation: none !important; }
 
 /* Dock drawing internals (driven by effects.ts) */
 .dock-box[data-box="widget"] { border-color: rgba(236, 230, 219, .6); }

@@ -4433,6 +4433,8 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
    page content (z 5) and below the nav (1000) and overlays: stacked blur bands get stronger towards the
    top, and a tint fades into the page colour so it joins the status bar area seamlessly. */
 .top-edge-fade { display: none; }
+/* Under a project its blur layers would still cost GPU memory. */
+body.project-overlay-open .top-edge-fade { display: none !important; }
 
 @media (width <= 768px) and (hover: none) and (pointer: coarse) {
     .top-edge-fade {
