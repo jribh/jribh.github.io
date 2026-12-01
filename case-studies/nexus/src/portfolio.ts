@@ -1,5 +1,6 @@
 // What the article shares with the portfolio around it: the same cursor, and the way back.
 import "../../../src/cursor.js";
+import { smoothWheel } from "../../../src/scrollFeel.js";
 
 declare global {
   interface Window { __refreshCursorTargets?: (root?: ParentNode) => void }
@@ -7,6 +8,9 @@ declare global {
 
 export function startPortfolioShell() {
   if (matchMedia("(pointer: fine)").matches) document.documentElement.classList.add("has-custom-cursor");
+  // The same wheel glide as the rest of the portfolio. The article's effects read scrollY every frame,
+  // so they follow it as they follow native scrolling.
+  smoothWheel(window);
 
   // The demos mount and change after load, so wire new elements as they appear.
   const app = document.getElementById("app")!;

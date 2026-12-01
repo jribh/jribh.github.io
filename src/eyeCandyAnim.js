@@ -1,29 +1,49 @@
-// "EYE CANDY" builds itself as it scrolls into view, the way BEYOND PRETTY below it does (beyondSvgAnim.js):
-// the letters' outlines (Antonio 500, the heading's font) are revealed through a mask of pen strokes, and
-// each stroke draws along its length with the scroll. The heading leads: it starts as it enters the screen
-// and is complete by the time it reaches the middle, while BEYOND PRETTY is still drawing underneath.
+// "EYE CANDY" builds itself as it scrolls into view, alongside BEYOND PRETTY below it (beyondSvgAnim.js).
+// Each letter (Antonio 500 outlines, the heading's font) is uncovered by one soft-edged wipe that runs down
+// through it, top to bottom, and the letters follow each other from left to right, two or three in flight at
+// once. One direction per letter: the earlier version drew each letter with several wide pen strokes running
+// different ways, and their square ends cut across diagonals (the A, the Ys) so letters showed in slanted
+// pieces mid-draw. Each wipe is confined to its own letter's column, so it never uncovers a neighbour.
+// The heading leads: it starts as it enters the screen and is complete by the time it reaches the middle.
 // The real text stays in the heading for screen readers and as the fallback if this doesn't run.
 import { EYE_CANDY } from './eyeCandyPaths.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-// Wide enough that the finished strokes cover every letter completely (250 is the measured minimum).
-const STROKE_WIDTH = 280;
 // Room around the cap height in the viewBox, for C's overshoot above and below.
 const PAD = 30;
-
-// Pen timing, in arbitrary units. A stroke takes longer the longer it is (but not proportionally, so long
-// strokes move a little faster, as a hand does). Within a letter the next stroke starts before the last one
-// ends; the next letter starts part-way through the current one.
-const strokeDuration = (length) => 0.18 + 0.42 * Math.sqrt(length / EYE_CANDY.cap);
-const STROKE_OVERLAP = 0.45; // next stroke starts when the current one is 55% drawn
-const LETTER_LEAD = 0.4;     // next letter starts 40% into the current one, so two or three are in flight
+// Soft leading edge of each wipe, in font units (the cap height is 1760).
+const FEATHER = 520;
+// Each letter's column reaches this far past its outline (the narrowest gap between letters is ~100).
+const COLUMN_MARGIN = 36;
+// Timing, as fractions of the whole build: one letter's wipe, and how far apart the letters start.
+const LETTER_DURATION = 0.34;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
-const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/** The outline's contours grouped into letters, left to right: [{ x0, x1 }] in font units. */
+function letterColumns(svg) {
+  const contours = EYE_CANDY.outline.split(/(?=M)/).map((d) => d.trim()).filter(Boolean);
+  const boxes = contours.map((d) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('d', d);
+    svg.appendChild(p);
+    const b = p.getBBox();
+    p.remove();
+    return { x0: b.x, x1: b.x + b.width };
+  }).sort((a, b) => a.x0 - b.x0);
+  const letters = [];
+  for (const b of boxes) {
+    const last = letters[letters.length - 1];
+    if (last && b.x0 < last.x1) last.x1 = Math.max(last.x1, b.x1); // an inner contour (A, D)
+    else letters.push({ ...b });
+  }
+  return letters;
+}
 
 function buildSvg(maskId) {
-  const { width, cap, outline, strokes } = EYE_CANDY;
+  const { width, cap, outline } = EYE_CANDY;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', 'eyecandy-svg');
   svg.setAttribute('viewBox', `0 ${-PAD} ${width} ${cap + 2 * PAD}`);
@@ -34,21 +54,10 @@ function buildSvg(maskId) {
   const mask = document.createElementNS(SVG_NS, 'mask');
   mask.setAttribute('id', maskId);
   mask.setAttribute('maskUnits', 'userSpaceOnUse');
-  mask.setAttribute('x', String(-STROKE_WIDTH));
-  mask.setAttribute('y', String(-PAD - STROKE_WIDTH));
-  mask.setAttribute('width', String(width + 2 * STROKE_WIDTH));
-  mask.setAttribute('height', String(cap + 2 * PAD + 2 * STROKE_WIDTH));
-  const paths = strokes.map((s) => {
-    const p = document.createElementNS(SVG_NS, 'path');
-    p.setAttribute('d', s.d);
-    p.setAttribute('fill', 'none');
-    p.setAttribute('stroke', 'white');
-    p.setAttribute('stroke-width', String(STROKE_WIDTH));
-    p.setAttribute('stroke-linecap', 'butt');
-    p.setAttribute('stroke-linejoin', 'round');
-    mask.appendChild(p);
-    return p;
-  });
+  mask.setAttribute('x', '0');
+  mask.setAttribute('y', String(-PAD));
+  mask.setAttribute('width', String(width));
+  mask.setAttribute('height', String(cap + 2 * PAD));
   defs.appendChild(mask);
   svg.appendChild(defs);
 
@@ -57,35 +66,35 @@ function buildSvg(maskId) {
   glyphs.setAttribute('fill', 'currentColor');
   glyphs.setAttribute('mask', `url(#${maskId})`);
   svg.appendChild(glyphs);
-  return { svg, paths };
+  return { svg, defs, mask };
 }
 
-/** Lays the strokes out in time: [{ path, length, start, duration }], with the total normalised to 1. */
-function schedule(paths) {
-  const items = EYE_CANDY.strokes.map((s, i) => {
-    const length = paths[i].getTotalLength();
-    return { path: paths[i], length, letter: s.letter, start: 0, duration: strokeDuration(length) };
-  });
-  let letterStart = 0;
-  let letter = -1;
-  let t = 0;
-  for (const it of items) {
-    if (it.letter !== letter) {
-      // New letter: starts LETTER_LEAD into the previous letter's own span.
-      if (letter >= 0) {
-        const prev = items.filter((x) => x.letter === letter);
-        const prevEnd = Math.max(...prev.map((x) => x.start + x.duration));
-        letterStart = letterStart + (prevEnd - letterStart) * LETTER_LEAD;
-      }
-      letter = it.letter;
-      t = letterStart;
+/** One wipe per letter: a column filled with a gradient whose soft edge moves down it. */
+function buildWipes(svg, defs, mask, maskId) {
+  const top = -PAD, bottom = EYE_CANDY.cap + PAD;
+  return letterColumns(svg).map((col, i) => {
+    const grad = document.createElementNS(SVG_NS, 'linearGradient');
+    grad.setAttribute('id', `${maskId}-g${i}`);
+    grad.setAttribute('gradientUnits', 'userSpaceOnUse');
+    grad.setAttribute('x1', '0');
+    grad.setAttribute('x2', '0');
+    for (const [offset, opacity] of [[0, 1], [1, 0]]) {
+      const stop = document.createElementNS(SVG_NS, 'stop');
+      stop.setAttribute('offset', String(offset));
+      stop.setAttribute('stop-color', 'white');
+      stop.setAttribute('stop-opacity', String(opacity));
+      grad.appendChild(stop);
     }
-    it.start = t;
-    t += it.duration * (1 - STROKE_OVERLAP);
-  }
-  const total = Math.max(...items.map((x) => x.start + x.duration));
-  items.forEach((x) => { x.start /= total; x.duration /= total; });
-  return items;
+    defs.appendChild(grad);
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.setAttribute('x', String(col.x0 - COLUMN_MARGIN));
+    rect.setAttribute('width', String(col.x1 - col.x0 + 2 * COLUMN_MARGIN));
+    rect.setAttribute('y', String(top));
+    rect.setAttribute('height', String(bottom - top));
+    rect.setAttribute('fill', `url(#${maskId}-g${i})`);
+    mask.appendChild(rect);
+    return { grad, rect, top, bottom };
+  });
 }
 
 function init() {
@@ -95,22 +104,26 @@ function init() {
   const label = document.createElement('span');
   label.className = 'eyecandy-label';
   label.textContent = heading.textContent.trim();
-  const { svg, paths } = buildSvg('eyecandy-mask-' + Math.random().toString(36).slice(2, 9));
+  const maskId = 'eyecandy-mask-' + Math.random().toString(36).slice(2, 9);
+  const { svg, defs, mask } = buildSvg(maskId);
   heading.textContent = '';
   heading.append(label, svg);
   heading.classList.add('section-heading-eyecandy--svg');
 
-  const items = schedule(paths);
-  for (const it of items) {
-    it.path.style.strokeDasharray = String(it.length);
-    it.path.style.strokeDashoffset = String(it.length);
-  }
+  // Columns are measured from the outline, so the SVG has to be in the page first.
+  const wipes = buildWipes(svg, defs, mask, maskId);
+  const n = wipes.length;
+  const lead = n > 1 ? (1 - LETTER_DURATION) / (n - 1) : 0;
 
   const render = (p) => {
-    for (const it of items) {
-      const local = easeInOut(clamp01((p - it.start) / it.duration));
-      it.path.style.strokeDashoffset = String(it.length * (1 - local));
-    }
+    wipes.forEach((w, i) => {
+      const local = easeInOut(clamp01((p - i * lead) / LETTER_DURATION));
+      // The soft edge travels from just above the letter to just below it.
+      const edge = w.top + local * (w.bottom - w.top + FEATHER);
+      w.grad.setAttribute('y1', String(edge - FEATHER));
+      w.grad.setAttribute('y2', String(edge));
+      w.rect.style.visibility = local > 0 ? '' : 'hidden';
+    });
   };
 
   const getY = () => {
@@ -121,9 +134,11 @@ function init() {
   const topOf = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
 
   // From when the heading's centre is at 90% of the screen (clear of the phone's bottom nav, so the first
-  // strokes aren't drawn behind it) until it reaches the middle. Linear: the pen keeps pace with the scroll,
-  // and each stroke's own ease gives the motion its rhythm.
+  // letters aren't drawn behind it) until it reaches the middle. Linear: the build keeps pace with the
+  // scroll, and each letter's own ease gives the motion its rhythm.
   const START = 0.9, END = 0.5;
+
+  // (Leaving through the top, it blurs away in the 3D scene: sceneText.js.)
   let lastY = -1, lastH = -1, lastP = -1;
   const tick = () => {
     requestAnimationFrame(tick);
@@ -141,7 +156,7 @@ function init() {
   render(0);
   requestAnimationFrame(tick);
 
-  window.eyeCandyAnimationControls = { render, items };
+  window.eyeCandyAnimationControls = { render, wipes };
 }
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

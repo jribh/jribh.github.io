@@ -1,7 +1,8 @@
 // EYE CANDY for eyeCandyAnim.js: the letters' outlines, taken from Antonio 500 (the heading's font, via
 // opentype.js), and the pen strokes that build them, drawn by hand on each glyph and placed with the font's
 // advances plus the heading's 0.004em letter-spacing. With a stroke width of 250 or more the finished strokes
-// cover every letter completely (checked by rasterising both); the animation uses 280.
+// cover every letter completely (checked by rasterising both). The animation now uses only the outline (one
+// wipe per letter); the strokes are kept for reference.
 // Units are the font's (2048/em); y runs down from the cap height (0) to the baseline (1760).
 export const EYE_CANDY = {
   upm: 2048,

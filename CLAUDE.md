@@ -38,6 +38,9 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `project-details-*.htm` | One page per project (Parcel outputs `.html`) |
 | `src/main.js` | Three.js scene, lighting, postprocessing, startup sequence |
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
+| `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
+| `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs) |
+| `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
 | `src/projects.js` | Project list: order, links, transition colours |
 | `src/projectRouter.js`, `src/pageTransition.js` | Projects open in an overlay over the home page, with a blinds transition |
 | `src/sideRail.js`, `src/homeRail.js` | Side strips |
@@ -48,7 +51,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 
 - Orthographic camera. `updateOrthoFrustum()` handles aspect ratio and device type. `scene.position.x` is 0.35 to centre the off-centre model.
 - The model is `src/assets/head_packed.glb` (Meshopt compressed). The code looks up the bones `Chin`, `Neck`, `Head`, `Left_shoulder`, `Right_shoulder`, the `Wind` animation clip and the `sweater_black` nodes by name, so keep those names when re-exporting.
-- Postprocessing order matters: render, bloom and colour grading, bottom vignette, reeded glass, grain. The vignette comes before the glass and grain stays on top. Custom effects are in `src/effects/OverlayEffects.js`.
+- Postprocessing order matters: render, bloom and colour grading, blur pyramid (blurred copies of the picture, for the frost and the bottom blur), bottom blur, fluted glass, section 2's text (`sceneText.js`), eye lasers, grain. The bottom blur comes before the glass, so the reeds stay crisp over it, and grain stays on top. Custom effects are in `src/effects/OverlayEffects.js`.
 - Touch devices have no head follow, only breathing. `startupActive`, `allowHeadLook` and `allowBreathing` gate behaviour until the intro finishes.
 - Resolution and effect quality adapt to frame rate. Check performance changes against this rather than assuming a fixed quality.
 - Console helpers: `window.__perfDebug` (`status`, `forceBucket()`, `forceTier()`), `window.reededParams`, `window.updateReeded()`.

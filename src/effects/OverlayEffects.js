@@ -1,542 +1,443 @@
-// Mobile-specific params (override only those that differ)
-export const reededParamsMobile = {
-  frostStop2: 1.8, // disable frost on mobile
-  fluteWidthMobile: 2.2
-};
-
 import * as THREE from 'three';
-import { Effect, EffectPass } from 'postprocessing';
+import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
 
-// ---------------- Fluted Glass (banded refraction with cylindrical profile) ----------------
+// ---------------- Fluted glass ----------------
+//
+// A reeded pane between the head and what's behind it. Each reed is a cylindrical lens: it shows a squeezed
+// copy of a strip of the scene wider than itself, centred on itself, so the bend runs smoothly across the whole
+// reed — features repeat from reed to reed and slanted edges break into a sawtooth, as in real fluted glass.
+// The seams are crisp but antialiased with a faint groove; the shading is gentle and multiplicative (a flat
+// dark background stays clean), and the sheen shows on bright content.
+//
+// The pane is also frosted, by an amount main.js sets from the scroll (light on the landing screen, deeper where
+// copy sits over the face). Frost is a real blur — read from a pyramid of blurred copies of the picture made
+// each frame (BlurPyramidPass) — seen through each reed's lens, with a fine pebbled surface that nudges what
+// each point sees and catches small glints, and a little more of it away from the middle of the screen, so it
+// deepens progressively outward.
+//
+// Where it applies: on the landing screen, from a little way out of the middle of the screen and only to what's
+// behind the pane (by depth); as the page scrolls on, it comes in front of everything, left half first
+// (split-screen), then the right.
 
 export const reededParams = {
   enabled: true,
-  rotationDeg: 0.0,             // degrees; 0 -> vertical flutes
-  bandTiltDeg: 0.0,             // small extra rotation used only for banding/prismatic feel
-  fluteWidthUnit: 'vw',         // 'vw' | '%' | 'px'
-  fluteWidthDesktop: 0.7,       // base width at center (in vw/% or px if unit='px') - standard reference
-  fluteWidthTablet: 2.0,        // wider on tablet to maintain visibility
-  // Flute width variation from center to edges
-  fluteWidthCenterScale: 1,   // multiplier at center (1.0 = 100% of base width)
-  fluteWidthEdgeScale: 1,     // multiplier at edges (1.0 = 100% of base width)
-  refractPx: 12.0,            // base refraction (px) at baseline flute width
-  curve: 2.0,                 // base profile exponent: 1=linear, 2=parabolic, >2 stronger near edges
-  edgeFeatherPx: 1.0,         // base feather width (px) at baseline flute width
-  // Gradient stops as distance from center (0-50% of width)
-  gradientStop1Distance: 0.05,    // earlier onset
-  gradientStop2Distance: 0.22,    // wider band
-  // Effect intensities at each stop
-  refractPxStop1: 0.0,
-  refractPxStop2: 6.0,
-  gradientWhiteStop1: 0.28,
-  gradientWhiteStop2: 0.72,
-  gradientBlackStop1: 0.01,
-  gradientBlackStop2: 0.18,
-  // Frost/blur effect intensities at each stop
-  frostStop1: 0.0,            // no frost at center
-  frostStop2: 3.6,           // stronger blur at edges
-  // Depth mask distances (in view-space units: -viewZ); d0 = no effect, d1 = full
-  // Use scene-scaled defaults to clearly separate front face vs back
+  // Landing screen: clear within gradientStop1Distance of the middle, full from gradientStop2Distance.
+  gradientStop1Distance: 0.05,
+  gradientStop2Distance: 0.22,
+  // Depth (distance from the camera) where the pane is: nearer than depthD0 is in front of it, beyond depthD1
+  // behind. The camera is at z 200; the background plane at z −80 is 280 away.
   depthD0: 198.5,
   depthD1: 201.5,
+  // The glass's own shading: overall, and on the empty background behind the head (where it read as a film).
+  matteStrength: 0.8,
+  matteBackground: 0.35,
+  bgDepthStart: 250.0,
+  bgDepthEnd: 275.0,
+  // Reeds
+  fluteWidth: 1.15,   // vw, within fluteMinPx..fluteMaxPx
+  fluteMinPx: 9,      // phones: finer reeds shimmer at that size
+  fluteMaxPx: 30,
+  lens: 1.15,         // each reed shows a strip (1 + lens) times its own width, squeezed into it
+  soft: 1.5,          // px of lens softness at full effect (grows with the scroll)
+  shade: 0.6,         // cylindrical shading across each reed (0..1)
+  spec: 0.45,         // soft sheen on the lit side of each reed, over bright content (0..1)
+  disp: 0.08,         // dispersion: share of the bend by which red and blue part
+  groove: 0.2,        // shadow in the valley between two reeds (0..1)
+  // Frost: 0..1, set from the scroll each frame (main.js, frostForScroll)
+  frost: 0.16,
+  pebblePx: 3.4,      // size of the frosted surface's grain
   // Controls
-  depthMaskDebug: false,       // when true, visualize depthMask grayscale
-  // Split-screen controls for progressive glass coverage
-  splitScreenMode: false,      // enable split-screen left/right effect
-  splitScreenBoundary: 0.5     // X position (0-1) where effect boundary occurs
+  depthMaskDebug: false,  // true: show what's behind the pane (white) and in front (black)
+  splitScreenMode: false,
+  splitScreenBoundary: 0.5,
 };
 
-// Convert responsive flute width to pixels for current canvas width
 function computeFluteWidthPx(params, canvasWidthPx){
   const w = Math.max(canvasWidthPx || 0, 1);
-  // Breakpoints: <=480 mobile, <=900 tablet, otherwise desktop
-  let v;
-  if (w <= 480) v = params.fluteWidthMobile ?? params.fluteWidthTablet ?? params.fluteWidthDesktop;
-  else if (w <= 900) v = params.fluteWidthTablet ?? params.fluteWidthDesktop;
-  else v = params.fluteWidthDesktop;
-  const unit = (params.fluteWidthUnit || 'vw').toLowerCase();
-  if (unit === 'px') return Math.max(1, Number(v) || 1);
-  // vw or % act the same here: percentage of canvas width
-  let flutePx = Math.max(1, w * (Number(v) || 0) / 100);
-  
-  // Apply reasonable bounds to maintain proportional appearance:
-  // Min: 10px (ensures reeds are clearly visible even on small screens)
-  // Max: 22px (prevents reeds from becoming too chunky on large screens)
-  flutePx = Math.max(10, Math.min(22, flutePx));
-  
-  return flutePx;
+  const v = w * (Number(params.fluteWidth) || 1.15) / 100;
+  return Math.max(params.fluteMinPx || 9, Math.min(params.fluteMaxPx || 30, v));
 }
 
-// Scale-dependent values relative to a baseline flute width; tweak baseline to taste
-const BASELINE_FLUTE_WIDTH_PX = 12.0;
-function scaleFromWidth(valAtBaseline, fluteWidthPx){
-  const scale = Math.max(fluteWidthPx, 1) / BASELINE_FLUTE_WIDTH_PX;
-  return valAtBaseline * scale;
+const PYR_GLSL = /* glsl */ `
+// --- Blur pyramid (BlurPyramidPass): the image at four steps of blur, each about twice the last (≈3, 7, 14,
+// 28 px). A blur of any strength is the two steps either side of it, blended — a real blur at every amount,
+// rather than a sharp image with a blurred one laid over it.
+uniform sampler2D tBlur1;
+uniform sampler2D tBlur2;
+uniform sampler2D tBlur3;
+uniform sampler2D tBlur4;
+#if __VERSION__ >= 300
+  #define PYR_TEX(s, p) textureLod(s, p, 0.0)
+#else
+  #define PYR_TEX(s, p) texture2D(s, p)
+#endif
+// level: 0 = sharp (the colour given), 1..4 = the pyramid's steps.
+vec3 pyramid(vec3 sharp, vec2 p, float level) {
+  level = clamp(level, 0.0, 4.0);
+  p = clamp(p, vec2(0.0), vec2(1.0));
+  vec3 b1 = PYR_TEX(tBlur1, p).rgb;
+  if (level < 1.0) return mix(sharp, b1, level);
+  vec3 b2 = PYR_TEX(tBlur2, p).rgb;
+  if (level < 2.0) return mix(b1, b2, level - 1.0);
+  vec3 b3 = PYR_TEX(tBlur3, p).rgb;
+  if (level < 3.0) return mix(b2, b3, level - 2.0);
+  return mix(b3, PYR_TEX(tBlur4, p).rgb, level - 3.0);
 }
+`;
 
 const reededFrag = /* glsl */ `
-uniform vec2 resolution;         // canvas size in px
-uniform float uRotation;         // degrees
-uniform float uBandTiltDeg;      // degrees
-uniform float uFluteWidthPx;     // width of a single flute in pixels
-uniform float uRefractPx;        // max per-strip sampling offset (px) at edges
-uniform float uCurve;            // profile shaping exponent (>=1)
-uniform float uEdgeFeatherPx;    // feather width in pixels
-uniform float gradientWhiteStrength;  // 0..1 strength of white side highlight
-uniform float gradientBlackStrength;  // 0..1 strength of black side darkening
-// Scene depth input (RGBADepthPacking) + camera planes
+uniform vec2 resolution;
 uniform sampler2D tDepth;
 uniform float cameraNear;
 uniform float cameraFar;
-uniform float depthD0;  // near distance for no effect
-uniform float depthD1;  // far distance for full effect
-uniform float depthMaskDebug;      // >0.5 to output mask
-// Screen-space gradient controls with stops
-uniform float gradientStop1Distance;   // distance from center (0-0.5)
-uniform float gradientStop2Distance;   // distance from center (0-0.5)
-uniform float refractPxStop1;
-uniform float refractPxStop2;
-uniform float gradientWhiteStop1;
-uniform float gradientWhiteStop2;
-uniform float gradientBlackStop1;
-uniform float gradientBlackStop2;
-// Flute width variation
-uniform float fluteWidthCenterScale;   // multiplier at center
-uniform float fluteWidthEdgeScale;     // multiplier at edges
-// Frost/blur effect
-uniform float frostStop1;             // frost intensity at stop1
-uniform float frostStop2;             // frost intensity at stop2
-// Scroll-based controls
-uniform float scrollProgress;          // 0-1 scroll progress to override gradient/depth masking
-uniform float scrollRefractionMultiplier; // multiplier for refraction during scroll
-// Split-screen controls
-uniform float splitScreenMode;         // >0.5 to enable split-screen left/right effect
-uniform float splitScreenBoundary;    // X position (0-1) where effect boundary occurs
-uniform float rightSideProgress;      // 0-1 progress for right side effect (for smooth transition)
+uniform float depthD0;
+uniform float depthD1;
+uniform float depthMaskDebug;
+uniform float gradientStop1Distance;
+uniform float gradientStop2Distance;
+uniform float scrollProgress;
+uniform float scrollRefractionMultiplier;
+uniform float splitScreenMode;
+uniform float splitScreenBoundary;
+uniform float rightSideProgress;
+uniform float matteStrength;
+uniform float matteBackground;
+uniform float bgDepthStart;
+uniform float bgDepthEnd;
+uniform float fluteWidthPx;
+uniform float lens;
+uniform float soft;
+uniform float shade;
+uniform float spec;
+uniform float disp;
+uniform float groove;
+uniform float frost;
+uniform float pebblePx;
+${PYR_GLSL}
 
-// --- Depth helpers (match three.js packing chunk) ---
-float orthographicDepthToViewZ( const in float linearClipZ, const in float near, const in float far ) {
-  return linearClipZ * ( near - far ) - near;
+// Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
+// (WebGL1 has no textureLod without an extension; there the plain lookup is used.)
+#if __VERSION__ >= 300
+  #define GLASS_TEX(s, p) textureLod(s, p, 0.0)
+#else
+  #define GLASS_TEX(s, p) texture2D(s, p)
+#endif
+
+// --- Depth (three's RGBADepthPacking) ---
+float orthographicDepthToViewZ(const in float linearClipZ, const in float near, const in float far) {
+  return linearClipZ * (near - far) - near;
+}
+float unpackRGBAToDepth(const in vec4 v) {
+  const vec4 bitShift = vec4(1.0 / (256.0 * 256.0 * 256.0), 1.0 / (256.0 * 256.0), 1.0 / 256.0, 1.0);
+  return dot(v, bitShift);
+}
+float depthAt(vec2 p) {
+  float pk = unpackRGBAToDepth(GLASS_TEX(tDepth, clamp(p, vec2(0.0), vec2(1.0))));
+  return -orthographicDepthToViewZ(pk, cameraNear, cameraFar);
+}
+// How much of what's at p is in front of the pane (1) rather than behind it (0). A reed can only show what is
+// behind the pane; without this, things in front of it (the face) leak into the reeds beside them as stripes.
+float frontAt(vec2 p) { return 1.0 - smoothstep(depthD0, depthD1, depthAt(p)); }
+
+vec3 tap(vec2 p) { return GLASS_TEX(inputBuffer, clamp(p, vec2(0.0005), vec2(0.9995))).rgb; }
+
+// How far across its reed a point looks, for s in -1..1 across the reed: nearly linear, bending a little
+// harder toward the edges where the cylinder's surface turns away.
+float profile(float s) { return s * (1.0 + 0.4 * s * s) / 1.4; }
+
+// The sharp image through the lens at b, a touch soft, with a little dispersion.
+vec3 through(vec2 b, float off, float softPx) {
+  vec2 px = 1.0 / max(resolution, vec2(1.0));
+  vec2 h = vec2(softPx * px.x, 0.0);
+  vec2 d = vec2(0.5 * softPx * px.x, 0.6 * softPx * px.y);
+  vec3 c = tap(b) * 0.28 + (tap(b + h) + tap(b - h)) * 0.22 + (tap(b + d) + tap(b - d)) * 0.14;
+  float dsp = off * disp;
+  c.r = mix(c.r, tap(b - vec2(dsp * px.x, 0.0)).r, 0.65);
+  c.b = mix(c.b, tap(b + vec2(dsp * px.x, 0.0)).b, 0.65);
+  return c;
 }
 
-float unpackRGBAToDepth( const in vec4 v ) {
-  const vec4 bitShift = vec4( 1.0/(256.0*256.0*256.0), 1.0/(256.0*256.0), 1.0/256.0, 1.0 );
-  return dot( v, bitShift );
+// --- The frosted surface: a fine pebbled grain (value noise, two octaves) ---
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+// Slope of the surface at p (in grain cells): which way it tips the light.
+vec2 pebble(vec2 p) {
+  const float e = 0.3;
+  vec2 g = vec2(vnoise(p + vec2(e, 0.0)) - vnoise(p - vec2(e, 0.0)), vnoise(p + vec2(0.0, e)) - vnoise(p - vec2(0.0, e))) / (2.0 * e);
+  vec2 q = p * 2.3 + 17.0;
+  vec2 g2 = vec2(vnoise(q + vec2(e, 0.0)) - vnoise(q - vec2(e, 0.0)), vnoise(q + vec2(0.0, e)) - vnoise(q - vec2(0.0, e))) / (2.0 * e);
+  return (g + 0.5 * g2) * 0.55;
 }
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  float canvasAspect = resolution.x / max(resolution.y, 1.0);
-  
-  // Compute distance from center for width variation
-  float center = 0.5;
-  float distFromCenter = abs(uv.x - center);
-  float widthScale = mix(fluteWidthCenterScale, fluteWidthEdgeScale, distFromCenter * 2.0);
-  
-  float baseFluteWidthPx = max(uFluteWidthPx, 1.0);
-  float fluteWidthPx = baseFluteWidthPx * widthScale;
-  float rotationRadians = radians(uRotation);
-  float bandTiltRadians = radians(uBandTiltDeg);
-
-  // Adjust the UV for source aspect so content doesn’t squash when rotated
-  vec2 scaledUV = uv; // assume source aspect equals canvas
-
-  // Rotate UVs so fluting runs along the X axis in rotated space
-  float c = cos(rotationRadians), s = sin(rotationRadians);
-  vec2 centered = scaledUV - 0.5;
-  vec2 rotatedUV = vec2(
-    c * centered.x - s * centered.y,
-    s * centered.x + c * centered.y
-  ) + 0.5;
-
-  // Additional small tilt only used to compute banding/prismatic feel
-  float cb = cos(rotationRadians + bandTiltRadians), sb = sin(rotationRadians + bandTiltRadians);
-  vec2 rotatedBandUV = vec2(
-    cb * centered.x - sb * centered.y,
-    sb * centered.x + cb * centered.y
-  ) + 0.5;
-
-  // Determine number of slices using true pixel length along rotated-X axis
-  float rotatedAxisPixelsPerUV = length(vec2(c * resolution.x, s * resolution.y));
-  float numSlices = max(floor(rotatedAxisPixelsPerUV / fluteWidthPx), 1.0);
-
-  // Banded profiles per strip in screen space (sharp edges)
-  float scaled = rotatedBandUV.x * numSlices + 0.25; // fixed phase offset
-  float stripIndex = floor(scaled);
-  float sliceProgress = fract(scaled); // 0..1 across current strip
-  float tau = sliceProgress * 2.0 - 1.0; // -1..+1, center=0
-  
-  // Compute curve shaping (cylindrical profile)
-  float y01 = clamp(rotatedUV.y, 0.0, 1.0);
-  float curveEff = uCurve;
-
-  // Screen-space horizontal gradient with stops from center
-  // Reuse distFromCenter calculated above for width variation
-  
-  // 2-stop gradient: 0-10%, 10-30%, 30-50%
-  float gradientT;
-  if (distFromCenter <= gradientStop1Distance) {
-    // 0% to stop1: no effect
-    gradientT = 0.0;
-  } else if (distFromCenter <= gradientStop2Distance) {
-    // stop1 to stop2: linear interpolation from 0 to 1
-    gradientT = (distFromCenter - gradientStop1Distance) / max(gradientStop2Distance - gradientStop1Distance, 0.001);
-  } else {
-    // stop2 to edge: full effect
-    gradientT = 1.0;
-  }
-
-  // Depth-based mask: 0 near (no effect) -> 1 far (full effect)
-  float packed = unpackRGBAToDepth( texture2D(tDepth, uv) );
-  float viewZ  = orthographicDepthToViewZ(packed, cameraNear, cameraFar);
-  float depthMeters = -viewZ;                 // positive distances forward for ortho
-  
-  // Depth gate: 0 below D0, 1 above D1, smooth in between
+  float dist = abs(uv.x - 0.5);
+  float gradientT = clamp((dist - gradientStop1Distance) / max(gradientStop2Distance - gradientStop1Distance, 0.001), 0.0, 1.0);
+  float depthMeters = depthAt(uv);
   float depthMask = smoothstep(depthD0, depthD1, depthMeters);
 
-  // Debug visualization of the mask (grayscale)
   if (depthMaskDebug > 0.5) {
     outputColor = vec4(vec3(depthMask), inputColor.a);
     return;
   }
 
-  // Final intensity = screen-gradient gated by depth, or smoothly blended with scroll
-  float effectT;
+  // How much glass here, and how far the scroll has brought it in front of everything (cover).
+  float base = gradientT * depthMask;
+  float effectT = base;
+  float cover = 0.0;
   if (scrollProgress > 0.001) {
-    // Smoothly blend between original effect and full coverage based on scroll
-    float baseEffectT = clamp(gradientT * depthMask, 0.0, 1.0);
-    // Use smooth interpolation with easing curve
-    float smoothScroll = smoothstep(0.0, 1.0, scrollProgress);
-    effectT = mix(baseEffectT, 1.0, smoothScroll);
-    
-    // Apply split-screen effect if enabled
-    if (splitScreenMode > 0.5) {
-      // Create split-screen mask: 0 on left, 1 on right
-      float splitMask = step(splitScreenBoundary, uv.x);
-      
-      // Left side: use full effectT
-      // Right side: interpolate between baseEffectT and effectT based on rightSideProgress
-      float rightSideEffectT = mix(baseEffectT, effectT, rightSideProgress);
-      
-      // Apply the split: left gets effectT, right gets rightSideEffectT
-      effectT = mix(effectT, rightSideEffectT, splitMask);
+    float sm = smoothstep(0.0, 1.0, scrollProgress);
+    effectT = mix(base, 1.0, sm);
+    cover = sm;
+    if (splitScreenMode > 0.5 && uv.x >= splitScreenBoundary) {
+      effectT = mix(base, effectT, rightSideProgress);
+      cover *= rightSideProgress;
     }
-  } else {
-    // Original behavior: screen-gradient gated by depth
-    effectT = clamp(gradientT * depthMask, 0.0, 1.0);
   }
-  
-  // Interpolate baseline parameters based on final effect intensity
-  float refractPxFinal = mix(refractPxStop1, refractPxStop2, effectT);
-  
-  // Increase refraction during scroll with configurable multiplier
-  if (scrollProgress > 0.001) {
-    float refractionBoost = 1.0 + ((scrollRefractionMultiplier - 1.0) * scrollProgress);
-    refractPxFinal *= refractionBoost;
-  }
-  
-  // Add extra refraction boost for depths beyond depthD1 (far surfaces)
-  float depthBoost = 1.0;
-  if (depthMeters > depthD1) {
-    // Progressive boost beyond depthD1: 1x at depthD1, up to 2.5x at far distances
-    float extraDepth = depthMeters - depthD1;
-    depthBoost = 1.0 + clamp(extraDepth * 0.1, 0.0, 1.5); // Scale factor for boost intensity
-  }
-  refractPxFinal *= depthBoost;
-  
-  float gWFinal = mix(gradientWhiteStop1, gradientWhiteStop2, effectT);
-  float gBFinal = mix(gradientBlackStop1, gradientBlackStop2, effectT);
-  float frostIntensity = mix(frostStop1, frostStop2, effectT);
-  
-  // Gradually increase frosting when scrolling with smooth curve
-  if (scrollProgress > 0.001) {
-    float frostMultiplier = 1.0 + (scrollProgress * scrollProgress * 1.5); // Quadratic easing
-    frostIntensity *= frostMultiplier;
-  }
-  // Slight additional frost beyond depthD1 to haze the distant sphere
-  if (depthMeters > depthD1) {
-    float frostBoost = clamp((depthMeters - depthD1) * 0.05, 0.0, 2.0);
-    frostIntensity *= (1.0 + frostBoost * 0.3);
+  if (effectT < 0.002) {
+    outputColor = inputColor;
+    return;
   }
 
-  // Y-envelope for spiked silhouette (bell-like: strong mid, weaker top/bottom)
-  float env = abs(sin(3.14159265 * (y01 - 0.5)));
-  // Modulate refraction by Y envelope: ~60% at top/bottom, 100% at center
-  float refractPxEff = refractPxFinal * mix(0.6, 1.0, env);
+  vec2 px = 1.0 / max(resolution, vec2(1.0));
+  float fw = max(fluteWidthPx, 4.0);
+  // Reeds are laid out from the middle of the screen, so the head sits symmetrically in them.
+  float k = (uv.x - 0.5) * resolution.x / fw + 0.5;
+  float t = fract(k);
+  float s = t * 2.0 - 1.0;
+  float seamPx = min(t, 1.0 - t) * fw;
 
-  // Cylindrical lens slope per strip
-  // tau in [-1,1] across the band
-  float u = clamp(tau, -0.999, 0.999);
+  float sp = clamp(scrollProgress, 0.0, 1.0);
+  // The scroll strengthens the lens only a little: where the glass covers the face the copy sits on it.
+  float boost = 1.0 + (scrollRefractionMultiplier - 1.0) * 0.22 * sp;
+  float bx = min(uv.x, 1.0 - uv.x) * resolution.x;
+  float edgeFade = smoothstep(0.0, fw * 2.0, bx); // no lens right at the screen's edges
+  float lensPx = lens * fw * 0.5 * effectT * boost * edgeFade;
+  float softPx = soft * effectT * (1.0 + 1.4 * sp * sp);
 
-  // cylinder slope: nx = u / sqrt(1 - u^2)
-  float nx = u / max(sqrt(1.0 - u*u), 1e-4);
+  // Frost here: the scroll's amount, a little more away from the middle of the screen (progressive).
+  float a = clamp(frost * effectT * mix(0.72, 1.0, smoothstep(0.08, 0.45, dist)), 0.0, 1.0);
+  // The pebbled surface tips what each point sees by a pixel or two, more as the frost deepens.
+  vec2 slope = pebble(uv * resolution / max(pebblePx, 1.0));
+  float off = profile(s) * lensPx;
+  vec2 seen = vec2(uv.x + off * px.x, uv.y) + slope * (0.3 + 1.5 * a) * px * edgeFade;
 
-  // shaping (gamma-style)
-  float nxShaped = sign(nx) * pow(abs(nx), max(curveEff, 1.0));
-
-  // Compute base (non-offset) UV for blending/edge fades
-  vec2 finalUVBase = vec2(
-    c * centered.x + s * centered.y,
-   -s * centered.x + c * centered.y
-  ) + 0.5;
-
-  // Edge fade: attenuate refraction near the texture borders to avoid artifacts
-  vec2 px = vec2(1.0 / max(resolution.x, 1.0), 1.0 / max(resolution.y, 1.0));
-  float minDx = min(finalUVBase.x, 1.0 - finalUVBase.x);
-  float minDy = min(finalUVBase.y, 1.0 - finalUVBase.y);
-  float minDBorder = min(minDx, minDy);
-  float edgeMargin = max(4.0 * px.x, 4.0 * px.y); // ~4px margin
-  float edgeFade = smoothstep(0.0, edgeMargin, minDBorder);
-
-  // Pixel-correct refraction offset projected to UV per axis
-  float offPx = (refractPxEff * nxShaped) * edgeFade; // pixels along rotated-X
-  vec2 deltaUV = vec2(
-    (offPx * c) / max(resolution.x, 1.0),
-    (-offPx * s) / max(resolution.y, 1.0)
-  );
-
-  // band width in px (flute width)
-  float bandWidthPx = fluteWidthPx;
-
-  // DO NOT clamp refractPxEff to bandWidthPx*0.5 — allow 0.6–1.2× for duplication
-  // Suggested ranges:
-  // uSegments: 60–110
-  // uRefractPx: 6–14 (can go up to ~bandWidthPx)
-  // uCurve: 1.3–2.0
-  // uEdgeFeatherPx: 1–3
-  // uBandTiltDeg: 2–6
-
-  // edge feather (in pixels → fractional)
-  float bandPx = fluteWidthPx;
-  float f = clamp(uEdgeFeatherPx / bandPx, 0.0, 0.49);
-
-  // feather: ~1 in band interior, ~0 at edges
-  float feather = smoothstep(0.0, f, sliceProgress) *
-                  (1.0 - smoothstep(1.0 - f, 1.0, sliceProgress));
-
-  // Final refracted UV using pixel-consistent offset
-  vec2 finalUV = finalUVBase + deltaUV;
-
-  // finalUVBase was computed earlier (non-offset UV for blending)
-
-  // Border-safe clamped UVs with a small epsilon to avoid sampling exactly at 0/1
-  vec2 eps = vec2(1.0 / max(resolution.x, 1.0), 1.0 / max(resolution.y, 1.0));
-  vec2 refrUV = clamp(finalUV, eps, 1.0 - eps);
-  vec2 baseUV = clamp(finalUVBase, eps, 1.0 - eps);
-
-  // Chromatic aberration mapped to effectT (in pixels along rotated-X)
-  float chromaPx = mix(1.0, 3.0, effectT);
-  vec2 chromaDeltaUV = vec2(
-    (chromaPx * c) / max(resolution.x, 1.0),
-    (-chromaPx * s) / max(resolution.y, 1.0)
-  );
-
-  // Per-channel sampling with pixel-consistent chromatic shift
-  vec3 refrRGB;
-  vec2 refrUVR = clamp(refrUV + chromaDeltaUV, eps, 1.0 - eps);
-  vec2 refrUVB = clamp(refrUV - chromaDeltaUV, eps, 1.0 - eps);
-  refrRGB.r = texture2D(inputBuffer, refrUVR).r;
-  refrRGB.g = texture2D(inputBuffer, refrUV ).g;
-  refrRGB.b = texture2D(inputBuffer, refrUVB).b;
-
-  // Add frost/blur effect if intensity > 0 (isotropic in pixels across X/Y)
-  if (frostIntensity > 0.01) {
-    // Convert a pixel radius into UV units per-axis so blur strength stays consistent
-    vec2 frostRadiusUV = vec2(
-      frostIntensity / max(resolution.x, 1.0),
-      frostIntensity / max(resolution.y, 1.0)
-    );
-    // 4-tap blur pattern for performance
-    vec2 offsets[4];
-    offsets[0] = vec2( frostRadiusUV.x, 0.0);
-    offsets[1] = vec2(-frostRadiusUV.x, 0.0);
-    offsets[2] = vec2(0.0,  frostRadiusUV.y);
-    offsets[3] = vec2(0.0, -frostRadiusUV.y);
-    
-    vec3 frostSample = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-      vec2 sampleUV = clamp(refrUV + offsets[i], eps, 1.0 - eps);
-      frostSample += texture2D(inputBuffer, sampleUV).rgb;
-    }
-    frostSample *= 0.25; // average of 4 samples
-    
-    // Blend frost effect based on intensity
-    float frostBlend = clamp(frostIntensity * 0.3, 0.0, 0.8);
-    refrRGB = mix(refrRGB, frostSample, frostBlend);
+  vec3 col = through(seen, off, softPx);
+  // Antialias the seam: within a pixel of it, blend in the same point seen through the next reed.
+  if (seamPx < 1.0) {
+    float sN = s > 0.0 ? s - 2.0 : s + 2.0;
+    vec3 nb = tap(vec2(uv.x + profile(sN) * lensPx * px.x, uv.y));
+    col = mix(col, nb, 0.5 * (1.0 - seamPx));
   }
 
-  vec3 baseRGB = texture2D(inputBuffer, baseUV).rgb;
-  
-  // full band refracts; edges fade to base
-  float w = feather;
-  vec3 mixRGB = mix(baseRGB, refrRGB, w);
-  // Cylindrical white->black gradient across tau (flipped)
-  float shade = smoothstep(-1.0, 1.0, -tau); // flip horizontally
-  float gW = clamp(gWFinal, 0.0, 1.0);
-  float gB = clamp(gBFinal, 0.0, 1.0);
-  // Sharpen near the white side as gW increases
-  shade = pow(shade, mix(1.0, 1.25, gW));
-  vec3  gradient = mix(vec3(1.0), vec3(0.0), shade);
-  // Apply only black-side darkening via gB, respect screen-space gradient mask
-  vec3  lit = mix(vec3(1.0), gradient, clamp(gB * gradientT * 1.0, 0.0, 1.0));
+  // Frost: the image through the lens, blurred by an amount that follows the frost (five pyramid steps at
+  // frost 1, so ~3px on the landing screen, ~7px behind BEYOND PRETTY, ~14px over screen 3's face).
+  if (a > 0.002) col = pyramid(col, seen, a * 5.0);
 
-  // Add a subtle white-edge highlight so lines remain visible on dark backgrounds
-  // Make white lines respect the screen-space gradient mask (fade towards center)
-  float whiteEdge = smoothstep(0.935, 1.0, shade); // slightly wider and earlier
-  
-  // Add noise to white lines for more realistic variation along vertical length
-  vec2 noiseCoord = vec2(stripIndex * 0.1, uv.y * 3.0 + stripIndex * 0.3);
-  float noise1 = fract(sin(dot(noiseCoord, vec2(12.9898, 78.233))) * 43758.5453);
-  float noise2 = fract(sin(dot(noiseCoord * 1.0, vec2(39.346, 11.135))) * 23421.631);
-  float combinedNoise = mix(noise1, noise2, 1.0);
-  
-  // Modulate white line intensity with noise (0.4 to 1.8 range for more apparent variation)
-  float noiseVariation = mix(0.3, 1.4, combinedNoise);
-  vec3  addHL = vec3(1.0) * (whiteEdge * 0.15 * gW * w * gradientT * noiseVariation);
+  // What this reed looks at is in front of the pane: show what's behind the pane here instead.
+  float front = frontAt(seen) * (1.0 - cover);
+  col = mix(col, inputColor.rgb, front);
 
-  vec3 finalRGB = mixRGB * lit + addHL;
-  outputColor = vec4(finalRGB, inputColor.a);  // Preserve input alpha
+  // Less of the glass's own shading over the empty background.
+  float bgMask = smoothstep(bgDepthStart, bgDepthEnd, depthMeters);
+  float matte = matteStrength * mix(1.0, matteBackground, bgMask);
+
+  // Shading: lit from the left, the reed's right side turns a little darker; a faint groove at each seam.
+  float lightT = smoothstep(0.0, 1.0, 0.5 - 0.5 * s);
+  float shadeMul = mix(1.0 - 0.3 * shade, 1.0 + 0.05 * shade, lightT);
+  float grooveMul = 1.0 - groove * (1.0 - smoothstep(0.0, 1.5, seamPx));
+  col *= mix(1.0, shadeMul * grooveMul, effectT * matte);
+
+  // Sheen on the lit side of each reed, and glints off the pebbled grain: both read on bright content and fade
+  // on dark (so the background never turns grey).
+  float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  float sheen = exp(-pow((s + 0.6) / 0.17, 2.0));
+  float specAmt = clamp(spec * effectT * matte * sheen * (0.03 + 0.65 * lum), 0.0, 1.0);
+  col = 1.0 - (1.0 - col) * (1.0 - specAmt);
+  vec3 n = normalize(vec3(slope * 0.9, 1.0));
+  float glint = pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 36.0);
+  col += glint * a * matte * (0.01 + 0.3 * lum);
+
+  outputColor = vec4(col, inputColor.a);
 }
 `;
 
+/**
+ * A pyramid of blurred copies of the picture so far, made each frame: each step is the one before, halved in
+ * size and blurred by a Kawase kernel measured in its own pixels, so the blur roughly doubles per step (≈3, 7,
+ * 14 and 28 px at full size). The frost and the bottom blur read it; it changes nothing in the chain itself.
+ */
+export class BlurPyramidPass extends Pass {
+  constructor(steps = 4) {
+    super('BlurPyramidPass');
+    this.needsSwap = false;
+    const opts = { depthBuffer: false, stencilBuffer: false };
+    this.steps = Array.from({ length: steps }, (_, i) => {
+      const target = new THREE.WebGLRenderTarget(1, 1, opts);
+      target.texture.name = `Blur.Pyramid.${i + 1}`;
+      return { blur: new KawaseBlurPass({ kernelSize: KernelSize.MEDIUM, resolutionScale: 0.5 }), target };
+    });
+  }
+  get textures() { return this.steps.map((s) => s.target.texture); }
+  render(renderer, inputBuffer) {
+    let src = inputBuffer;
+    for (const s of this.steps) {
+      s.blur.render(renderer, src, s.target);
+      src = s.target;
+    }
+  }
+  setSize(width, height) {
+    let w = width, h = height;
+    for (const s of this.steps) {
+      s.blur.setSize(w, h);
+      w = Math.max(1, Math.round(w / 2));
+      h = Math.max(1, Math.round(h / 2));
+      s.target.setSize(w, h);
+    }
+  }
+  initialize(renderer, alpha, frameBufferType) {
+    for (const s of this.steps) {
+      s.blur.initialize(renderer, alpha, frameBufferType);
+      if (frameBufferType !== undefined) s.target.texture.type = frameBufferType;
+    }
+  }
+  dispose() {
+    for (const s of this.steps) { s.blur.dispose(); s.target.dispose(); }
+    super.dispose();
+  }
+}
+
+const pyramidUniforms = () => [1, 2, 3, 4].map((i) => [`tBlur${i}`, new THREE.Uniform(null)]);
+function linkPyramid(effect, pyramid) {
+  pyramid.textures.forEach((t, i) => { effect.uniforms.get(`tBlur${i + 1}`).value = t; });
+}
+
 export function createReededPass(camera){
+  const p = reededParams;
   const effect = new Effect('FlutedGlassEffect', reededFrag, {
     uniforms: new Map([
-      ['resolution',      new THREE.Uniform(new THREE.Vector2(1,1))],
-      ['uRotation',       new THREE.Uniform(reededParams.rotationDeg)],
-  ['uBandTiltDeg',    new THREE.Uniform(reededParams.bandTiltDeg)],
-  ['uFluteWidthPx',   new THREE.Uniform(12.0)],
-  ['uRefractPx',      new THREE.Uniform(reededParams.refractPx)],
-  ['uCurve',          new THREE.Uniform(reededParams.curve)],
-  ['uEdgeFeatherPx',  new THREE.Uniform(reededParams.edgeFeatherPx)],
-  ['gradientWhiteStrength', new THREE.Uniform(reededParams.gradientWhiteStrength)],
-  ['gradientBlackStrength', new THREE.Uniform(reededParams.gradientBlackStrength)],
-  ['gradientStop1Distance', new THREE.Uniform(reededParams.gradientStop1Distance)],
-  ['gradientStop2Distance', new THREE.Uniform(reededParams.gradientStop2Distance)],
-  ['refractPxStop1', new THREE.Uniform(reededParams.refractPxStop1)],
-  ['refractPxStop2', new THREE.Uniform(reededParams.refractPxStop2)],
-  ['gradientWhiteStop1', new THREE.Uniform(reededParams.gradientWhiteStop1)],
-  ['gradientWhiteStop2', new THREE.Uniform(reededParams.gradientWhiteStop2)],
-  ['gradientBlackStop1', new THREE.Uniform(reededParams.gradientBlackStop1)],
-  ['gradientBlackStop2', new THREE.Uniform(reededParams.gradientBlackStop2)],
-  ['fluteWidthCenterScale', new THREE.Uniform(reededParams.fluteWidthCenterScale)],
-  ['fluteWidthEdgeScale', new THREE.Uniform(reededParams.fluteWidthEdgeScale)],
-  ['frostStop1', new THREE.Uniform(reededParams.frostStop1)],
-  ['frostStop2', new THREE.Uniform(reededParams.frostStop2)],
-  ['scrollProgress', new THREE.Uniform(0.0)],
-  ['scrollRefractionMultiplier', new THREE.Uniform(3.0)], // Default 3x multiplier
-  ['splitScreenMode', new THREE.Uniform(reededParams.splitScreenMode ? 1.0 : 0.0)],
-  ['splitScreenBoundary', new THREE.Uniform(reededParams.splitScreenBoundary)],
-  ['rightSideProgress', new THREE.Uniform(0.0)],
-  // Depth uniforms (wired from main each frame)
-  ['tDepth', new THREE.Uniform(null)],
-  ['cameraNear', new THREE.Uniform(0.1)],
-  ['cameraFar', new THREE.Uniform(1000.0)],
-  ['depthD0', new THREE.Uniform(reededParams.depthD0)],
-  ['depthD1', new THREE.Uniform(reededParams.depthD1)],
-  ['depthMaskDebug', new THREE.Uniform(reededParams.depthMaskDebug ? 1.0 : 0.0)],
-  // curve-Y uniforms removed
+      ['resolution', new THREE.Uniform(new THREE.Vector2(1, 1))],
+      ['tDepth', new THREE.Uniform(null)],
+      ['cameraNear', new THREE.Uniform(0.1)],
+      ['cameraFar', new THREE.Uniform(1000.0)],
+      ['depthD0', new THREE.Uniform(p.depthD0)],
+      ['depthD1', new THREE.Uniform(p.depthD1)],
+      ['depthMaskDebug', new THREE.Uniform(p.depthMaskDebug ? 1.0 : 0.0)],
+      ['gradientStop1Distance', new THREE.Uniform(p.gradientStop1Distance)],
+      ['gradientStop2Distance', new THREE.Uniform(p.gradientStop2Distance)],
+      ['scrollProgress', new THREE.Uniform(0.0)],
+      ['scrollRefractionMultiplier', new THREE.Uniform(3.0)],
+      ['splitScreenMode', new THREE.Uniform(p.splitScreenMode ? 1.0 : 0.0)],
+      ['splitScreenBoundary', new THREE.Uniform(p.splitScreenBoundary)],
+      ['rightSideProgress', new THREE.Uniform(0.0)],
+      ['matteStrength', new THREE.Uniform(p.matteStrength)],
+      ['matteBackground', new THREE.Uniform(p.matteBackground)],
+      ['bgDepthStart', new THREE.Uniform(p.bgDepthStart)],
+      ['bgDepthEnd', new THREE.Uniform(p.bgDepthEnd)],
+      ['fluteWidthPx', new THREE.Uniform(16.0)],
+      ['lens', new THREE.Uniform(p.lens)],
+      ['soft', new THREE.Uniform(p.soft)],
+      ['shade', new THREE.Uniform(p.shade)],
+      ['spec', new THREE.Uniform(p.spec)],
+      ['disp', new THREE.Uniform(p.disp)],
+      ['groove', new THREE.Uniform(p.groove)],
+      ['frost', new THREE.Uniform(p.frost)],
+      ['pebblePx', new THREE.Uniform(p.pebblePx)],
+      ...pyramidUniforms(),
     ])
   });
   const pass = new EffectPass(camera, effect);
   return { effect, pass };
 }
 
+/** The blur pyramid for the frost (and the bottom blur); add it to the composer before both. */
+export function createBlurPyramidPass(effect){
+  const pass = new BlurPyramidPass();
+  if (effect) linkPyramid(effect, pass);
+  return pass;
+}
+
 export function setReededResolution(effect, w, h){
   if (!effect) return;
   const u = effect.uniforms.get('resolution');
   if (u) u.value.set(w, h);
-  const fw = effect.uniforms.get('uFluteWidthPx');
-  if (fw) fw.value = computeFluteWidthPx(reededParams, w);
-  // Update params based on new resolution
   updateReeded(effect, null);
 }
 
-export function tickReededTime(effect, dt){
-  if (!effect) return;
-}
+export function tickReededTime(effect, dt){}
 
+/** Applies reededParams (and any overrides in `partial`, which are kept) to the glass. */
 export function updateReeded(effect, pass, partial){
-  const res = effect?.uniforms.get('resolution')?.value;
-  const canvasW = res ? res.x : 0;
-  let params = { ...reededParams };
-  if (canvasW <= 480) {
-    params = { ...params, ...reededParamsMobile };
-  }
-  Object.assign(params, partial || {});
+  if (partial) Object.assign(reededParams, partial);
+  const p = reededParams;
   if (effect) {
     const U = effect.uniforms;
-    U.get('uRotation').value = params.rotationDeg;
-    U.get('uBandTiltDeg').value = params.bandTiltDeg;
-    U.get('uFluteWidthPx').value = computeFluteWidthPx(params, canvasW);
-    U.get('uRefractPx').value = params.refractPx;
-    U.get('uCurve').value = params.curve;
-    U.get('uEdgeFeatherPx').value = params.edgeFeatherPx;
-    U.get('gradientWhiteStrength').value = params.gradientWhiteStrength;
-    U.get('gradientBlackStrength').value = params.gradientBlackStrength;
-    U.get('gradientStop1Distance').value = params.gradientStop1Distance;
-    U.get('gradientStop2Distance').value = params.gradientStop2Distance;
-    U.get('refractPxStop1').value = params.refractPxStop1;
-    U.get('refractPxStop2').value = params.refractPxStop2;
-    U.get('gradientWhiteStop1').value = params.gradientWhiteStop1;
-    U.get('gradientWhiteStop2').value = params.gradientWhiteStop2;
-    U.get('gradientBlackStop1').value = params.gradientBlackStop1;
-    U.get('gradientBlackStop2').value = params.gradientBlackStop2;
-    U.get('frostStop1').value = params.frostStop1;
-    U.get('frostStop2').value = params.frostStop2;
-    U.get('splitScreenMode').value = params.splitScreenMode ? 1.0 : 0.0;
-    U.get('splitScreenBoundary').value = params.splitScreenBoundary;
-    // Depth params (texture set from main each frame via setReededDepth())
-    U.get('cameraNear').value = U.get('cameraNear').value || 0.1; // keep as-is until set
-    U.get('cameraFar').value = U.get('cameraFar').value || 1000.0;
-    U.get('depthD0').value = params.depthD0;
-    U.get('depthD1').value = params.depthD1;
-    U.get('depthMaskDebug').value = params.depthMaskDebug ? 1.0 : 0.0;
+    const w = U.get('resolution').value.x;
+    U.get('depthD0').value = p.depthD0;
+    U.get('depthD1').value = p.depthD1;
+    U.get('depthMaskDebug').value = p.depthMaskDebug ? 1.0 : 0.0;
+    U.get('gradientStop1Distance').value = p.gradientStop1Distance;
+    U.get('gradientStop2Distance').value = p.gradientStop2Distance;
+    U.get('splitScreenMode').value = p.splitScreenMode ? 1.0 : 0.0;
+    U.get('splitScreenBoundary').value = p.splitScreenBoundary;
+    U.get('matteStrength').value = p.matteStrength;
+    U.get('matteBackground').value = p.matteBackground;
+    U.get('bgDepthStart').value = p.bgDepthStart;
+    U.get('bgDepthEnd').value = p.bgDepthEnd;
+    U.get('fluteWidthPx').value = computeFluteWidthPx(p, w);
+    U.get('lens').value = p.lens;
+    U.get('soft').value = p.soft;
+    U.get('shade').value = p.shade;
+    U.get('spec').value = p.spec;
+    U.get('disp').value = p.disp;
+    U.get('groove').value = p.groove;
+    U.get('pebblePx').value = p.pebblePx;
   }
-  if (pass) pass.enabled = !!params.enabled;
+  if (pass) pass.enabled = !!p.enabled;
+}
+
+/** Frost, 0..1 (main.js sets it from the scroll each frame). */
+export function setGlassFrost(effect, amount){
+  reededParams.frost = amount;
+  const u = effect?.uniforms.get('frost');
+  if (u) u.value = amount;
 }
 
 // Helper to update depth texture and camera planes per frame
 export function setReededDepth(effect, depthTexture, near, far){
   if (!effect) return;
   const U = effect.uniforms;
-  if (U.has('tDepth')) {
-    U.get('tDepth').value = depthTexture || null;
-  }
-  if (U.has('cameraNear')) U.get('cameraNear').value = near;
-  if (U.has('cameraFar')) U.get('cameraFar').value = far;
+  U.get('tDepth').value = depthTexture || null;
+  U.get('cameraNear').value = near;
+  U.get('cameraFar').value = far;
 }
 
 // Helper to update scroll-based effect coverage
 export function setReededScrollProgress(effect, scrollProgress){
   if (!effect) return;
-  const U = effect.uniforms;
-  if (U.has('scrollProgress')) {
-    U.get('scrollProgress').value = Math.max(0, Math.min(1, scrollProgress || 0));
-  }
+  effect.uniforms.get('scrollProgress').value = Math.max(0, Math.min(1, scrollProgress || 0));
 }
 
 // Helper to configure scroll refraction multiplier
 export function setReededScrollRefractionMultiplier(effect, multiplier){
   if (!effect) return;
-  const U = effect.uniforms;
-  if (U.has('scrollRefractionMultiplier')) {
-    U.get('scrollRefractionMultiplier').value = Math.max(1, multiplier || 3.0);
-  }
+  effect.uniforms.get('scrollRefractionMultiplier').value = Math.max(1, multiplier || 3.0);
 }
 
 // Helper to control split-screen mode
 export function setReededSplitScreenMode(effect, enabled, boundary = 0.5, rightSideProgress = 0.0){
   if (!effect) return;
   const U = effect.uniforms;
-  if (U.has('splitScreenMode')) {
-    U.get('splitScreenMode').value = enabled ? 1.0 : 0.0;
-  }
-  if (U.has('splitScreenBoundary')) {
-    U.get('splitScreenBoundary').value = Math.max(0, Math.min(1, boundary));
-  }
-  if (U.has('rightSideProgress')) {
-    U.get('rightSideProgress').value = Math.max(0, Math.min(1, rightSideProgress));
-  }
+  U.get('splitScreenMode').value = enabled ? 1.0 : 0.0;
+  U.get('splitScreenBoundary').value = Math.max(0, Math.min(1, boundary));
+  U.get('rightSideProgress').value = Math.max(0, Math.min(1, rightSideProgress));
 }
 
 // ---------------- Procedural Grain (overlay) ----------------
@@ -578,57 +479,33 @@ export function updateGrain(effect, partial){
   if (effect) effect.uniforms.get('opacity').value = grainParams.opacity;
 }
 
-// ---------------- Bottom Vignette (screen-space fade at bottom edge) ----------------
-export const bottomVignetteParams = {
-  heightPct: 0.15,   // bottom 15% of the screen
-  power: 1.0,        // shaping exponent; >1 sharpens near bottom
-  color: '#000000'   // color to fade to (hex string)
-};
+// ---------------- Bottom blur (the scene's lower edge) ----------------
+// The bottom of the picture goes progressively out of focus, as if the bust fell out of the depth of field:
+// sharp above BOTTOM_BLUR.height (a share of the screen height from the bottom), softening to a deep blur at
+// the edge. It runs on the scene before the glass, so the reeds stay crisp over it, and it reads the frost's
+// blur pyramid (BlurPyramidPass), so it costs one cheap pass. levels: pyramid steps at the bottom edge.
+export const BOTTOM_BLUR = { height: 0.26, levels: 3.2 };
 
-const bottomVignetteFrag = /* glsl */ `
-uniform vec2 resolution;      // canvas size in px
-uniform float heightPct;      // fraction of screen height (0..1)
-uniform float power;          // shaping exponent (>=1)
-uniform vec3 uColor;          // color to fade to
-
+const bottomBlurFrag = /* glsl */ `
+uniform float uHeight;
+uniform float uLevels;
+${PYR_GLSL}
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  // Compute bottom fade mask using framebuffer Y in pixels
-  float heightPx = max(1.0, resolution.y * clamp(heightPct, 0.0, 1.0));
-  float mask = smoothstep(0.0, heightPx, gl_FragCoord.y);
-  // Optional shaping
-  mask = pow(mask, max(power, 1.0));
-  // Mix between target color (bottom) and input color (top)
-  vec3 col = mix(uColor, inputColor.rgb, mask);
-  outputColor = vec4(col, inputColor.a);
+  float t = 1.0 - smoothstep(0.0, uHeight, uv.y); // 0 above the band, 1 at the bottom edge
+  if (t < 0.001) { outputColor = inputColor; return; }
+  outputColor = vec4(pyramid(inputColor.rgb, uv, pow(t, 1.35) * uLevels), inputColor.a);
 }
 `;
 
-export function createBottomVignettePass(camera){
-  const effect = new Effect('BottomVignette', bottomVignetteFrag, {
+/** The bottom blur, reading a BlurPyramidPass that runs before it. */
+export function createBottomBlurPass(camera, pyramid){
+  const effect = new Effect('BottomBlur', bottomBlurFrag, {
     uniforms: new Map([
-      ['resolution', new THREE.Uniform(new THREE.Vector2(1,1))],
-      ['heightPct',  new THREE.Uniform(bottomVignetteParams.heightPct)],
-      ['power',      new THREE.Uniform(bottomVignetteParams.power)],
-      ['uColor',     new THREE.Uniform(new THREE.Color(bottomVignetteParams.color))]
+      ['uHeight', new THREE.Uniform(BOTTOM_BLUR.height)],
+      ['uLevels', new THREE.Uniform(BOTTOM_BLUR.levels)],
+      ...pyramidUniforms(),
     ])
   });
-  const pass = new EffectPass(camera, effect);
-  return { effect, pass };
-}
-
-export function setBottomVignetteResolution(effect, w, h){
-  if (!effect) return;
-  const u = effect.uniforms.get('resolution');
-  if (u) u.value.set(w, h);
-}
-
-export function updateBottomVignette(effect, partial){
-  Object.assign(bottomVignetteParams, partial || {});
-  if (!effect) return;
-  const U = effect.uniforms;
-  U.get('heightPct').value = bottomVignetteParams.heightPct;
-  U.get('power').value     = bottomVignetteParams.power;
-  if (bottomVignetteParams.color) {
-    U.get('uColor').value.set(bottomVignetteParams.color);
-  }
+  linkPyramid(effect, pyramid);
+  return { effect, pass: new EffectPass(camera, effect) };
 }

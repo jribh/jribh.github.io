@@ -4554,3 +4554,45 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
     white-space: nowrap;
     border: 0;
 }
+
+/* ---------- 2026-12 round 8 ---------- */
+
+/* CURTAINS DOWN: the logo stands on DOWN's baseline and is as tall as its capitals, like another letter.
+   logo.svg's drawing spans y 19.3–131.7 of its 151-unit box (x 9.8–139.6 of 150) and Anton's flat caps
+   are 0.859em tall, so: width 0.859em × 150 / 112.3 = 1.147em, and the 19.3 units below the drawing
+   (0.17em at that width) hang below the baseline. It used to be centred on the line, which left it ~0.1em
+   low and 4% short of the capitals.
+   DOWN sits in an overflow: hidden inline-block (for its letter reveal), and such a box rests on the line by
+   its bottom edge, which lifts DOWN's own baseline 0.146em above the line's. The logo rises by as much
+   (with top, not transform: the logo's reveal animates transform). */
+.curtains-logo {
+    width: 1.147em;
+    vertical-align: baseline;
+    margin-top: 0;
+    margin-bottom: -0.17em;
+    position: relative;
+    top: -0.146em;
+}
+/* Up to 1024px DOWN's box is overflow: visible (see above), so its baseline is the line's: no lift needed. */
+@media (width <= 1024px) {
+    .curtains-logo { top: 0; }
+}
+
+/* The words' wrapper in section 2 (beyondSvgAnim.js) lays them out as the container did. */
+#beyond-pretty-container > .bp-layer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: inherit;
+    width: 100%;
+}
+
+
+/* Section 2's words are drawn in the 3D scene (sceneText.js); the page's own copies keep their layout and
+   animations but aren't shown. Without the scene (no WebGL), the class never arrives and they show as usual. */
+.scene-text .content-section[data-section="2"] .section-content { opacity: 0; }
+
+/* Eye lasers (eyeLasers.js): no text selection while firing, and the cursor stays white over the bright
+   impact (its usual difference blend turns it black there). */
+html.is-firing, html.is-firing * { -webkit-user-select: none !important; user-select: none !important; }
+html.is-firing .custom-cursor { mix-blend-mode: normal; }

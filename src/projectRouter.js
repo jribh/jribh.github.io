@@ -10,6 +10,7 @@ import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
 import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
+import { smoothWheel } from './scrollFeel.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
@@ -20,6 +21,8 @@ let openKey = null; // the project in the overlay
 // Set while "All projects" steps history back itself: that popstate is bookkeeping, not a move.
 let ownBack = false;
 let ownBackTimer = 0;
+
+let overlayWheel = null; // the overlay's smooth wheel scrolling (scrollFeel.js)
 
 let navQueue = Promise.resolve();
 function exclusive(task) {
@@ -49,6 +52,8 @@ function ensureOverlay() {
   overlay.setAttribute('role', 'dialog');
   overlay.setAttribute('aria-modal', 'true');
   document.body.appendChild(overlay);
+  // Project pages glide under the wheel like the home page does (the Nexus frame has its own).
+  overlayWheel = smoothWheel(overlay);
   return overlay;
 }
 
@@ -111,6 +116,7 @@ function showProjectDoc(doc, path, project) {
 
   window.__refreshCursorTargets?.(overlay);
   overlay.dataset.href = path;
+  overlayWheel?.reset();
   overlay.scrollTop = 0;
 
   setRailContext(scrollerContext(overlay, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(overlay)), { delay: 250 });

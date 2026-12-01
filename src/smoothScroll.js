@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { scrollAlpha, wheelDeltaPx } from './scrollFeel.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -12,7 +13,8 @@ class SmoothScroll {
   constructor() {
     this.scrollTarget = 0;
     this.scrollCurrent = 0;
-    this.ease = 0.18; // Increased for faster response and less inertia
+    // Damping is per second, not per frame (scrollFeel.js), so high-refresh screens glide the same way.
+    this.lastFrameMs = 0;
     this.isRunning = false;
     this.rafId = null;
     this.content = null;
@@ -265,14 +267,10 @@ class SmoothScroll {
 
     e.preventDefault();
     
-    // Normalize wheel delta across browsers
-    let delta = e.deltaY;
-    
-    // Multiplier for scroll speed
-    const wheelMultiplier = 1.0;
-    delta *= wheelMultiplier;
+    // Pinch-zoom on trackpads arrives as ctrl+wheel; it isn't a scroll.
+    if (e.ctrlKey) return;
 
-    this.scrollTarget += delta;
+    this.scrollTarget += wheelDeltaPx(e);
     
     // Clamp scroll target
     const maxScroll = this.content.scrollHeight - window.innerHeight;
@@ -429,15 +427,17 @@ class SmoothScroll {
     // This guards against other modules calling `start()`/`onScroll()` during overlay transitions.
     if (this.isTouchDevice) return;
     
-    // Calculate the difference
+    const now = performance.now();
+    const dt = this.lastFrameMs ? (now - this.lastFrameMs) / 1000 : 1 / 60;
+    this.lastFrameMs = now;
+
+    // Ease toward the target (time-based, see scrollFeel.js)
     const diff = this.scrollTarget - this.scrollCurrent;
-    
-    // Apply damping with velocity tracking for natural deceleration
-    this.velocity = diff * this.ease;
+    this.velocity = diff * scrollAlpha(dt);
     this.scrollCurrent += this.velocity;
-    
+
     // Stop animating when very close to target (prevents infinite small movements)
-    if (Math.abs(diff) < 0.1) {
+    if (Math.abs(this.scrollTarget - this.scrollCurrent) < 0.1) {
       this.scrollCurrent = this.scrollTarget;
     }
     
@@ -581,6 +581,7 @@ class SmoothScroll {
     if (this.isTouchDevice) return;
     if (this.isRunning) return;
     this.isRunning = true;
+    this.lastFrameMs = 0;
     this.onScroll();
   }
 

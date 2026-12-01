@@ -4,7 +4,9 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, createBottomVignettePass, setBottomVignetteResolution, updateBottomVignette } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass } from './effects/OverlayEffects.js';
+import { createEyeLasers } from './eyeLasers.js';
+import { createSceneText } from './sceneText.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -260,10 +262,6 @@ let _reedPass = null;
 window.reededParams = reededParams; // expose for quick console tweaks
 window.updateReeded = (partial)=> _updateReeded(_reedEffect, _reedPass, partial);
 
-// Bottom vignette (screen fade at bottom), applied before reeded glass so glass overlay is unaffected
-let _vignetteEffect = null;
-let _vignettePass = null;
-
 // Fullscreen gradient background plane
 let _bgGrad = null;
 // Black bottom cover plane for portrait phones
@@ -376,13 +374,21 @@ function createGradientBackground() {
   uGlow2Scale: { value: 1.0 },
   uTopFade: { value: 0.0 },                       // 0 = off, 1 = full fade to uFadeColor at the top
   uFadeColor: { value: new THREE.Color(0x060607) }, // --bg-canvas
-  uBleed: { value: 1.4 }                          // plane size / frustum size, to find the screen top
+  uBleed: { value: 1.4 },                         // plane size / frustum size, to find the screen top
+  // Section 2's colour (updateSection2Wash): a deep rose-wine, lighter at the top of the screen
+  uWashTop: { value: new THREE.Color(0xB33456) },  // the grade (hue, saturation, brightness) takes it to ~#6A2A39
+  uWashBottom: { value: new THREE.Color(0x3A0F20) },
+  uWashFrom: { value: 9.0 },  // screen y (0 top, 1 bottom) of section 2's top edge
+  uWashTo: { value: 9.0 },    // ... and of section 3's
+  uWashSoft: { value: 0.45 }  // half-width of the soft edges, in screen heights
     },
     vertexShader: `
       varying vec2 vUv;
+      varying float vScreenY;
       void main() {
         vUv = uv;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vScreenY = 0.5 - 0.5 * gl_Position.y / gl_Position.w;
       }
     `,
     fragmentShader: `
@@ -405,6 +411,34 @@ function createGradientBackground() {
   uniform float uTopFade;
   uniform vec3 uFadeColor;
   uniform float uBleed;
+  uniform vec3 uWashTop;
+  uniform vec3 uWashBottom;
+  uniform float uWashFrom;
+  uniform float uWashTo;
+  uniform float uWashSoft;
+  varying float vScreenY;
+
+      // Colour mixes in OKLab, so navy to wine passes through clean, even tones rather than a grey-purple dip.
+      vec3 toLin(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
+      vec3 toSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+      vec3 toOklab(vec3 c) {
+        c = toLin(c);
+        float l = pow(0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b, 1.0 / 3.0);
+        float m = pow(0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b, 1.0 / 3.0);
+        float s = pow(0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b, 1.0 / 3.0);
+        return vec3(0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+                    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+                    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+      }
+      vec3 fromOklab(vec3 c) {
+        float l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z;
+        float m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z;
+        float s = c.x - 0.0894841775 * c.y - 1.2914855480 * c.z;
+        l = l * l * l; m = m * m * m; s = s * s * s;
+        return toSrgb(vec3(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                          -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                          -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
+      }
 
       vec3 screenBlend(vec3 base, vec3 over){
         return 1.0 - (1.0 - base) * (1.0 - over);
@@ -413,6 +447,17 @@ function createGradientBackground() {
         // vUv.y is 1.0 at top and 0.0 at bottom for PlaneGeometry
         float t = 1.0 - clamp(vUv.y, 0.0, 1.0);
         vec3 col = mix(uTopColor, uBottomColor, t);
+
+        // Section 2's wash: it rises from the bottom of the screen with section 2's top edge, and gives way
+        // again as section 3's top edge comes up after it. Both edges are very soft, so it reads as the colour
+        // of the light changing, not as a band. Lighter at the top of the screen, deep at the bottom.
+        float ys = vScreenY;
+        float inWash = smoothstep(uWashFrom - uWashSoft, uWashFrom + uWashSoft, ys)
+                     * (1.0 - smoothstep(uWashTo - uWashSoft, uWashTo + uWashSoft, ys));
+        if (inWash > 0.001) {
+          vec3 wash = mix(uWashTop, uWashBottom, smoothstep(-0.05, 1.05, ys));
+          col = fromOklab(mix(toOklab(col), toOklab(wash), inWash));
+        }
 
         // Circular blur gradient (aspect-correct) as a red glow behind the head (center-bottom)
         vec2 p = vUv - uGlowCenter;
@@ -478,6 +523,57 @@ function positionGradientBackgroundFromFrustum() {
   u.uTopFade.value = phone ? 1.0 : 0.0;
   u.uGlowScale.value = phone ? 0.75 : 1.0;  // red glow behind the head
   u.uGlow2Scale.value = phone ? 0.45 : 1.0; // warm glow from the top left
+}
+
+// Section 2's wash on the background (see the gradient shader). It comes in with section 2's top edge, rising
+// from the bottom of the screen. It holds while section 2 rests, then leaves the same way — darkness rising from
+// the bottom — slowly, over about a screen of scroll that runs on past the moment section 3's right column starts
+// to appear (textAnimations.js reveals it when its top is 36% down the screen, 70% below 1024px wide), so the
+// two overlap. Positions are fractions of the screen height from the top.
+const WASH_SOFT = 0.45;          // half-width of the wash's soft edges (the shader's uWashSoft)
+const WASH_EXIT_LEAD_VH = 0.55;  // the exit starts this far before the column's reveal...
+const WASH_EXIT_TAIL_VH = 0.45;  // ...and ends this far after it
+const _offsetTop = (node) => { let t = 0; for (let n = node; n; n = n.offsetParent) t += n.offsetTop || 0; return t; };
+const _smooth = (e0, e1, x) => { const t = _clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+function updateSection2Wash() {
+  if (!_bgGrad || !_bgGrad.material || !_bgGrad.material.uniforms) return;
+  const sections = document.querySelectorAll('.content-section');
+  if (sections.length < 3) return;
+  const y = getCurrentScrollPosition(), vh = window.innerHeight || 1;
+  const right = sections[2].querySelector('.enterprise-right');
+  const revealAt = right ? _offsetTop(right) - (window.innerWidth < 1024 ? 0.7 : 0.36) * vh : sections[2].offsetTop;
+  const exitStart = Math.max(sections[1].offsetTop + 0.2 * vh, revealAt - WASH_EXIT_LEAD_VH * vh);
+  const exitEnd = revealAt + WASH_EXIT_TAIL_VH * vh;
+  const k = _smooth(exitStart, Math.max(exitStart + 1, exitEnd), y);
+  const from = (sections[1].offsetTop - y) / vh;
+  const to = (1 + WASH_SOFT) - k * (1 + 2 * WASH_SOFT);
+  const U = _bgGrad.material.uniforms;
+  U.uWashFrom.value = from;
+  U.uWashTo.value = to;
+  // How much of the screen is washed, weighted to its middle, where the head is: the lights follow it.
+  let amount = 0;
+  for (const ys of [0.3, 0.45, 0.6, 0.75]) {
+    amount += _smooth(from - WASH_SOFT, from + WASH_SOFT, ys) * (1 - _smooth(to - WASH_SOFT, to + WASH_SOFT, ys));
+  }
+  updateWashLighting(amount / 4);
+}
+
+// The light in the room follows section 2's wash: as the background turns rose-wine, the soft fills that stand
+// for the room's light (the sky of the hemisphere light, the two neutral overhead spots) warm toward it and the
+// hemisphere's ground picks up a little of its colour, so the face reflects the room it's in. The cool top
+// spot and the red key lights stay as they are, so the face keeps its blue-against-red modelling.
+const _washTints = [];
+function updateWashLighting(a) {
+  if (!_washTints.length) {
+    if (typeof hemLight === 'undefined') return;
+    _washTints.push(
+      { c: hemLight.color, base: hemLight.color.clone(), tint: new THREE.Color(0xf0a2b6), amt: 0.75 },
+      { c: hemLight.groundColor, base: hemLight.groundColor.clone(), tint: new THREE.Color(0x5a1428), amt: 1.0 },
+      { c: topGrayLeftSpot.color, base: topGrayLeftSpot.color.clone(), tint: new THREE.Color(0xc27a8e), amt: 0.85 },
+      { c: overheadNeutralSpot.color, base: overheadNeutralSpot.color.clone(), tint: new THREE.Color(0xb87487), amt: 0.85 },
+    );
+  }
+  for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, _clamp01(a) * t.amt);
 }
 
 // Update gradient colors based on scroll progress
@@ -1077,7 +1173,43 @@ let _headLookJustStarted = false;
 let _headLookStartMs = 0;
 let _headLookInitialCoords = null;
 
+// --- Scroll look ---
+// From screen 1 to screen 2 the head turns a little toward the top right, and from screen 2 to screen 3 it
+// comes back to face the viewer, following the scroll. It is a layer of its own on top of the cursor look:
+// the cursor look keeps its own damped state, and the two are added when written to the bone. So moving the
+// mouse never fights the scroll (and vice versa), and the head still turns when the mouse is idle.
+const SCROLL_LOOK_RIGHT_DEG = 10;   // at screen 2 (the cursor look reaches 25° at the screen edge)
+const SCROLL_LOOK_UP_DEG    = 5;    // at screen 2 (the cursor look reaches 12.5° at the top edge)
+const SCROLL_LOOK_TAU       = 0.16; // s: rounds off the corners of the scroll mapping and native touch scroll
+const _reduceMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+const _scrollLook = { x: 0, y: 0, z: 0 };            // offset added to the bone this frame
+const _cursorLook = { x: Math.PI / 2, y: 0, z: 0 };   // the cursor look's own (damped) rotation
+
+/** 0 at screen 1, 1 at screen 2, 0 again at screen 3, eased at both ends. */
+function scrollLookAmount() {
+  const p = currentScrollProgress; // 0 → 1/3: screen 1 → 2; 1/3 → 2/3: screen 2 → 3
+  const t = _clamp01(p <= 1 / 3 ? p * 3 : 1 - (p - 1 / 3) * 3);
+  return t * t * (3 - 2 * t);
+}
+
+function updateScrollLook(dt) {
+  const s = _reduceMotionMQ?.matches ? 0 : scrollLookAmount();
+  const right = THREE.MathUtils.degToRad(SCROLL_LOOK_RIGHT_DEG) * s;
+  const up = THREE.MathUtils.degToRad(SCROLL_LOOK_UP_DEG) * s;
+  // Same mapping as the cursor look in moveJoint(): right turns Y by -1/2.5 and Z by -1; up lowers X.
+  const a = 1 - Math.exp(-Math.min(Math.max(dt || 0, 0), 0.05) / SCROLL_LOOK_TAU);
+  _scrollLook.x += (-up - _scrollLook.x) * a;
+  _scrollLook.y += (-right / 2.5 - _scrollLook.y) * a;
+  _scrollLook.z += (-right - _scrollLook.z) * a;
+}
+
 function startHeadLook() {
+  // Take over from wherever the bone is (the intro leaves it at rest), minus the scroll layer.
+  if (chin) {
+    _cursorLook.x = chin.rotation.x - _scrollLook.x;
+    _cursorLook.y = chin.rotation.y - _scrollLook.y;
+    _cursorLook.z = chin.rotation.z - _scrollLook.z;
+  }
   _headLookClock.getDelta();
   _headLookJustStarted = true;
   _headLookStartMs = Date.now();
@@ -1125,6 +1257,7 @@ function _headLookRAF() {
       if (t >= 1) _headLookJustStarted = false;
     }
 
+    updateScrollLook(dt);
     moveJoint(targetCoords, chin, DEGREE_LIMIT, dt, inactive, resizing, returnProgress);
   }
 
@@ -1137,7 +1270,13 @@ let _breathOnlyActive = false;
 function startBreathingOnly(){
   if (_breathOnlyActive) return;
   _breathOnlyActive = true;
-  const loop = () => { doBreathing(); requestAnimationFrame(loop); };
+  let last = performance.now();
+  const loop = (now = performance.now()) => {
+    updateScrollLook((now - last) / 1000);
+    last = now;
+    doBreathing();
+    requestAnimationFrame(loop);
+  };
   loop();
 }
 
@@ -1172,19 +1311,23 @@ function moveJoint(mouse, joint, degreeLimit, dt, inactive, resizing, returnProg
   const alpha = alphaBase * easeFactor * resizeSoftener;
   const dead  = THREE.MathUtils.degToRad(DEADZONE_DEG);
 
-  const dx = targetRotationX - joint.rotation.x;
-  const dy = targetRotationY - joint.rotation.y;
-  const dz = targetRotationZ - joint.rotation.z;
+  const dx = targetRotationX - _cursorLook.x;
+  const dy = targetRotationY - _cursorLook.y;
+  const dz = targetRotationZ - _cursorLook.z;
 
   if (Math.abs(dx) < dead && Math.abs(dy) < dead && Math.abs(dz) < dead) {
-    joint.rotation.set(targetRotationX, targetRotationY, targetRotationZ);
-    return;
+    _cursorLook.x = targetRotationX;
+    _cursorLook.y = targetRotationY;
+    _cursorLook.z = targetRotationZ;
+  } else {
+    // Blend toward target with controlled easing (prevents snap/jerk)
+    _cursorLook.x += dx * alpha;
+    _cursorLook.y += dy * alpha;
+    _cursorLook.z += dz * alpha;
   }
 
-  // Blend toward target with controlled easing (prevents snap/jerk)
-  joint.rotation.x += dx * alpha;
-  joint.rotation.y += dy * alpha;
-  joint.rotation.z += dz * alpha;
+  // The bone gets the cursor look plus the scroll look (updateScrollLook).
+  joint.rotation.set(_cursorLook.x + _scrollLook.x, _cursorLook.y + _scrollLook.y, _cursorLook.z + _scrollLook.z);
 }
 
 function getMouseDegrees(x, y, degreeLimit) {
@@ -1252,7 +1395,13 @@ function doBreathing() {
   if (chin && (IS_TOUCH_DEVICE || !allowHeadLook)) {
     const baseX = Math.PI / 2;
     chin.rotation.x = baseX + _chinBreathOffset;
-    // Keep Y/Z as-is; head-follow would normally manage those when enabled
+    // Keep Y/Z as-is; head-follow would normally manage those when enabled.
+    // Touch: no cursor look, but the head still turns with the scroll (updateScrollLook).
+    if (IS_TOUCH_DEVICE) {
+      chin.rotation.x += _scrollLook.x;
+      chin.rotation.y = _scrollLook.y;
+      chin.rotation.z = _scrollLook.z;
+    }
   }
 }
 
@@ -1409,10 +1558,8 @@ function _applyRendererPixelRatio(){
   renderer.setPixelRatio(pr);
   renderer.setSize(_lastCSSW, _lastCSSH, false);
   composer.setSize(_lastCSSW, _lastCSSH);
-  // Update dependent resolutions (vignette wants framebuffer resolution)
   const epr = pr; // effective pixel ratio used
   resizeRendererAndComposer._epr = pr;
-  if (_vignetteEffect) setBottomVignetteResolution(_vignetteEffect, Math.floor(_lastCSSW * epr), Math.floor(_lastCSSH * epr));
   applyEffectQuality();
   // Pixel budget check (in case baseCapCurrent changed before this call)
   if (typeof enforcePixelBudget === 'function') enforcePixelBudget();
@@ -1748,7 +1895,6 @@ function handleResize() {
 
   resizeRendererAndComposer(renderer, composer, vw, cssH);
   if (_reedEffect) setReededResolution(_reedEffect, vw, cssH);
-  if (_vignetteEffect) setBottomVignetteResolution(_vignetteEffect, Math.floor(vw * (resizeRendererAndComposer._epr || 1)), Math.floor(cssH * (resizeRendererAndComposer._epr || 1)));
   // Resize depth RT if present
   if (animate._depthRT) animate._depthRT.setSize(vw, cssH);
     // Fit gradient background to the frustum
@@ -1846,6 +1992,22 @@ function computeExposureForScroll(scrollProgress) {
 // Helper to get current scroll position from either smooth scroll or window.scrollY
 function getCurrentScrollPosition() {
   return window.smoothScroll?.scrollCurrent ?? window.scrollY;
+}
+
+// How frosted the glass is, by where the page is (scroll progress: 0 top, 1/3 screen 2, 2/3 screen 3, 1 beyond).
+// Light on the landing screen, where the head and its hair are the subject and the reeds should stay crisp;
+// deeper behind BEYOND PRETTY, so the words stand off the background; deepest where the glass covers the face
+// behind screen 3's copy, so it reads calm. Each stretch eases in and out, so the frost holds while a screen rests.
+const FROST_KEYS = [[0, 0.16], [1 / 3, 0.4], [2 / 3, 0.58], [1, 0.62]];
+function frostForScroll(p) {
+  for (let i = 1; i < FROST_KEYS.length; i++) {
+    const [p0, f0] = FROST_KEYS[i - 1], [p1, f1] = FROST_KEYS[i];
+    if (p <= p1) {
+      const t = _clamp01((p - p0) / (p1 - p0));
+      return f0 + (f1 - f0) * t * t * (3 - 2 * t);
+    }
+  }
+  return FROST_KEYS[FROST_KEYS.length - 1][1];
 }
 
 function getGlassModeForProgress(scrollProgress) {
@@ -2061,10 +2223,12 @@ function handleScroll() {
     
     setReededScrollRefractionMultiplier(_reedEffect, scrollRefractionMultiplier);
     setReededSplitScreenMode(_reedEffect, effectiveSplitScreen, glassModeConfig.boundary, effectiveRightProgress);
+    setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
   }
   
   // Update gradient background colors
   updateGradientColorsForScroll(scrollProgress);
+  updateSection2Wash();
   
   // Update saturation based on scroll position
   updateSaturationForScroll(scrollProgress);
@@ -2113,41 +2277,36 @@ function handleScroll() {
   }
 }
 
-// Section 6 camera and model animation
-let section6SceneTarget = { x: 0.35 }; // Default scene position (base)
-let section6ModelRotationTarget = 0;
-let section6AnimationProgress = 0; // 0..1 blend that eases symmetrically
+// Section 6 (LET'S TALK): the scene slides right and the head turns a little, as if the camera orbits.
+// Time-based, so it runs at the same pace on any screen (it used to step a fixed amount per frame, which ran
+// twice as fast on a 120 Hz screen). The move follows a slow sine in-out over S6_DURATION, then a light
+// smoothing, so a change of direction part-way rounds off instead of snapping.
+const S6_DURATION = 1.2;   // s for the whole move
+const S6_SMOOTH = 0.18;    // s, time constant of the final smoothing
+let s6Linear = 0;          // 0..1 at a steady pace toward the target
+let s6Value = 0;           // eased and smoothed: what's applied
+let s6LastMs = 0;
 
 function updateSection6Effects(isActive) {
-  // Endpoints: always interpolate between the same two values.
-  // This keeps enter/exit speeds identical because the eased progress drives both directions.
   const baseSceneX = 0.35;
   const maxSceneDelta = 10.0;      // move right by 10 units at 100%
   const maxModelRotY  = -0.315;    // ~-18° at 100% (negative = rotate to the right)
 
-  // Progress integrator (same constant both ways -> symmetric pace)
-  const progressSpeed = 0.017;     // 3x slower than earlier
+  const now = performance.now();
+  const dt = s6LastMs ? Math.min(0.05, (now - s6LastMs) / 1000) : 1 / 60;
+  s6LastMs = now;
+
   // Phones: the contact section is one column, so the head stays where it is.
   const singleColumn = window.innerWidth <= 768;
-  const targetProgress = (isActive && !singleColumn) ? 1 : 0;
-  section6AnimationProgress += (targetProgress - section6AnimationProgress) * progressSpeed;
+  const target = (isActive && !singleColumn) ? 1 : 0;
+  const step = dt / S6_DURATION;
+  s6Linear += Math.max(-step, Math.min(step, target - s6Linear));
 
-  // Ease-in-out cubic for a gentle start and finish (symmetric by definition)
-  const p = section6AnimationProgress;
-  const eased = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  const eased = 0.5 - 0.5 * Math.cos(Math.PI * s6Linear);
+  s6Value += (eased - s6Value) * (1 - Math.exp(-dt / S6_SMOOTH));
 
-  // Targets derived purely from eased progress (no branch-dependent jump)
-  const targetSceneX = baseSceneX + maxSceneDelta * eased;
-  const targetModelRotY = maxModelRotY * eased;
-
-  // Small smoothing toward targets to avoid micro-jitter; same both ways
-  const sceneLerp = 0.1;
-  scene.position.x = scene.position.x * (1 - sceneLerp) + targetSceneX * sceneLerp;
-
-  if (GLTFHead) {
-    const rotLerp = 0.1;
-    GLTFHead.rotation.y = GLTFHead.rotation.y * (1 - rotLerp) + targetModelRotY * rotLerp;
-  }
+  scene.position.x = baseSceneX + maxSceneDelta * s6Value;
+  if (GLTFHead) GLTFHead.rotation.y = maxModelRotY * s6Value;
 }
 
 // Use default scroll behavior - no snapping
@@ -2179,26 +2338,44 @@ handleResize();
 composer.addPass(renderScene);
 composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect));
 
-// Bottom vignette: init and add before reeded glass so glass overlay is not faded
-{
-  const created = createBottomVignettePass(camera);
-  _vignetteEffect = created.effect;
-  _vignettePass = created.pass;
-  // Use framebuffer resolution (CSS px * effective pixel ratio) to match gl_FragCoord
-  const epr = resizeRendererAndComposer._epr || computeEffectivePixelRatio();
-  setBottomVignetteResolution(_vignetteEffect, Math.floor(window.innerWidth * epr), Math.floor(window.innerHeight * epr));
-  composer.addPass(_vignettePass);
-}
-
-// Wire shader-only reeded refraction between grading and grain so grain overlays it
+// Fluted glass, between grading and grain so grain overlays it. Before it: blurred copies of the picture (for
+// the glass's frost and the bottom blur), and the bottom blur itself, so the scene's lower edge softens under
+// the glass rather than the glass softening with it.
 {
   const created = createReededPass(camera);
   _reedEffect = created.effect;
   _reedPass = created.pass;
   setReededResolution(_reedEffect, window.innerWidth, window.innerHeight);
   _reedPass.enabled = !!reededParams.enabled;
+  const pyramid = createBlurPyramidPass(_reedEffect);
+  composer.addPass(pyramid);
+  composer.addPass(createBottomBlurPass(camera, pyramid).pass);
   composer.addPass(_reedPass);
 }
+
+// EYE CANDY, BEYOND PRETTY and the tagline: drawn after the glass, behind the head (sceneText.js).
+const sceneText = createSceneText({ camera, renderer, getDepthTarget: () => animate._depthRT || null });
+composer.addPass(sceneText.pass);
+sceneText.setEnabled(true);
+
+// Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
+// over the 10vh before screen 3 is halfway up the screen.
+function laserWeight() {
+  if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen) return 0;
+  const s3 = document.querySelectorAll('.content-section')[2];
+  if (!s3) return 0;
+  const vh = window.innerHeight;
+  return _clamp01((s3.offsetTop - 0.5 * vh - getCurrentScrollPosition()) / (0.1 * vh));
+}
+const eyeLasers = createEyeLasers({
+  renderer,
+  getCamera: () => camera,
+  getEyes: () => eyeMeshes,
+  getWeight: laserWeight,
+  getCssSize: () => ({ x: window.innerWidth, y: window.innerHeight }),
+});
+composer.addPass(eyeLasers.pass);
+
 composer.addPass(new EffectPass(camera, grainEffect));
 
 // Create gradient background so it also refracts through the glass
@@ -2358,12 +2535,15 @@ function animate() {
       mixer.update(delta);   // breathing and wind
     }
     
+    // Eye lasers (experiment): returns how much the eyes should brighten while they fire.
+    const laserBoost = eyeLasers.update(delta);
+
     // Update eye intensity with scroll-based reduction
     if (eyeMeshes.length > 0) {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
-      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier;
+      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost);
       
       eyeMeshes.forEach(m => {
           if (m.material && m.material.emissiveIntensity !== undefined) {
@@ -2425,6 +2605,9 @@ function animate() {
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
 
+  // Section 2's words: place and redraw them (they're drawn after the glass, against this depth).
+  sceneText.update();
+
   // Feed depth texture to reeded shader
   if (_reedEffect) {
     setReededDepth(_reedEffect, animate._depthRT.texture, camera.near, camera.far);
@@ -2460,14 +2643,10 @@ async function startStartupSequence(){
   // Set initial lower values for reeded glass parameters at startup
   if (_reedEffect) {
     const U = _reedEffect.uniforms;
-    // Set lower initial values for z depth, refraction, and gradient stops
+    // The pane starts further back and its reeds weaker; both come in during phase 4.
     U.get('depthD0').value = 204.5; // Higher than normal 198.5
     U.get('depthD1').value = 208.5; // Higher than normal 201.5
-    U.get('uRefractPx').value = 6.0; // Lower than normal 12.0
-    U.get('gradientBlackStop1').value = 0.02; // Lower than normal 0.04
-    U.get('gradientBlackStop2').value = 0.275; // Lower than normal 0.55
-    U.get('gradientWhiteStop1').value = 0.14; // Lower than normal 0.28
-    U.get('gradientWhiteStop2').value = 0.425; // Lower than normal 0.85
+    U.get('lens').value = reededParams.lens * 0.5;
   }
 
   // Hide navigation elements initially for startup reveal
@@ -2685,11 +2864,7 @@ async function startStartupSequence(){
     const U = _reedEffect.uniforms;
     tl.to(U.get('depthD0'), { value: 198.5, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
     tl.to(U.get('depthD1'), { value: 201.5, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('uRefractPx'), { value: 12.0, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('gradientBlackStop1'), { value: 0.04, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('gradientBlackStop2'), { value: 0.55, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('gradientWhiteStop1'), { value: 0.28, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('gradientWhiteStop2'), { value: 0.85, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
+    tl.to(U.get('lens'), { value: reededParams.lens, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
   }
 
   // Phase 5: chin settle 100ms after Phase 4 starts

@@ -109,6 +109,10 @@ const PRETTY_ANIMATION_CONFIG = {
 window.BEYOND_ANIMATION_CONFIG = BEYOND_ANIMATION_CONFIG;
 window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
 
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
+const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
 // Load SVG from URL
 async function loadSVG(url) {
   const response = await fetch(url);
@@ -247,9 +251,12 @@ async function initBeyondAnimation() {
     beyondBaseSvg.classList.add('beyond-svg');
     prettyBaseSvg.classList.add('pretty-svg');
 
-    // Append base SVGs to container (these are visible)
-    container.appendChild(beyondBaseSvg);
-    container.appendChild(prettyBaseSvg);
+    // Append base SVGs to container. The words are shown in the 3D scene (sceneText.js), which copies them from
+    // here; on their own (no WebGL) these are what's seen.
+    const sharpLayer = document.createElement('div');
+    sharpLayer.className = 'bp-layer bp-layer--sharp';
+    sharpLayer.append(beyondBaseSvg, prettyBaseSvg);
+    container.appendChild(sharpLayer);
 
     // ------------------------------------------------------------------
     // Scroll-built: the words draw themselves as section 2 scrolls into view and undraw on the way back.
@@ -275,6 +282,7 @@ async function initBeyondAnimation() {
     };
     addStrokes(beyondPaths, BEYOND_ANIMATION_CONFIG.paths);
     addStrokes(prettyPaths, PRETTY_ANIMATION_CONFIG.paths);
+
     const total = Math.max(...strokes.map((t) => t.delay + t.duration));
 
     // Gradients: slide each along its own direction, from "mostly the darker colour" to where Figma has it.
@@ -295,8 +303,6 @@ async function initBeyondAnimation() {
         : { autoAlpha: 0, y: 24, filter: 'blur(6px)', duration: 0.5, ease: 'power2.in', overwrite: 'auto' });
     };
 
-    const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
-    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
     // p: drawing progress; reveal: the tagline's own progress (it keeps its original timing).
     const render = (p, reveal = p) => {
@@ -324,7 +330,8 @@ async function initBeyondAnimation() {
     };
     const topOf = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
 
-    // Built from when the words' centre is near the bottom of the screen until it's just below the middle.
+    // Built from when the words' centre is near the bottom of the screen until the section is in place. (They
+    // blur away as they leave through the top in the 3D scene, sceneText.js.)
     let lastY = -1, lastH = -1, lastP = -1, lastReveal = false;
     const tick = () => {
       requestAnimationFrame(tick);
@@ -332,11 +339,13 @@ async function initBeyondAnimation() {
       const y = getY(), vh = window.innerHeight;
       if (y === lastY && vh === lastH) return;
       lastY = y; lastH = vh;
-      const centre = topOf(container) + container.offsetHeight / 2 - y;
-      // The drawing spreads over a longer stretch of scroll and slows a little as it completes (a gentle
-      // logarithmic curve): the first strokes lead, the rest keep pace with the scroll until the section arrives.
-      const q = clamp01((vh * 0.98 - centre) / (vh * 0.8));
-      const p = window.__reducedMotion ? 1 : Math.log1p(2 * q) / Math.log(3);
+      const h = container.offsetHeight;
+      const top = topOf(container) - y;
+      const centre = top + h / 2;
+      // The drawing slows a little as it completes (a gentle logarithmic curve): the first strokes lead, the
+      // rest keep pace with the scroll, and the words are whole by the time the section is in place.
+      const q = clamp01((vh * 0.98 - centre) / (vh * 0.52));
+      const p = REDUCED.matches ? 1 : Math.log1p(2 * q) / Math.log(3);
       const reveal = clamp01((vh * 0.98 - centre) / (vh * 0.42));
       if (Math.abs(p - lastP) < 0.0005 && (reveal >= 0.9) === lastReveal) return;
       lastP = p;
