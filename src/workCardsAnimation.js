@@ -12,27 +12,34 @@ gsap.registerPlugin(ScrollTrigger);
 
 const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window);
 
+// The two-up rows stack into one column at this width (styles.css, .work-card-row).
+const STACKED = '(width <= 768px)';
+
 function revealCards() {
   const cards = gsap.utils.toArray('.work-cards .work-card');
-  cards.forEach((card) => {
-    if (card.dataset.revealInit === '1') return;
-    card.dataset.revealInit = '1';
-    const row = card.closest('.work-card-row');
-    const second = row && row.lastElementChild && row.lastElementChild.contains(card);
-    gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%' });
-    gsap.timeline({
-      defaults: { ease: 'power3.out' },
-      scrollTrigger: {
-        trigger: row || card,
-        scroller: getScroller(),
-        start: second ? 'top 88%' : 'top 94%',
-        end: second ? 'top 38%' : 'top 46%',
-        scrub: 0.8,
-        invalidateOnRefresh: true,
-      },
-    })
-      .to(card, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
-      .to(card, { scale: 1, duration: 1.1, ease: 'power2.out' }, 0);
+  const mm = gsap.matchMedia();
+  // Rebuilt when the layout crosses the breakpoint; matchMedia reverts the previous set-up first.
+  mm.add({ stacked: STACKED, sideBySide: `not all and ${STACKED}` }, ({ conditions }) => {
+    cards.forEach((card) => {
+      // Side by side, both cards of a row follow the row, the second a little behind. Stacked, each card is
+      // its own trigger: the row's top says nothing about where the lower card is.
+      const row = conditions.stacked ? null : card.closest('.work-card-row');
+      const second = !!row && !!row.lastElementChild && row.lastElementChild.contains(card);
+      gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%' });
+      gsap.timeline({
+        defaults: { ease: 'power3.out' },
+        scrollTrigger: {
+          trigger: row || card,
+          scroller: getScroller(),
+          start: second ? 'top 88%' : 'top 94%',
+          end: second ? 'top 38%' : 'top 46%',
+          scrub: 0.8,
+          invalidateOnRefresh: true,
+        },
+      })
+        .to(card, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
+        .to(card, { scale: 1, duration: 1.1, ease: 'power2.out' }, 0);
+    });
   });
 }
 
