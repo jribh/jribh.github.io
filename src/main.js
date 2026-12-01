@@ -337,13 +337,28 @@ function updateBottomCoverPlane(coverHeight){
   m.position.y = camera.bottom + coverHeight * 0.5;
 }
 
+// Phones get a darker background: a dimmer blue top, softer glows and a fade to the page colour at the
+// top of the frame, so the CSS top-edge fade (.top-edge-fade) under the status bar isn't a sudden change.
+// Same breakpoint as that CSS: touch devices up to 768px wide.
+function useDarkPhoneBackground() {
+  if (!IS_TOUCH_DEVICE) return false;
+  const vw = window.visualViewport ? Math.floor(window.visualViewport.width) : window.innerWidth;
+  return vw <= 768;
+}
+const BG_TOP_COLOR = { desktop: 0x1C214B, phone: 0x0F1129 };
+const BG_TOP_COLOR_SCROLLED = { desktop: 0x0C0F21, phone: 0x07081A };
+function bgTopColors() {
+  const k = useDarkPhoneBackground() ? 'phone' : 'desktop';
+  return [BG_TOP_COLOR[k], BG_TOP_COLOR_SCROLLED[k]];
+}
+
 function createGradientBackground() {
   if (_bgGrad) return;
   const geo = new THREE.PlaneGeometry(1, 1, 1, 1);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
   uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
-  uTopColor: { value: new THREE.Color(0x1C214B) },
+  uTopColor: { value: new THREE.Color(bgTopColors()[0]) },
   uBottomColor: { value: new THREE.Color(0x0A0707) },
   // Radial red glow (#77211A), centered horizontally, 25% from bottom
   uGlowColor: { value: new THREE.Color(0x77211A) },
@@ -354,7 +369,14 @@ function createGradientBackground() {
   uGlow2Color: { value: new THREE.Color(0x810C01) },
   uGlow2Center: { value: new THREE.Vector2(0.04, 0.70) },
   uGlow2Radius: { value: 0.62 },
-  uGlow2Intensity: { value: 0.55 }
+  uGlow2Intensity: { value: 0.55 },
+  // Phone darkening (see useDarkPhoneBackground). Scales are separate from the intensities above,
+  // which the intro and music reactivity animate.
+  uGlowScale: { value: 1.0 },
+  uGlow2Scale: { value: 1.0 },
+  uTopFade: { value: 0.0 },                       // 0 = off, 1 = full fade to uFadeColor at the top
+  uFadeColor: { value: new THREE.Color(0x060607) }, // --bg-canvas
+  uBleed: { value: 1.4 }                          // plane size / frustum size, to find the screen top
     },
     vertexShader: `
       varying vec2 vUv;
@@ -378,6 +400,11 @@ function createGradientBackground() {
   uniform vec2 uGlow2Center; 
   uniform float uGlow2Radius; 
   uniform float uGlow2Intensity;
+  uniform float uGlowScale;
+  uniform float uGlow2Scale;
+  uniform float uTopFade;
+  uniform vec3 uFadeColor;
+  uniform float uBleed;
 
       vec3 screenBlend(vec3 base, vec3 over){
         return 1.0 - (1.0 - base) * (1.0 - over);
@@ -395,7 +422,7 @@ function createGradientBackground() {
         float m = 1.0 - smoothstep(0.0, max(uGlowRadius, 1e-4), d); // 1 at center -> 0 at radius
         // Slight softening
         m = pow(m, 1.4);
-        vec3 glow = uGlowColor * (uGlowIntensity * m);
+        vec3 glow = uGlowColor * (uGlowIntensity * uGlowScale * m);
         col = screenBlend(col, glow);
 
         // Large warm glow from top-left
@@ -404,8 +431,13 @@ function createGradientBackground() {
         float d2 = length(p2);
         float m2 = 1.0 - smoothstep(0.0, max(uGlow2Radius, 1e-4), d2);
         m2 = pow(m2, 1.6);
-        vec3 glow2 = uGlow2Color * (uGlow2Intensity * m2);
+        vec3 glow2 = uGlow2Color * (uGlow2Intensity * uGlow2Scale * m2);
         col = screenBlend(col, glow2);
+
+        // Fade to the page colour towards the top of the screen (phones)
+        float screenY = (vUv.y - 0.5) * uBleed + 0.5; // 0 bottom .. 1 top of the frustum
+        float f = smoothstep(0.45, 1.0, screenY);
+        col = mix(col, uFadeColor, uTopFade * f * f * (3.0 - 2.0 * f) * 0.92);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -439,6 +471,13 @@ function positionGradientBackgroundFromFrustum() {
   const vh = window.visualViewport ? Math.floor(window.visualViewport.height) : window.innerHeight;
   const uRes = _bgGrad.material.uniforms.uResolution;
   if (uRes && uRes.value) uRes.value.set(vw, vh);
+
+  const u = _bgGrad.material.uniforms;
+  const phone = useDarkPhoneBackground();
+  u.uBleed.value = bleed;
+  u.uTopFade.value = phone ? 1.0 : 0.0;
+  u.uGlowScale.value = phone ? 0.75 : 1.0;  // red glow behind the head
+  u.uGlow2Scale.value = phone ? 0.45 : 1.0; // warm glow from the top left
 }
 
 // Update gradient colors based on scroll progress
@@ -447,8 +486,10 @@ function updateGradientColorsForScroll(scrollProgress) {
   
   // Original top color: #1C214B (dark blue)
   // Target top color when scrolled: #050505 (almost black)
-  const originalTopColor = new THREE.Color(0x1C214B);
-  const scrolledTopColor = new THREE.Color(0x0C0F21);
+  // Phones use darker values (bgTopColors)
+  const [topHex, scrolledHex] = bgTopColors();
+  const originalTopColor = new THREE.Color(topHex);
+  const scrolledTopColor = new THREE.Color(scrolledHex);
   
   // Interpolate between original and scrolled top color
   const currentTopColor = originalTopColor.clone().lerp(scrolledTopColor, scrollProgress);

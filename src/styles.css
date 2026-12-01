@@ -4427,3 +4427,56 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 @media (width <= 768px) {
     .bottom-bar__left { display: none !important; }
 }
+
+/* ===== Phone top edge =====
+   On phones the fixed 3D canvas meets the status bar / notch in a hard line. This strip sits above the
+   page content (z 5) and below the nav (1000) and overlays: stacked blur bands get stronger towards the
+   top, and a tint fades into the page colour so it joins the status bar area seamlessly. */
+.top-edge-fade { display: none; }
+
+@media (width <= 768px) and (hover: none) and (pointer: coarse) {
+    .top-edge-fade {
+        display: block;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: calc(env(safe-area-inset-top, 0px) + 112px);
+        z-index: 6;
+        pointer-events: none;
+    }
+    .top-edge-fade__blur,
+    .top-edge-fade__tint {
+        position: absolute;
+        inset: 0;
+    }
+    .top-edge-fade__blur--1 {
+        -webkit-backdrop-filter: blur(2px);
+        backdrop-filter: blur(2px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
+    }
+    .top-edge-fade__blur--2 {
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
+    }
+    .top-edge-fade__blur--3 {
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
+    }
+    .top-edge-fade__tint {
+        background: linear-gradient(
+            to bottom,
+            var(--bg-canvas) 0%,
+            rgb(6 6 7 / 0.85) 18%,
+            rgb(6 6 7 / 0.55) 40%,
+            rgb(6 6 7 / 0.22) 65%,
+            rgb(6 6 7 / 0.06) 85%,
+            rgb(6 6 7 / 0) 100%
+        );
+    }
+}
