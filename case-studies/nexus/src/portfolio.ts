@@ -17,6 +17,14 @@ export function startPortfolioShell() {
     requestAnimationFrame(() => { queued = false; window.__refreshCursorTargets?.(app); });
   }).observe(app, { childList: true, subtree: true });
 
+  // Phones: the blur band behind "All projects" (article.css) shows only once the page has scrolled.
+  const back = document.querySelector<HTMLElement>("[data-back]");
+  if (back) {
+    const sync = () => back.classList.toggle("is-scrolled", window.scrollY > 8);
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
+  }
+
   // Opened from the home page, the article is in a frame over it: the home page closes it, or opens the
   // next project in its place.
   if (window.parent !== window) {

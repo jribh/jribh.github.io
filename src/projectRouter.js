@@ -9,6 +9,7 @@ import { runPageTransition } from './pageTransition.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
 import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
+import './backButtonScroll.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;

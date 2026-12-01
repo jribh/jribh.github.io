@@ -2,6 +2,7 @@
 // Opened from the home page, the router gives the overlay the same strips instead.
 import { setRailContext, projectItems, windowContext } from './sideRail.js';
 import { projectFor } from './projects.js';
+import './backButtonScroll.js';
 
 function init() {
   const main = document.querySelector('.project-details-content');

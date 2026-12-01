@@ -149,13 +149,15 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   .back-link::before,
   .back-link::after {
     content: ""; position: fixed; top: 0; left: 0; right: 0; height: 84px; z-index: -1; pointer-events: none;
+    opacity: 0; transition: opacity .3s ease, background-color .3s ease;
   }
+  /* Only once the page has scrolled (portfolio.ts), so the top of the page stays as designed. */
+  .back-link.is-scrolled::before, .back-link.is-scrolled::after { opacity: 1; }
   .back-link::before {
     background-color: rgb(236 230 219 / .82);
     -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
     -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
     mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
-    transition: background-color .3s ease;
   }
   .back-link.on-red::before { background-color: rgb(216 19 42 / .82); }
   .back-link::after {
