@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Portfolio site (jribh.com): a Parcel-built home page with a Three.js head, GSAP scroll animation and project pages, plus the Nexus case study, a separate Vite + Preact app.
+
+## Publishing
+
+**Every push to `main` deploys the live site** (`.github/workflows/pages.yml`: Node 22, `npm run build`, publishes `dist/`). Work on a branch unless asked to push to `main`.
+
+## Commands
+
+```bash
+npm ci && npm ci --prefix case-studies/nexus   # fresh clone: both are needed
+npm start        # builds Nexus once, then Parcel dev server
+npm run start:fast   # Parcel only, reuses the last Nexus build
+npm run build    # production build of both into dist/
+```
+
+In `case-studies/nexus/`:
+
+```bash
+npm run dev          # Vite dev server for the article alone
+npm test             # vitest (data and query logic)
+npm run typecheck
+npm run test:e2e     # Playwright; needs a root `npm run build` first
+npm run test:portfolio   # card and navigation check on the built site; add -- --mobile for phones
+npm run card-image   # regenerates src/assets/nexus-card-demo.jpg from the built demo
+```
+
+Playwright needs its browser once: `npx playwright install chromium`.
+
+`npm start` does not rebuild Nexus on change. After editing the article, rebuild it with `npm --prefix case-studies/nexus run build`.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `index.htm` | Home page; loads the `src/*.js` modules |
+| `project-details-*.htm` | One page per project (Parcel outputs `.html`) |
+| `src/main.js` | Three.js scene, lighting, postprocessing, startup sequence |
+| `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
+| `src/projects.js` | Project list: order, links, transition colours |
+| `src/projectRouter.js`, `src/pageTransition.js` | Projects open in an overlay over the home page, with a blinds transition |
+| `src/sideRail.js`, `src/homeRail.js` | Side strips |
+| `src/styles.css`, `src/cursor.css` | Styles; design tokens are in `:root` |
+| `case-studies/nexus/` | Nexus article, built to `dist/nexus/` and prerendered |
+
+`.github/copilot-instructions.md` has more detail on the 3D scene, but it predates the project router and Nexus. Trust the code where they differ.
+
+## Things that break easily
+
+**Home page**
+- Desktop and touch scroll differently. Desktop moves `#content` with a transform; touch devices use native scroll. Don't assume `window.scrollY` is right on desktop.
+- Script order in `index.htm` matters: `smoothScroll.js` first, `main.js` after the feature modules.
+- Opening a project must keep the home page's scroll position, 3D scene and music state.
+- Don't scroll during the intro: it cancels the head's zoom-out and upsets later scroll animations.
+- `.htmlnanorc` disables SVG minification on purpose. With it on, elements after an inline SVG were dropped from the build.
+- `three` (0.130.0) and `postprocessing` (6.29.3) are pinned. Don't upgrade them as a side effect.
+- Adding or reordering a project means updating both `index.htm` and `src/projects.js`.
+
+**Nexus**
+- The article imports the portfolio's `src/cursor.js`, so cursor changes affect both.
+- Opened from the home page, the article runs in a frame and talks to it with `postMessage` (`src/portfolio.ts`). It must also work when opened directly.
+- Link to the frame as `nexus/index.html` (`NEXUS_ENTRY`), not `nexus/`: Parcel's dev server answers folder URLs with the home page.
+- The article and the demos' Tailwind build share one stylesheet. Don't give article elements class names that are Tailwind utilities (`.ring`, `.container`).
+- The article is prerendered, so rendering must work without `window` or `document`.
+- Comments cite handoff specs (`layout.md`, `structure.md`, `animations.md`, `demo.md`) that are not in this repo. Ask before changing a spec'd value.
+- In the strips, big numbers drift and card content slides in. The research chain's connector line must stay unbroken, and a number must never drift over its card's line.
+
+## Checking your work
+
+- After changes, run `npm run build`. For Nexus changes also run `npm test`, `npm run typecheck` and `npm run test:e2e`.
+- The home page has no automated tests beyond `test:portfolio`.
+- Check both desktop and phone widths (about 1440x900 and 390x844). Headless browsers render the WebGL scene at a few fps, so say when motion has not been checked on a real device.
