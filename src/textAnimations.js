@@ -37,20 +37,9 @@ class TextAnimations {
     const section2 = document.querySelector('[data-section="2"]');
     if (section2) {
       // Get animatable elements
-      const eyeCandyHeading = section2.querySelector('.section-heading-eyecandy');
       const tagline = section2.querySelector('.section-tagline');
 
-      // Split and animate EYE CANDY - triggers earlier, mobile-responsive
-      if (eyeCandyHeading) {
-        // On mobile (<=768px), trigger further up (55%); on desktop trigger at 70%
-        const isMobile = window.innerWidth <= 768;
-        const startPosition = isMobile ? 'top 55%' : 'top 70%';
-        this.createAnimation(eyeCandyHeading, {
-          start: startPosition,
-          duration: 0.6,
-          stagger: 0.02,
-        });
-      }
+      // EYE CANDY builds itself with the scroll (eyeCandyAnim.js).
 
       // The tagline appears once BEYOND PRETTY is nearly drawn (beyondSvgAnim.js).
     }
