@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm, setPhoneLook } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -1199,10 +1199,49 @@ function scrollLookAmount() {
   return t * t * (3 - 2 * t);
 }
 
+// Touch devices have no cursor look, so the head takes a pose of its own on every screen and turns from one
+// to the next as the page scrolls between them: [right, up] in degrees, per .content-section in page order
+// (home, eye candy, about, work, what I craft, contact). Small, alternating turns, as the first one (screen
+// 1 → 2) has always been. It holds while a section rests and turns over the screen before the next one.
+const TOUCH_LOOK_POSES = [[0, 0], [10, 5], [-7, -2], [5, 2], [-6, 4], [5, -4]];
+let _poseTops = null;
+let _poseTopsAt = -1e9;
+function touchScrollLook() {
+  const now = performance.now();
+  if (now - _poseTopsAt > 500) { // section positions (layout can change after load)
+    _poseTopsAt = now;
+    _poseTops = [...document.querySelectorAll('.content-section')].map((el) => {
+      let t = 0; for (let n = el; n; n = n.offsetParent) t += n.offsetTop || 0; return t;
+    });
+  }
+  const y = window.scrollY || 0, vh = window.innerHeight;
+  const P = TOUCH_LOOK_POSES;
+  let pose = P[0];
+  for (let i = 1; i < Math.min(_poseTops.length, P.length); i++) {
+    const end = _poseTops[i], start = Math.max(_poseTops[i - 1], end - vh);
+    if (y >= end) { pose = P[i]; continue; }
+    if (y > start) {
+      let t = _clamp01((y - start) / Math.max(1, end - start));
+      t = t * t * (3 - 2 * t);
+      pose = [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t];
+    }
+    break;
+  }
+  return pose;
+}
+
 function updateScrollLook(dt) {
-  const s = _reduceMotionMQ?.matches ? 0 : scrollLookAmount();
-  const right = THREE.MathUtils.degToRad(SCROLL_LOOK_RIGHT_DEG) * s;
-  const up = THREE.MathUtils.degToRad(SCROLL_LOOK_UP_DEG) * s;
+  let right, up;
+  if (_reduceMotionMQ?.matches) { right = 0; up = 0; }
+  else if (IS_TOUCH_DEVICE) {
+    const [r, u] = touchScrollLook();
+    right = THREE.MathUtils.degToRad(r);
+    up = THREE.MathUtils.degToRad(u);
+  } else {
+    const s = scrollLookAmount();
+    right = THREE.MathUtils.degToRad(SCROLL_LOOK_RIGHT_DEG) * s;
+    up = THREE.MathUtils.degToRad(SCROLL_LOOK_UP_DEG) * s;
+  }
   // Same mapping as the cursor look in moveJoint(): right turns Y by -1/2.5 and Z by -1; up lowers X.
   const a = 1 - Math.exp(-Math.min(Math.max(dt || 0, 0), 0.05) / SCROLL_LOOK_TAU);
   _scrollLook.x += (-up - _scrollLook.x) * a;
@@ -2628,6 +2667,9 @@ function animate() {
 
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   setSceneCalm(stepSceneCalm(delta), _bottomBlurEffect, _reedEffect);
+  // Phones (single column, as index.js decides): a much lighter darkening, and no split in the glass.
+  const phoneLayout = window.innerWidth <= 768;
+  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 : 1, whole: phoneLayout ? 1 : 0 });
 
   // Feed depth texture to reeded shader
   if (_reedEffect) {

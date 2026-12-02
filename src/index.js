@@ -189,9 +189,10 @@ function updateNavbarOnScroll(scrollY = null) {
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;
 		let calm = 0, scrim = 0;
-		if (current.id === 'about') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.5 : 0; }
-		else if (current.id === 'work' || current.dataset.section === '4') { calm = 1; scrim = 0.5; }
-		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.7 : 0; }
+		// Phones keep it light (main.js also eases the scene's own settling there): mostly the focus pull.
+		if (current.id === 'about') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.15 : 0; }
+		else if (current.id === 'work' || current.dataset.section === '4') { calm = 1; scrim = isMobile ? 0.2 : 0.5; }
+		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
 		darkOverlay.classList.toggle('is-visible', scrim > 0);
 		darkOverlay.style.opacity = scrim;

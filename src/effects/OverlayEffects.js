@@ -114,6 +114,7 @@ uniform float groove;
 uniform float frost;
 uniform float pebblePx;
 uniform float uCalm; // the scene stepped back behind copy (see CALM below)
+uniform float uWhole; // 1 on phones: the pane comes in over both halves of the screen together, no split
 ${PYR_GLSL}
 
 // Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
@@ -200,8 +201,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     effectT = mix(base, 1.0, sm);
     cover = sm;
     if (splitScreenMode > 0.5 && uv.x >= splitScreenBoundary) {
-      effectT = mix(base, effectT, rightSideProgress);
-      cover *= rightSideProgress;
+      // Phones (uWhole): the copy spans the screen, so the right half follows the left; split, it showed as a
+      // vertical band right of the middle.
+      float rsp = mix(rightSideProgress, 1.0, uWhole);
+      effectT = mix(base, effectT, rsp);
+      cover *= rsp;
     }
   }
   if (effectT < 0.002) {
@@ -357,6 +361,7 @@ export function createReededPass(camera){
       ['frost', new THREE.Uniform(p.frost)],
       ['pebblePx', new THREE.Uniform(p.pebblePx)],
       ['uCalm', new THREE.Uniform(0)],
+      ['uWhole', new THREE.Uniform(0)],
       ...pyramidUniforms(),
     ])
   });
@@ -508,6 +513,7 @@ const bottomBlurFrag = /* glsl */ `
 uniform float uHeight;
 uniform float uLevels;
 uniform float uCalm;
+uniform float uCalmTone;   // how much of the tonal settling applies (phones: a light touch)
 uniform float uCalmLevels;
 uniform float uCalmGain;
 uniform float uCalmKnee;
@@ -520,12 +526,12 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   level = max(level, uCalm * uCalmLevels + 0.5 * level * uCalm);
   if (level < 0.001 && uCalm < 0.001) { outputColor = inputColor; return; }
   vec3 c = level < 0.001 ? inputColor.rgb : pyramid(inputColor.rgb, uv, level);
-  if (uCalm > 0.001) {
+  float tone = uCalm * uCalmTone;
+  if (tone > 0.001) {
     float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-    float k = uCalm * uCalmKnee;
-    float settled = lum * mix(1.0, uCalmGain, uCalm) / (1.0 + lum * k);
+    float settled = lum * mix(1.0, uCalmGain, tone) / (1.0 + lum * tone * uCalmKnee);
     c *= settled / max(lum, 1e-4);
-    c = mix(c, vec3(settled), uCalmDesat * uCalm);
+    c = mix(c, vec3(settled), uCalmDesat * tone);
   }
   outputColor = vec4(c, inputColor.a);
 }
@@ -538,6 +544,7 @@ export function createBottomBlurPass(camera, pyramid){
       ['uHeight', new THREE.Uniform(BOTTOM_BLUR.height)],
       ['uLevels', new THREE.Uniform(BOTTOM_BLUR.levels)],
       ['uCalm', new THREE.Uniform(0)],
+      ['uCalmTone', new THREE.Uniform(1)],
       ['uCalmLevels', new THREE.Uniform(CALM.levels)],
       ['uCalmGain', new THREE.Uniform(CALM.gain)],
       ['uCalmKnee', new THREE.Uniform(CALM.knee)],
@@ -547,6 +554,14 @@ export function createBottomBlurPass(camera, pyramid){
   });
   linkPyramid(effect, pyramid);
   return { effect, pass: new EffectPass(camera, effect) };
+}
+
+/** Phones: the tonal part of the calm at a share of full (tone), and the glass over the whole width (whole). */
+export function setPhoneLook(bottomBlur, glass, { tone, whole }){
+  const t = bottomBlur?.uniforms.get('uCalmTone');
+  if (t) t.value = tone;
+  const w = glass?.uniforms.get('uWhole');
+  if (w) w.value = whole;
 }
 
 /** How far the scene steps back behind copy, 0..1 (main.js, each frame): the bottom blur and the glass. */
