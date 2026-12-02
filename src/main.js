@@ -4,7 +4,8 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm } from './effects/OverlayEffects.js';
+import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { gsap } from 'gsap';
@@ -97,15 +98,18 @@ const LOADING_FADE_IN_MS = 200;
 const LOADING_FADE_OUT_MS = 250;
 // Helper to convert ms -> seconds for GSAP
 const ms = (v) => Math.max(0, Number(v) || 0) / 1000;
-let blackoutEl = document.createElement('div');
+// index.htm has it in the page from the first paint (black, --boot); made here only if it's missing.
+const bootOverlay = document.querySelector('.loading-overlay--boot');
+let blackoutEl = bootOverlay || document.createElement('div');
 blackoutEl.className = 'loading-overlay';
 const loadingContent = document.createElement('div');
 loadingContent.className = 'loading-overlay__content';
 
 loadingContent.appendChild(document.createElement('div')); // Placeholder that will be replaced by animated logo
 blackoutEl.appendChild(loadingContent);
-document.body.appendChild(blackoutEl);
-gsap.set(blackoutEl, { opacity: 0 });
+if (!bootOverlay) document.body.appendChild(blackoutEl);
+// Already covering the page: stays black, and only the logo fades in.
+gsap.set(blackoutEl, { opacity: bootOverlay ? 1 : 0 });
 gsap.set(loadingContent, { opacity: 0, y: 16 });
 
 // Helper: build a fullscreen "vertical blinds" overlay for curtain-style transitions
@@ -219,7 +223,10 @@ function tryStartStartupSequence() {
   if (startupTriggered) return;
   if (!assetsReady || !modelReady || !logoAnimReady) return;
   startupTriggered = true;
-  startStartupSequence();
+  // The scene starts rendering now (see animate). Its first frame compiles the shaders, which can hold a phone
+  // for a moment: let it happen while the logo rests, then start the reveal two frames later, so the reveal's
+  // first frames run smooth.
+  requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
 }
 
 
@@ -2338,6 +2345,9 @@ handleResize();
 composer.addPass(renderScene);
 composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect));
 
+// The bottom blur's effect: it also steps the scene back behind copy (sceneCalm.js).
+let _bottomBlurEffect = null;
+
 // Fluted glass, between grading and grain so grain overlays it. Before it: blurred copies of the picture (for
 // the glass's frost and the bottom blur), and the bottom blur itself, so the scene's lower edge softens under
 // the glass rather than the glass softening with it.
@@ -2349,7 +2359,9 @@ composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessCon
   _reedPass.enabled = !!reededParams.enabled;
   const pyramid = createBlurPyramidPass(_reedEffect);
   composer.addPass(pyramid);
-  composer.addPass(createBottomBlurPass(camera, pyramid).pass);
+  const bottomBlur = createBottomBlurPass(camera, pyramid);
+  _bottomBlurEffect = bottomBlur.effect;
+  composer.addPass(bottomBlur.pass);
   composer.addPass(_reedPass);
 }
 
@@ -2515,6 +2527,12 @@ function animate() {
     }
   
     const delta = clock.getDelta();
+  // While the loading screen covers the page, the scene isn't drawn: it can't be seen yet, and on phones its
+  // frames took the main thread and the GPU from the logo's drawing, which stuttered.
+  if (!startupTriggered) {
+    requestAnimationFrame(animate);
+    return;
+  }
   // Adaptive performance update (hybrid DPR + effect tier)
   perfAdaptiveUpdate(delta);
     
@@ -2607,6 +2625,9 @@ function animate() {
 
   // Section 2's words: place and redraw them (they're drawn after the glass, against this depth).
   sceneText.update();
+
+  // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
+  setSceneCalm(stepSceneCalm(delta), _bottomBlurEffect, _reedEffect);
 
   // Feed depth texture to reeded shader
   if (_reedEffect) {

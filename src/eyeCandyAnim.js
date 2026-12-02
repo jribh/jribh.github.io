@@ -124,6 +124,7 @@ function init() {
       w.grad.setAttribute('y2', String(edge));
       w.rect.style.visibility = local > 0 ? '' : 'hidden';
     });
+    svg.__drawn = (svg.__drawn || 0) + 1; // the 3D scene's copy redraws (sceneText.js)
   };
 
   const getY = () => {

@@ -134,6 +134,7 @@ function initScrollbar() {
 }
 
 import { updateVeil } from './backgroundVeil.js';
+import { setSceneCalmTarget } from './sceneCalm.js';
 import { setRailContext, holdRail, releaseRail } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 
@@ -178,18 +179,22 @@ function updateNavbarOnScroll(scrollY = null) {
 	if (heroLogo) { heroLogo.style.visibility = isHome ? 'visible' : 'hidden'; heroLogo.style.pointerEvents = isHome ? 'auto' : 'none'; }
 	if (smallLogo) { smallLogo.style.visibility = isHome ? 'hidden' : 'visible'; smallLogo.style.pointerEvents = isHome ? 'none' : 'auto'; }
 
-	// Dimming over the 3D scene (CSS fades between values):
-	// intro and eye candy clear; about dimmed on phones; work and "what I craft" dimmed (work sits under the
-	// blur, so leaving it shows the dimmed scene); contact clear on desktop, nearly black on phones for the form.
+	// Where copy sits over the 3D scene, the scene steps back rather than being blacked out: it racks out of
+	// focus and its highlights settle (calm, drawn in the scene: sceneCalm.js), and a soft scrim, shaded more
+	// behind the middle of the screen than at its edges (#dark-overlay), takes it down the rest of the way, so
+	// the hair's glow still frames the copy.
+	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work and "what I craft":
+	// everywhere (work sits under the blur, so leaving it shows the calmed scene). Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;
-		let opacity = 0;
-		if (current.id === 'about') opacity = isMobile ? 0.7 : 0;
-		else if (current.id === 'work' || current.dataset.section === '4') opacity = 0.7;
-		else if (current.id === 'contact') opacity = isMobile ? 0.9 : 0;
-		darkOverlay.classList.toggle('is-visible', opacity > 0);
-		darkOverlay.style.opacity = opacity;
+		let calm = 0, scrim = 0;
+		if (current.id === 'about') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.5 : 0; }
+		else if (current.id === 'work' || current.dataset.section === '4') { calm = 1; scrim = 0.5; }
+		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.7 : 0; }
+		setSceneCalmTarget(calm);
+		darkOverlay.classList.toggle('is-visible', scrim > 0);
+		darkOverlay.style.opacity = scrim;
 	}
 
 	// Progressive blur to black behind the work cards: it starts once the first card is above the middle of

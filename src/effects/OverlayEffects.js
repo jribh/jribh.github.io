@@ -113,6 +113,7 @@ uniform float disp;
 uniform float groove;
 uniform float frost;
 uniform float pebblePx;
+uniform float uCalm; // the scene stepped back behind copy (see CALM below)
 ${PYR_GLSL}
 
 // Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
@@ -181,7 +182,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float dist = abs(uv.x - 0.5);
   float gradientT = clamp((dist - gradientStop1Distance) / max(gradientStop2Distance - gradientStop1Distance, 0.001), 0.0, 1.0);
   float depthMeters = depthAt(uv);
-  float depthMask = smoothstep(depthD0, depthD1, depthMeters);
+  // Calmed (the scene out of focus behind copy), the pane covers everything alike: where it stopped at the head's
+  // sharp outline, that outline showed as hard, stepped edges through the blur.
+  float depthMask = mix(smoothstep(depthD0, depthD1, depthMeters), 1.0, uCalm);
 
   if (depthMaskDebug > 0.5) {
     outputColor = vec4(vec3(depthMask), inputColor.a);
@@ -242,11 +245,14 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   if (a > 0.002) col = pyramid(col, seen, a * 5.0);
 
   // What this reed looks at is in front of the pane: show what's behind the pane here instead.
-  float front = frontAt(seen) * (1.0 - cover);
+  // Not while the scene is calmed behind copy: the picture is out of focus then, and switching between the two
+  // views along the head's sharp outline drew hard, stepped edges through the blur.
+  float front = frontAt(seen) * (1.0 - cover) * (1.0 - uCalm);
   col = mix(col, inputColor.rgb, front);
 
   // Less of the glass's own shading over the empty background.
-  float bgMask = smoothstep(bgDepthStart, bgDepthEnd, depthMeters);
+  // Calmed, the lighter shading everywhere: quieter reeds behind copy, and no outline of the head in their shading.
+  float bgMask = mix(smoothstep(bgDepthStart, bgDepthEnd, depthMeters), 1.0, uCalm);
   float matte = matteStrength * mix(1.0, matteBackground, bgMask);
 
   // Shading: lit from the left, the reed's right side turns a little darker; a faint groove at each seam.
@@ -350,6 +356,7 @@ export function createReededPass(camera){
       ['groove', new THREE.Uniform(p.groove)],
       ['frost', new THREE.Uniform(p.frost)],
       ['pebblePx', new THREE.Uniform(p.pebblePx)],
+      ['uCalm', new THREE.Uniform(0)],
       ...pyramidUniforms(),
     ])
   });
@@ -484,16 +491,43 @@ export function updateGrain(effect, partial){
 // sharp above BOTTOM_BLUR.height (a share of the screen height from the bottom), softening to a deep blur at
 // the edge. It runs on the scene before the glass, so the reeds stay crisp over it, and it reads the frost's
 // blur pyramid (BlurPyramidPass), so it costs one cheap pass. levels: pyramid steps at the bottom edge.
+//
+// The same pass steps the scene back behind copy (calm, 0..1, from sceneCalm.js): the whole picture racks out
+// of focus (CALM.levels pyramid steps) and its tones settle: the exposure drops a little and the highlights
+// (white strands, the eyes) come down hardest, so nothing behind the type is brighter than it, while the
+// scene's colour stays. This takes the place of a flat black wash, which only took the scene away.
 export const BOTTOM_BLUR = { height: 0.26, levels: 3.2 };
+export const CALM = {
+  levels: 2.7,     // ≈10px of blur at full calm
+  gain: 0.8,       // exposure at full calm
+  knee: 1.6,       // highlight compression at full calm (Reinhard on luminance)
+  desat: 0.18,     // a little of the colour drained at full calm, so it reads as glow rather than detail
+};
 
 const bottomBlurFrag = /* glsl */ `
 uniform float uHeight;
 uniform float uLevels;
+uniform float uCalm;
+uniform float uCalmLevels;
+uniform float uCalmGain;
+uniform float uCalmKnee;
+uniform float uCalmDesat;
 ${PYR_GLSL}
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   float t = 1.0 - smoothstep(0.0, uHeight, uv.y); // 0 above the band, 1 at the bottom edge
-  if (t < 0.001) { outputColor = inputColor; return; }
-  outputColor = vec4(pyramid(inputColor.rgb, uv, pow(t, 1.35) * uLevels), inputColor.a);
+  float level = pow(t, 1.35) * uLevels;
+  // Calm: the whole frame out of focus, on top of the bottom edge's own blur.
+  level = max(level, uCalm * uCalmLevels + 0.5 * level * uCalm);
+  if (level < 0.001 && uCalm < 0.001) { outputColor = inputColor; return; }
+  vec3 c = level < 0.001 ? inputColor.rgb : pyramid(inputColor.rgb, uv, level);
+  if (uCalm > 0.001) {
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    float k = uCalm * uCalmKnee;
+    float settled = lum * mix(1.0, uCalmGain, uCalm) / (1.0 + lum * k);
+    c *= settled / max(lum, 1e-4);
+    c = mix(c, vec3(settled), uCalmDesat * uCalm);
+  }
+  outputColor = vec4(c, inputColor.a);
 }
 `;
 
@@ -503,9 +537,22 @@ export function createBottomBlurPass(camera, pyramid){
     uniforms: new Map([
       ['uHeight', new THREE.Uniform(BOTTOM_BLUR.height)],
       ['uLevels', new THREE.Uniform(BOTTOM_BLUR.levels)],
+      ['uCalm', new THREE.Uniform(0)],
+      ['uCalmLevels', new THREE.Uniform(CALM.levels)],
+      ['uCalmGain', new THREE.Uniform(CALM.gain)],
+      ['uCalmKnee', new THREE.Uniform(CALM.knee)],
+      ['uCalmDesat', new THREE.Uniform(CALM.desat)],
       ...pyramidUniforms(),
     ])
   });
   linkPyramid(effect, pyramid);
   return { effect, pass: new EffectPass(camera, effect) };
+}
+
+/** How far the scene steps back behind copy, 0..1 (main.js, each frame): the bottom blur and the glass. */
+export function setSceneCalm(amount, ...effects){
+  for (const effect of effects) {
+    const u = effect?.uniforms.get('uCalm');
+    if (u) u.value = amount;
+  }
 }

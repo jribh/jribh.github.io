@@ -317,6 +317,9 @@ async function initBeyondAnimation() {
         g.setAttribute('x1', v[0] + dx); g.setAttribute('y1', v[1] + dy);
         g.setAttribute('x2', v[2] + dx); g.setAttribute('y2', v[3] + dy);
       }
+      // The 3D scene's copies redraw (sceneText.js).
+      beyondBaseSvg.__drawn = (beyondBaseSvg.__drawn || 0) + 1;
+      prettyBaseSvg.__drawn = (prettyBaseSvg.__drawn || 0) + 1;
       // A light fade at the very start, so the first strokes don't pop.
       container.style.opacity = String(clamp01(p * 6));
       if (reveal >= 0.9) showTagline(true);

@@ -1446,8 +1446,10 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     left: 0;
     width: 100%;
     height: 100%;
-    /* Use solid black; JS controls element opacity for desired darkness */
-    background-color: #000;
+    /* A scrim, not a flat wash: deepest behind the middle of the screen, where the copy and the face are, and
+       lighter toward the edges, where the hair's glow frames the page. JS sets its opacity per section; the
+       scene itself also steps back there (sceneCalm.js). */
+    background: radial-gradient(120% 75% at 50% 48%, #000 0%, rgba(0, 0, 0, 0.82) 45%, rgba(0, 0, 0, 0.45) 100%);
     opacity: 0; /* JS sets to 0.5 for partial overlay */
     pointer-events: none;
     z-index: 2;
@@ -1510,6 +1512,16 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     z-index: 10000;
     opacity: 0;
     pointer-events: none;
+}
+
+/* The page's own copy (index.htm): black from the first paint, until main.js takes it over (and drops this
+   class). If the scripts never run, it lifts by itself so the page isn't left black. */
+.loading-overlay--boot {
+    opacity: 1;
+    animation: loading-boot-failsafe 0.6s ease 30s forwards;
+}
+@keyframes loading-boot-failsafe {
+    to { opacity: 0; visibility: hidden; }
 }
 
 .loading-overlay__content {
@@ -2932,7 +2944,9 @@ body.standalone-open .custom-cursor {
     .content-section[data-section="5"] .heading-h2 { font-size: 4em; }
     .content-section[data-section="5"] .section-content { padding: 0; grid-column: 1 / -1; }
     .work-subheader-text { font-size: 1.2em; }
-    .work-overlay--crafting { top: 0.4em; left: -0.3em; }
+    /* No room to its left here, as there is on desktop: it rides higher instead, over the top of MOBILE-FIRST
+       rather than across it, so it overlaps the line about as lightly as "and" and "for people" do theirs. */
+    .work-overlay--crafting { top: -0.15em; left: -0.3em; }
     .work-overlay--for-people { bottom: 0.4em; right: -0.3em; }
     
     /* Mobile: keep words side-by-side with 1em gap */
@@ -4589,8 +4603,9 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
 
 
 /* Section 2's words are drawn in the 3D scene (sceneText.js); the page's own copies keep their layout and
-   animations but aren't shown. Without the scene (no WebGL), the class never arrives and they show as usual. */
-.scene-text .content-section[data-section="2"] .section-content { opacity: 0; }
+   animations but aren't shown. Without the scene (no WebGL), the class never arrives and they show as usual.
+   visibility rather than opacity: hidden, the browser doesn't repaint their masked SVGs on every scroll frame. */
+.scene-text .content-section[data-section="2"] .section-content { visibility: hidden; }
 
 /* Eye lasers (eyeLasers.js): no text selection while firing, and the cursor stays white over the bright
    impact (its usual difference blend turns it black there). */

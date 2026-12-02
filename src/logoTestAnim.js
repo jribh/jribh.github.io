@@ -96,7 +96,10 @@ async function initLogoAnimation() {
     // Set up the logo SVG to match the loading overlay logo size
     logoSvg.setAttribute('width', '10em');
     logoSvg.setAttribute('height', 'auto');
-    logoSvg.style.cssText = 'display: block; filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.08));';
+    // The faint glow is a filter, redrawn on every frame of the drawing; phones skip it (it's barely visible on
+    // black, and it cost them frames while the page loads underneath).
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    logoSvg.style.cssText = coarse ? 'display: block;' : 'display: block; filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.08));';
 
     // Create a unique ID for the mask
     const maskId = 'logo-mask-' + Date.now();

@@ -38,6 +38,10 @@
 </head>
 <body>
 
+<!-- The loading screen, black from the first paint: main.js takes it over and adds the logo. Without it, the page
+     showed for a moment (EYE CANDY at the bottom of a phone's screen) before the scripts had loaded. -->
+<div class="loading-overlay loading-overlay--boot" aria-hidden="true"></div>
+
 <!-- Grid Guides Overlay (for development - remove or hide in production) -->
 <!-- <div class="grid-guides">
     <div class="grid-column"></div>

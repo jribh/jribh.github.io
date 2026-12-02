@@ -10,6 +10,11 @@
 // renderer that understands what those SVGs use (masks of stroked paths and gradient rects, gradient and
 // currentColor fills) — and lays the planes where the elements are on screen. If this never runs (no WebGL),
 // the page's own text stays visible.
+//
+// A copy is redrawn only when its drawing changes: the animations count their renders on the SVG element
+// (svg.__drawn, bumped by eyeCandyAnim.js and beyondSvgAnim.js), and the tagline is compared by its inline
+// style. Scrolling alone only moves the planes. (Redrawing and re-uploading all three on every scroll frame
+// cost phones frames in section 2.)
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
@@ -115,6 +120,14 @@ const frag = /* glsl */`
 
 // ---------------- A small SVG renderer for these SVGs ----------------
 
+// Parsed paths, by their d (the outlines never change, only how they're stroked and masked).
+const pathCache = new Map();
+function pathFor(d) {
+  let p = pathCache.get(d);
+  if (!p) { p = new Path2D(d); pathCache.set(d, p); }
+  return p;
+}
+
 function parseDash(value) {
   if (!value || value === 'none') return [];
   return String(value).split(/[\s,]+/).map(parseFloat).filter((n) => Number.isFinite(n) && n >= 0);
@@ -147,7 +160,7 @@ function drawMask(mctx, svg, mask) {
       const d = n.getAttribute('d');
       if (!d) continue;
       const stroke = n.style.stroke || n.getAttribute('stroke');
-      const p = new Path2D(d);
+      const p = pathFor(d);
       if (stroke && stroke !== 'none') {
         mctx.globalCompositeOperation = 'source-over';
         mctx.strokeStyle = '#fff';
@@ -186,7 +199,7 @@ function drawFills(ctx, svg, node, color) {
     if (!d) continue;
     const fill = p.getAttribute('fill') || 'black';
     ctx.fillStyle = fill === 'currentColor' ? color : (gradientFor(ctx, svg, fill, color) || fill);
-    ctx.fill(new Path2D(d), p.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero');
+    ctx.fill(pathFor(d), p.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero');
   }
 }
 
@@ -290,7 +303,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     mesh.frustumCulled = false;
     mesh.visible = false;
     textScene.add(mesh);
-    return { ...it, el: null, canvas, tex, own, mesh, sig: '', settle: 0 };
+    return { ...it, el: null, canvas, tex, own, mesh, sig: '' };
   });
 
   let enabled = false;
@@ -339,7 +352,6 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uFar.value = camera.far;
     const H = window.innerHeight;
     const pr = Math.min(2, renderer.getPixelRatio());
-    const y = window.smoothScroll?.scrollCurrent ?? window.scrollY;
     let any = false;
     for (const it of items) {
       if (!it.el || !it.el.isConnected) it.el = it.find();
@@ -352,15 +364,16 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       any = true;
       place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR));
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
-      const op = src ? parseFloat(getComputedStyle(src).opacity) : 1;
+      // The animations set opacity inline; reading that avoids a style recalculation per frame.
+      const op = src ? parseFloat(src.style.opacity !== '' ? src.style.opacity : getComputedStyle(src).opacity) : 1;
       it.mesh.material.uniforms.uOpacity.value = Number.isFinite(op) ? op : 1;
-      // Redraw only when something it shows may have changed — and for a few frames after, since the page's own
-      // animations update in their own frame callbacks, which may run after this one.
+      // Redraw only when what it shows has changed: its size, or its drawing (the SVGs' render count, the
+      // tagline's inline style). A change made after this frame's update is picked up on the next.
       const cw = Math.max(2, Math.round(r.width * pr)), ch = Math.max(2, Math.round(r.height * pr));
-      const sig = `${cw}x${ch}|${y.toFixed(1)}|${it.kind === 'text' ? el.style.cssText : ''}`;
-      if (sig !== it.sig) { it.sig = sig; it.settle = 3; }
-      if (it.settle <= 0) continue;
-      it.settle--;
+      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : el.__drawn;
+      const sig = `${cw}x${ch}|${drawn}`;
+      if (sig === it.sig) continue;
+      it.sig = sig;
       if (it.canvas.width !== cw || it.canvas.height !== ch) {
         it.canvas.width = cw; it.canvas.height = ch;
         it.tex.dispose(); // reallocate at the new size
