@@ -193,7 +193,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   }
 
   // How much glass here, and how far the scroll has brought it in front of everything (cover).
-  float base = gradientT * depthMask;
+  // Phones, behind copy (uWhole × uCalm): the pane is whole, everywhere alike. The landing screen's clear strip
+  // down the middle (gradientT) otherwise came back as the glass faded toward the contact form, as a vertical
+  // band through the centre of the blurred scene.
+  float base = mix(gradientT * depthMask, 1.0, uWhole * uCalm);
   float effectT = base;
   float cover = 0.0;
   if (scrollProgress > 0.001) {

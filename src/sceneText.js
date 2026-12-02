@@ -360,8 +360,11 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       const r = el.getBoundingClientRect();
       const onScreen = !!depth && r.width > 0 && r.bottom > -H * 0.1 && r.top < H * 1.1;
       it.mesh.visible = onScreen;
-      if (!onScreen) continue;
-      any = true;
+      // Drawn and uploaded a screen or two ahead (screen 1 for section 2's words), so the first scroll toward
+      // them doesn't also pay for drawing their canvases and uploading them to the GPU.
+      const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
+      if (!onScreen && !near) continue;
+      if (onScreen) any = true;
       place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR));
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
       // The animations set opacity inline; reading that avoids a style recalculation per frame.
@@ -383,9 +386,15 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       if (it.kind === 'svg') drawSvg(el, it.canvas, scratch);
       else drawText(el, it.canvas, pr);
       it.tex.needsUpdate = true;
+      if (!onScreen) renderer.initTexture(it.tex); // upload now, while it costs nothing visible
     }
     // Nothing on screen: skip the pass.
     pass.enabled = any;
+  }
+
+  /** Compiles the planes' shader ahead of their first appearance (main.js, under the loading screen). */
+  function prewarm() {
+    try { renderer.compile(textScene, camera); } catch {}
   }
 
   /** Where the text stands in depth (world z): what of the head is in front of it. */
@@ -394,5 +403,5 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  return { pass, setEnabled, update, setDepth };
+  return { pass, setEnabled, update, setDepth, prewarm };
 }

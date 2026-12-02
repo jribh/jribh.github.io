@@ -226,6 +226,8 @@ function tryStartStartupSequence() {
   // The scene starts rendering now (see animate). Its first frame compiles the shaders, which can hold a phone
   // for a moment: let it happen while the logo rests, then start the reveal two frames later, so the reveal's
   // first frames run smooth.
+  // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
+  sceneText.prewarm();
   requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
 }
 
@@ -243,6 +245,10 @@ let renderer = new THREE.WebGLRenderer({
 
 THREE.Cache.clear();
 
+// One three.js "frame" per animation frame (animate() resets it), not one per render() call. The scene is
+// rendered several times a frame (depth pass, the picture, the bloom's selection), and each new frame made
+// every skinned mesh of the head upload its skeleton again: ~17 texture uploads a frame instead of ~6.
+renderer.info.autoReset = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.setClearColor( 0x000000, 0 ); // the default
 renderer.shadowMap.enabled = true;
@@ -1546,6 +1552,9 @@ const PERF_FPS_RAISE_THRESHOLD = 65;       // must be at/above this to consider 
 const PERF_DEGRADE_MIN_DURATION = 4000;    // ms of continuous low perf before degrading
 const PERF_UPGRADE_MIN_DURATION = 6000;    // ms of sustained high perf before upgrading
 const PERF_CHANGE_DEBOUNCE = 1300;         // ms between any two changes
+// Phones settle faster, mostly during the intro, so the first scroll isn't the one that finds the limit.
+const PERF_DEGRADE_MIN_DURATION_TOUCH = 1500;
+const PERF_CHANGE_DEBOUNCE_TOUCH = 800;
 
 // EMA smoothing (~1s window). We'll derive alpha dynamically per frame.
 const EMA_WINDOW_SECONDS = 1.0;
@@ -1617,14 +1626,15 @@ function computeEffectivePixelRatio(){
 }
 
 function _effectiveDebounceMs(now){
-  return PERF_CHANGE_DEBOUNCE + (now < _postResumeDebounceUntil ? 700 : 0);
+  return (IS_TOUCH_DEVICE ? PERF_CHANGE_DEBOUNCE_TOUCH : PERF_CHANGE_DEBOUNCE) + (now < _postResumeDebounceUntil ? 700 : 0);
 }
 
 function attemptDegrade(now){
   if (now < _resumeGuardUntil) return; // downscales forbidden during guard
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
-  // First try effect quality
-  if (_effectQualityLevel < EFFECT_QUALITY_LEVELS.length - 1){
+  // First try effect quality. (Phones skip it: a tier only changes the glass's reed width, not what a frame
+  // costs, so stepping through the three tiers kept a struggling phone at full resolution for ~16s.)
+  if (!IS_TOUCH_DEVICE && _effectQualityLevel < EFFECT_QUALITY_LEVELS.length - 1){
     const prevTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
     _effectQualityLevel++;
     const newTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
@@ -1723,7 +1733,7 @@ function perfAdaptiveUpdate(delta){
   if (emaFPS < PERF_FPS_DROP_THRESHOLD){
     _lowPerfAccum += delta * 1000; // ms
     _highPerfAccum = 0;
-    if (_lowPerfAccum >= PERF_DEGRADE_MIN_DURATION){
+    if (_lowPerfAccum >= (IS_TOUCH_DEVICE ? PERF_DEGRADE_MIN_DURATION_TOUCH : PERF_DEGRADE_MIN_DURATION)){
       attemptDegrade(now);
       _lowPerfAccum = 0; // reset after change
     }
@@ -2572,6 +2582,7 @@ function animate() {
     requestAnimationFrame(animate);
     return;
   }
+  renderer.info.reset(); // a new frame for three.js (see autoReset above)
   // Adaptive performance update (hybrid DPR + effect tier)
   perfAdaptiveUpdate(delta);
     
