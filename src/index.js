@@ -180,32 +180,35 @@ function updateNavbarOnScroll(scrollY = null) {
 	if (smallLogo) { smallLogo.style.visibility = isHome ? 'hidden' : 'visible'; smallLogo.style.pointerEvents = isHome ? 'none' : 'auto'; }
 
 	// Where copy sits over the 3D scene, the scene steps back rather than being blacked out: it racks out of
-	// focus and its highlights settle (calm, drawn in the scene: sceneCalm.js), and a soft scrim, shaded more
-	// behind the middle of the screen than at its edges (#dark-overlay), takes it down the rest of the way, so
-	// the hair's glow still frames the copy.
-	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work and "what I craft":
-	// everywhere (work sits under the blur, so leaving it shows the calmed scene). Contact: on phones, for the form.
+	// focus (calm, drawn in the scene: sceneCalm.js; phones also settle its highlights a little), and a light scrim,
+	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
+	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
+	// under the blur). "What I craft": on phones, where its words stand over the head; side by side they flank it
+	// (craftWords.js), so leaving Work racks the head back into focus. Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;
 		let calm = 0, scrim = 0;
 		// Phones keep it light (main.js also eases the scene's own settling there): mostly the focus pull.
 		if (current.id === 'about') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.15 : 0; }
-		else if (current.id === 'work' || current.dataset.section === '4') { calm = 1; scrim = isMobile ? 0.2 : 0.5; }
+		else if (current.id === 'work') { calm = 1; scrim = 0.2; }
+		else if (current.dataset.section === '4') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.2 : 0; }
 		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
 		darkOverlay.classList.toggle('is-visible', scrim > 0);
 		darkOverlay.style.opacity = scrim;
 	}
 
-	// Progressive blur to black behind the work cards: it starts once the first card is above the middle of
-	// the screen, and lifts again as the end of the Work section (the big cats) scrolls away.
+	// Progressive blur to black behind the work cards. It rises a quarter to a third of a screen ahead of the first
+	// card, so the scene falls away under "Case Studies" before the card arrives, and lifts again the same way as
+	// the end of the section (the big cats) leaves. It starts with the card still a fifth of a screen below the
+	// bottom edge, about when the last of About's copy is in view.
 	const work = document.getElementById('work');
 	const firstCard = work && work.querySelector('.work-card-link');
 	if (work && firstCard) {
 		const cardTop = docTop(firstCard) - scrollY;
 		const workBottom = docTop(work) + work.offsetHeight - scrollY;
-		const enter = clamp01((vh * 0.45 - cardTop) / (vh * 0.55));
+		const enter = clamp01((vh * 1.2 - cardTop) / vh);
 		const exit = clamp01((vh - workBottom) / (vh * 0.9));
 		updateVeil(enter, exit);
 	}

@@ -34,6 +34,7 @@ const BLUR_MAX_VH = 0.045; // ≈40px on a 900px screen
 const PAD_OF_BLUR = 1.25;
 
 const vert = /* glsl */`
+  uniform vec2 uYToScreen;       // canvas y (0 top) → screen y: scale, offset (see canvasBox)
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -41,7 +42,7 @@ const vert = /* glsl */`
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     vScreen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
-    vYTop = 1.0 - vScreen.y; // 0 at the top of the screen, 1 at the bottom
+    vYTop = (1.0 - vScreen.y) * uYToScreen.x + uYToScreen.y; // 0 at the top of the screen, 1 at the bottom
   }
 `;
 // Blur: an average over a small disc, sampled on a golden-angle spiral turned per pixel, from a mip level that
@@ -282,6 +283,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     tDepth: { value: null }, uDepthTexel: { value: new THREE.Vector2(1, 1) },
     uNear: { value: camera.near }, uFar: { value: camera.far }, uTextDist: { value: camera.position.z - textZ },
     uBottomH: { value: BOTTOM_BLUR.height },
+    uYToScreen: { value: new THREE.Vector2(1, 0) },
   };
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
@@ -309,13 +311,18 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
   let enabled = false;
   const v = new THREE.Vector3();
 
-  /** Screen rect (CSS px), padded by pad px all round → the plane's place in front of the camera. */
-  const place = (it, r, pad) => {
-    const W = window.innerWidth, H = window.innerHeight;
-    v.set(((r.left + r.width / 2) / W) * 2 - 1, 1 - ((r.top + r.height / 2) / H) * 2, 0).unproject(camera);
+  /**
+   * Screen rect (CSS px), padded by pad px all round → the plane's place in front of the camera. Mapped into the
+   * canvas's own box (box), not the window: on portrait phones the canvas is taller than the screen (main.js
+   * handleResize) and keeps its size while the browser's toolbars come and go, so the window's height (which changes
+   * as they do, mid-scroll) put the words too low, stretched them, and made them jump as the toolbar moved.
+   */
+  const place = (it, r, pad, box) => {
+    const cx = (r.left + r.width / 2 - box.left) / box.width, cy = (r.top + r.height / 2 - box.top) / box.height;
+    v.set(cx * 2 - 1, 1 - cy * 2, 0).unproject(camera);
     it.mesh.position.set(v.x, v.y, textZ);
     const worldW = (camera.right - camera.left) / camera.zoom, worldH = (camera.top - camera.bottom) / camera.zoom;
-    it.mesh.scale.set(((r.width + 2 * pad) / W) * worldW, ((r.height + 2 * pad) / H) * worldH, 1);
+    it.mesh.scale.set(((r.width + 2 * pad) / box.width) * worldW, ((r.height + 2 * pad) / box.height) * worldH, 1);
     it.own.uPadUv.value.set(pad / (r.width + 2 * pad), pad / (r.height + 2 * pad));
   };
 
@@ -351,6 +358,10 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uNear.value = camera.near;
     shared.uFar.value = camera.far;
     const H = window.innerHeight;
+    const box = renderer.domElement.getBoundingClientRect();
+    if (!(box.width > 0 && box.height > 0)) { pass.enabled = false; return; }
+    // The blur band is measured on the screen; the shader knows where it is on the canvas.
+    shared.uYToScreen.value.set(box.height / H, box.top / H);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false;
     for (const it of items) {
@@ -365,7 +376,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
       if (!onScreen && !near) continue;
       if (onScreen) any = true;
-      place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR));
+      place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR), box);
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
       // The animations set opacity inline; reading that avoids a style recalculation per frame.
       const op = src ? parseFloat(src.style.opacity !== '' ? src.style.opacity : getComputedStyle(src).opacity) : 1;

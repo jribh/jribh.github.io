@@ -6,8 +6,11 @@ import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postproces
 // A reeded pane between the head and what's behind it. Each reed is a cylindrical lens: it shows a squeezed
 // copy of a strip of the scene wider than itself, centred on itself, so the bend runs smoothly across the whole
 // reed — features repeat from reed to reed and slanted edges break into a sawtooth, as in real fluted glass.
-// The seams are crisp but antialiased with a faint groove; the shading is gentle and multiplicative (a flat
-// dark background stays clean), and the sheen shows on bright content.
+// Between two reeds the surface rounds through a valley rather than meeting in a crease: there each reed's view
+// melts into its neighbour's, and the shading runs on smoothly from one to the next. The shading is gentle and
+// multiplicative (a flat dark background stays clean), and the sheen shows on bright content.
+// A whole number of reeds fits each half of the screen: a valley falls on the middle (where the pane splits) and
+// on both edges, so no reed is ever cut.
 //
 // The pane is also frosted, by an amount main.js sets from the scroll (light on the landing screen, deeper where
 // copy sits over the face). Frost is a real blur — read from a pyramid of blurred copies of the picture made
@@ -42,7 +45,8 @@ export const reededParams = {
   shade: 0.6,         // cylindrical shading across each reed (0..1)
   spec: 0.45,         // soft sheen on the lit side of each reed, over bright content (0..1)
   disp: 0.08,         // dispersion: share of the bend by which red and blue part
-  groove: 0.2,        // shadow in the valley between two reeds (0..1)
+  valley: 0.42,       // share of each half reed over which it melts into its neighbour (0 = a hard crease)
+  groove: 0.14,       // soft shadow in the valley between two reeds (0..1)
   // Frost: 0..1, set from the scroll each frame (main.js, frostForScroll)
   frost: 0.16,
   pebblePx: 3.4,      // size of the frosted surface's grain
@@ -55,7 +59,10 @@ export const reededParams = {
 function computeFluteWidthPx(params, canvasWidthPx){
   const w = Math.max(canvasWidthPx || 0, 1);
   const v = w * (Number(params.fluteWidth) || 1.15) / 100;
-  return Math.max(params.fluteMinPx || 9, Math.min(params.fluteMaxPx || 30, v));
+  const ideal = Math.max(params.fluteMinPx || 9, Math.min(params.fluteMaxPx || 30, v));
+  // Nudged so that whole reeds fill each half of the screen.
+  const half = w / 2;
+  return half / Math.max(1, Math.round(half / ideal));
 }
 
 const PYR_GLSL = /* glsl */ `
@@ -110,11 +117,17 @@ uniform float soft;
 uniform float shade;
 uniform float spec;
 uniform float disp;
+uniform float valley;
 uniform float groove;
 uniform float frost;
 uniform float pebblePx;
 uniform float uCalm; // the scene stepped back behind copy (see CALM below)
 uniform float uWhole; // 1 on phones: the pane comes in over both halves of the screen together, no split
+uniform float uFluteScale; // reed width × this (it breathes with the page: main.js, FLUTE_SCALES)
+// Where the pane stands once it has come in (scroll): 0 in front of everything, so it covers the face too (screens
+// 3 and Work); 1 at the landing and contact screens' depth, behind the face, so the face stays clear ("what I
+// craft" onward, side by side: main.js). Changed only under Work's veil, so the pane never passes through the face.
+uniform float uPaneBehind;
 ${PYR_GLSL}
 
 // Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
@@ -146,6 +159,8 @@ vec3 tap(vec2 p) { return GLASS_TEX(inputBuffer, clamp(p, vec2(0.0005), vec2(0.9
 // How far across its reed a point looks, for s in -1..1 across the reed: nearly linear, bending a little
 // harder toward the edges where the cylinder's surface turns away.
 float profile(float s) { return s * (1.0 + 0.4 * s * s) / 1.4; }
+// 0 on the reed, rising to 1 at the bottom of the valley between two reeds.
+float valleyAt(float s) { return smoothstep(1.0 - max(valley, 0.001), 1.0, abs(s)); }
 
 // The sharp image through the lens at b, a touch soft, with a little dispersion.
 vec3 through(vec2 b, float off, float softPx) {
@@ -179,6 +194,17 @@ vec2 pebble(vec2 p) {
   return (g + 0.5 * g2) * 0.55;
 }
 
+// What a point sees through a reed that bends its view by off px: the picture through the lens, frosted by a
+// (blurred by an amount that follows the frost: five pyramid steps at frost 1, so ~3px on the landing screen,
+// ~7px behind BEYOND PRETTY, ~14px over screen 3's face), or what's here already where that view is in front of
+// the pane.
+vec3 reedView(vec2 uv, vec3 here, float off, vec2 tip, float softPx, float a, float frontAmt) {
+  vec2 seen = vec2(uv.x + off / max(resolution.x, 1.0), uv.y) + tip;
+  vec3 c = through(seen, off, softPx);
+  if (a > 0.002) c = pyramid(c, seen, a * 5.0);
+  return mix(c, here, frontAt(seen) * frontAmt);
+}
+
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   float dist = abs(uv.x - 0.5);
   float gradientT = clamp((dist - gradientStop1Distance) / max(gradientStop2Distance - gradientStop1Distance, 0.001), 0.0, 1.0);
@@ -197,13 +223,18 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   // down the middle (gradientT) otherwise came back as the glass faded toward the contact form, as a vertical
   // band through the centre of the blurred scene.
   float base = mix(gradientT * depthMask, 1.0, uWhole * uCalm);
+  // Reeds are laid out from a valley in the middle of the screen, so the head sits symmetrically in them.
+  float fw = max(fluteWidthPx * uFluteScale, 4.0);
+  float k = (uv.x - 0.5) * resolution.x / fw;
   float effectT = base;
   float cover = 0.0;
   if (scrollProgress > 0.001) {
     float sm = smoothstep(0.0, 1.0, scrollProgress);
-    effectT = mix(base, 1.0, sm);
-    cover = sm;
-    if (splitScreenMode > 0.5 && uv.x >= splitScreenBoundary) {
+    effectT = mix(base, mix(1.0, depthMask, uPaneBehind), sm);
+    cover = sm * (1.0 - uPaneBehind);
+    // The split runs along the valley nearest the boundary, so it always falls between two whole reeds.
+    float splitK = floor((splitScreenBoundary - 0.5) * resolution.x / fw + 0.5);
+    if (splitScreenMode > 0.5 && k >= splitK) {
       // Phones (uWhole): the copy spans the screen, so the right half follows the left; split, it showed as a
       // vertical band right of the middle.
       float rsp = mix(rightSideProgress, 1.0, uWhole);
@@ -217,12 +248,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   }
 
   vec2 px = 1.0 / max(resolution, vec2(1.0));
-  float fw = max(fluteWidthPx, 4.0);
-  // Reeds are laid out from the middle of the screen, so the head sits symmetrically in them.
-  float k = (uv.x - 0.5) * resolution.x / fw + 0.5;
-  float t = fract(k);
-  float s = t * 2.0 - 1.0;
-  float seamPx = min(t, 1.0 - t) * fw;
+  float s = fract(k) * 2.0 - 1.0;
+  float v01 = valleyAt(s);
 
   float sp = clamp(scrollProgress, 0.0, 1.0);
   // The scroll strengthens the lens only a little: where the glass covers the face the copy sits on it.
@@ -236,42 +263,35 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float a = clamp(frost * effectT * mix(0.72, 1.0, smoothstep(0.08, 0.45, dist)), 0.0, 1.0);
   // The pebbled surface tips what each point sees by a pixel or two, more as the frost deepens.
   vec2 slope = pebble(uv * resolution / max(pebblePx, 1.0));
-  float off = profile(s) * lensPx;
-  vec2 seen = vec2(uv.x + off * px.x, uv.y) + slope * (0.3 + 1.5 * a) * px * edgeFade;
-
-  vec3 col = through(seen, off, softPx);
-  // Antialias the seam: within a pixel of it, blend in the same point seen through the next reed.
-  if (seamPx < 1.0) {
-    float sN = s > 0.0 ? s - 2.0 : s + 2.0;
-    vec3 nb = tap(vec2(uv.x + profile(sN) * lensPx * px.x, uv.y));
-    col = mix(col, nb, 0.5 * (1.0 - seamPx));
-  }
-
-  // Frost: the image through the lens, blurred by an amount that follows the frost (five pyramid steps at
-  // frost 1, so ~3px on the landing screen, ~7px behind BEYOND PRETTY, ~14px over screen 3's face).
-  if (a > 0.002) col = pyramid(col, seen, a * 5.0);
-
-  // What this reed looks at is in front of the pane: show what's behind the pane here instead.
+  vec2 tip = slope * (0.3 + 1.5 * a) * px * edgeFade;
+  // What this reed looks at may be in front of the pane: then show what's behind the pane here instead.
   // Not while the scene is calmed behind copy: the picture is out of focus then, and switching between the two
   // views along the head's sharp outline drew hard, stepped edges through the blur.
-  float front = frontAt(seen) * (1.0 - cover) * (1.0 - uCalm);
-  col = mix(col, inputColor.rgb, front);
+  float frontAmt = (1.0 - cover) * (1.0 - uCalm);
+
+  vec3 col = reedView(uv, inputColor.rgb, profile(s) * lensPx, tip, softPx, a, frontAmt);
+  // In the valley, the next reed's view comes in: half and half at the bottom, so there's no edge between them.
+  if (v01 > 0.004) {
+    float sN = s > 0.0 ? s - 2.0 : s + 2.0;
+    col = mix(col, reedView(uv, inputColor.rgb, profile(sN) * lensPx, tip, softPx, a, frontAmt), 0.5 * v01);
+  }
 
   // Less of the glass's own shading over the empty background.
   // Calmed, the lighter shading everywhere: quieter reeds behind copy, and no outline of the head in their shading.
   float bgMask = mix(smoothstep(bgDepthStart, bgDepthEnd, depthMeters), 1.0, uCalm);
   float matte = matteStrength * mix(1.0, matteBackground, bgMask);
 
-  // Shading: lit from the left, the reed's right side turns a little darker; a faint groove at each seam.
-  float lightT = smoothstep(0.0, 1.0, 0.5 - 0.5 * s);
+  // Shading: lit from the left, the reed's right side turns a little darker, easing back to even in the valley
+  // (where the surface is flat again), which holds a soft shadow.
+  float lightT = smoothstep(0.0, 1.0, 0.5 - 0.5 * s * (1.0 - v01));
   float shadeMul = mix(1.0 - 0.3 * shade, 1.0 + 0.05 * shade, lightT);
-  float grooveMul = 1.0 - groove * (1.0 - smoothstep(0.0, 1.5, seamPx));
+  float grooveMul = 1.0 - groove * v01;
   col *= mix(1.0, shadeMul * grooveMul, effectT * matte);
 
   // Sheen on the lit side of each reed, and glints off the pebbled grain: both read on bright content and fade
   // on dark (so the background never turns grey).
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float sheen = exp(-pow((s + 0.6) / 0.17, 2.0));
+  float sheen = exp(-pow((s + 0.5) / 0.22, 2.0));
   float specAmt = clamp(spec * effectT * matte * sheen * (0.03 + 0.65 * lum), 0.0, 1.0);
   col = 1.0 - (1.0 - col) * (1.0 - specAmt);
   vec3 n = normalize(vec3(slope * 0.9, 1.0));
@@ -360,11 +380,14 @@ export function createReededPass(camera){
       ['shade', new THREE.Uniform(p.shade)],
       ['spec', new THREE.Uniform(p.spec)],
       ['disp', new THREE.Uniform(p.disp)],
+      ['valley', new THREE.Uniform(p.valley)],
       ['groove', new THREE.Uniform(p.groove)],
       ['frost', new THREE.Uniform(p.frost)],
       ['pebblePx', new THREE.Uniform(p.pebblePx)],
       ['uCalm', new THREE.Uniform(0)],
       ['uWhole', new THREE.Uniform(0)],
+      ['uFluteScale', new THREE.Uniform(1)],
+      ['uPaneBehind', new THREE.Uniform(0)],
       ...pyramidUniforms(),
     ])
   });
@@ -412,6 +435,7 @@ export function updateReeded(effect, pass, partial){
     U.get('shade').value = p.shade;
     U.get('spec').value = p.spec;
     U.get('disp').value = p.disp;
+    U.get('valley').value = p.valley;
     U.get('groove').value = p.groove;
     U.get('pebblePx').value = p.pebblePx;
   }
@@ -504,6 +528,8 @@ export function updateGrain(effect, partial){
 // of focus (CALM.levels pyramid steps) and its tones settle: the exposure drops a little and the highlights
 // (white strands, the eyes) come down hardest, so nothing behind the type is brighter than it, while the
 // scene's colour stays. This takes the place of a flat black wash, which only took the scene away.
+// The tones settle on phones only (setPhoneLook): the glass's frost reads the pyramid, made before this pass, so
+// on desktop the settling showed only where the glass was fading out, as a grey veil.
 export const BOTTOM_BLUR = { height: 0.26, levels: 3.2 };
 export const CALM = {
   levels: 2.7,     // ≈10px of blur at full calm
@@ -565,6 +591,18 @@ export function setPhoneLook(bottomBlur, glass, { tone, whole }){
   if (t) t.value = tone;
   const w = glass?.uniforms.get('uWhole');
   if (w) w.value = whole;
+}
+
+/** The reeds' width × scale (main.js, each frame, from the scroll). */
+export function setGlassFluteScale(glass, scale){
+  const u = glass?.uniforms.get('uFluteScale');
+  if (u) u.value = scale;
+}
+
+/** Where the pane stands once it has come in: 0 in front of the face, 1 behind it (main.js, each frame). */
+export function setGlassPaneBehind(glass, amount){
+  const u = glass?.uniforms.get('uPaneBehind');
+  if (u) u.value = amount;
 }
 
 /** How far the scene steps back behind copy, 0..1 (main.js, each frame): the bottom blur and the glass. */

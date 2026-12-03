@@ -4,10 +4,11 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm, setPhoneLook } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
+import { createCraftWords } from './craftWords.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -393,7 +394,19 @@ function createGradientBackground() {
   uWashBottom: { value: new THREE.Color(0x3A0F20) },
   uWashFrom: { value: 9.0 },  // screen y (0 top, 1 bottom) of section 2's top edge
   uWashTo: { value: 9.0 },    // ... and of section 3's
-  uWashSoft: { value: 0.45 }  // half-width of the soft edges, in screen heights
+  uWashSoft: { value: 0.45 }, // half-width of the soft edges, in screen heights
+  // "What I craft" gets section 2's colour the same way (updateCraftWash), much darker, so the words cut out of
+  // the glass hold their own against it.
+  uWash2Top: { value: new THREE.Color(0x5A1A2B) },
+  uWash2Bottom: { value: new THREE.Color(0x1C0710) },
+  uWash2From: { value: 9.0 },
+  uWash2To: { value: 9.0 },
+  // The washes' warm heart: a soft amber light behind the head, which grows out of the red glow at the bottom
+  // middle (uGlow) as a wash comes in and sinks back into it as it leaves (updateWashHalo).
+  uHaloColor: { value: new THREE.Color(0xF4A64A) },
+  uHalo: { value: 0.0 },
+  uHaloCenter: { value: new THREE.Vector2(0.5, 0.25) },
+  uHaloRadius: { value: 0.1 }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -429,6 +442,14 @@ function createGradientBackground() {
   uniform float uWashFrom;
   uniform float uWashTo;
   uniform float uWashSoft;
+  uniform vec3 uWash2Top;
+  uniform vec3 uWash2Bottom;
+  uniform float uWash2From;
+  uniform float uWash2To;
+  uniform vec3 uHaloColor;
+  uniform float uHalo;
+  uniform vec2 uHaloCenter;
+  uniform float uHaloRadius;
   varying float vScreenY;
 
       // Colour mixes in OKLab, so navy to wine passes through clean, even tones rather than a grey-purple dip.
@@ -453,6 +474,14 @@ function createGradientBackground() {
                           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
       }
 
+      // A wash of colour between two very soft edges (from, to: screen y, 0 top, 1 bottom).
+      vec3 applyWash(vec3 col, vec3 top, vec3 bottom, float from, float to, float ys) {
+        float inWash = smoothstep(from - uWashSoft, from + uWashSoft, ys) * (1.0 - smoothstep(to - uWashSoft, to + uWashSoft, ys));
+        if (inWash < 0.001) return col;
+        vec3 wash = mix(top, bottom, smoothstep(-0.05, 1.05, ys));
+        return fromOklab(mix(toOklab(col), toOklab(wash), inWash));
+      }
+
       vec3 screenBlend(vec3 base, vec3 over){
         return 1.0 - (1.0 - base) * (1.0 - over);
       }
@@ -465,16 +494,21 @@ function createGradientBackground() {
         // again as section 3's top edge comes up after it. Both edges are very soft, so it reads as the colour
         // of the light changing, not as a band. Lighter at the top of the screen, deep at the bottom.
         float ys = vScreenY;
-        float inWash = smoothstep(uWashFrom - uWashSoft, uWashFrom + uWashSoft, ys)
-                     * (1.0 - smoothstep(uWashTo - uWashSoft, uWashTo + uWashSoft, ys));
-        if (inWash > 0.001) {
-          vec3 wash = mix(uWashTop, uWashBottom, smoothstep(-0.05, 1.05, ys));
-          col = fromOklab(mix(toOklab(col), toOklab(wash), inWash));
+        col = applyWash(col, uWashTop, uWashBottom, uWashFrom, uWashTo, ys);
+        col = applyWash(col, uWash2Top, uWash2Bottom, uWash2From, uWash2To, ys);
+        float aspect = max(uResolution.x, 1.0) / max(uResolution.y, 1.0);
+
+        // The washes' warm heart, a soft disc of amber behind the head.
+        if (uHalo > 0.001) {
+          vec2 ph = vUv - uHaloCenter;
+          ph.x *= aspect;
+          float mh = 1.0 - smoothstep(0.0, max(uHaloRadius, 1e-4), length(ph));
+          mh = mh * mh * (3.0 - 2.0 * mh);
+          col = fromOklab(mix(toOklab(col), toOklab(uHaloColor), mh * uHalo));
         }
 
         // Circular blur gradient (aspect-correct) as a red glow behind the head (center-bottom)
         vec2 p = vUv - uGlowCenter;
-        float aspect = max(uResolution.x, 1.0) / max(uResolution.y, 1.0);
         p.x *= aspect;
         float d = length(p);
         float m = 1.0 - smoothstep(0.0, max(uGlowRadius, 1e-4), d); // 1 at center -> 0 at radius
@@ -563,20 +597,64 @@ function updateSection2Wash() {
   const U = _bgGrad.material.uniforms;
   U.uWashFrom.value = from;
   U.uWashTo.value = to;
-  // How much of the screen is washed, weighted to its middle, where the head is: the lights follow it.
+  // Its warm heart comes up as screen 2 arrives and sinks back as the wash leaves.
+  const halo = _smooth(sections[1].offsetTop - 0.85 * vh, sections[1].offsetTop - 0.05 * vh, y) * (1 - k);
+  const craft = updateCraftWash(y, vh);
+  updateWashHalo(halo, craft.halo);
+  updateWashLighting(washAmount(from, to), craft.amount);
+}
+
+// The washes' warm heart (see the gradient shader): it grows out of the red glow at the bottom middle, rising to
+// sit behind the head and opening out, and on the way out shrinks back down into that glow, where the light was
+// all along, rather than sweeping off with the wash. a: section 2, b: "what I craft" (darker, as its wash is).
+const HALO = { from: [0.5, 0.25], to: [0.5, 0.57], r0: 0.08, r1: 0.42, strength: 0.58 };
+// Amber rather than orange, so it reads as a warmer light in the wine rather than more of the red.
+const _haloS2 = new THREE.Color(0xF4A64A), _haloCraft = new THREE.Color(0x8F6127);
+function updateWashHalo(a, b) {
+  const U = _bgGrad.material.uniforms;
+  const e = Math.max(a, b);
+  U.uHalo.value = HALO.strength * e;
+  U.uHaloColor.value.copy(a >= b ? _haloS2 : _haloCraft);
+  U.uHaloCenter.value.set(HALO.from[0], HALO.from[1] + (HALO.to[1] - HALO.from[1]) * e);
+  U.uHaloRadius.value = HALO.r0 + (HALO.r1 - HALO.r0) * e;
+}
+
+// How much of the screen a wash covers, weighted to its middle, where the head is: the lights follow it.
+function washAmount(from, to) {
   let amount = 0;
   for (const ys of [0.3, 0.45, 0.6, 0.75]) {
     amount += _smooth(from - WASH_SOFT, from + WASH_SOFT, ys) * (1 - _smooth(to - WASH_SOFT, to + WASH_SOFT, ys));
   }
-  updateWashLighting(amount / 4);
+  return amount / 4;
 }
 
-// The light in the room follows section 2's wash: as the background turns rose-wine, the soft fills that stand
-// for the room's light (the sky of the hemisphere light, the two neutral overhead spots) warm toward it and the
-// hemisphere's ground picks up a little of its colour, so the face reflects the room it's in. The cool top
+// "What I craft", between the black of the Work section and the dark contact screen: section 2's colour, darker.
+// As the veil behind Work (backgroundVeil.js) lifts from below, the scene it uncovers is still dark; the colour
+// follows, rising from the bottom of the screen from when the section's top is most of a screen down until the
+// copy is centred, and its warm heart with it. It leaves as section 2's does, darkness rising from the bottom,
+// between the copy starting to scroll off and contact taking over the screen, the heart sinking back.
+function updateCraftWash(y, vh) {
+  const craft = document.querySelector('.content-section[data-section="4"]');
+  const contact = document.getElementById('contact');
+  if (!craft || !contact) return { amount: 0, halo: 0 };
+  const rest = craft.offsetTop + craft.offsetHeight / 2 - vh / 2; // the copy centred
+  const kIn = _smooth(craft.offsetTop - 0.85 * vh, Math.max(craft.offsetTop - 0.85 * vh + 1, rest), y);
+  const k = _smooth(rest + 0.15 * vh, contact.offsetTop + 0.05 * vh, y);
+  const from = (1 + WASH_SOFT) - kIn * (1 + 2 * WASH_SOFT);
+  const to = (1 + WASH_SOFT) - k * (1 + 2 * WASH_SOFT);
+  const U = _bgGrad.material.uniforms;
+  U.uWash2From.value = from;
+  U.uWash2To.value = to;
+  return { amount: washAmount(from, to), halo: kIn * (1 - k) };
+}
+
+// The light in the room follows the washes: as the background turns rose-wine (a: section 2, b: "what I craft",
+// darker, so the light turns less), the soft fills that stand for the room's light (the sky of the hemisphere light, the two neutral
+// overhead spots) shift toward it and the hemisphere's ground picks up a little of its colour, so the face
+// reflects the room it's in. The cool top
 // spot and the red key lights stay as they are, so the face keeps its blue-against-red modelling.
 const _washTints = [];
-function updateWashLighting(a) {
+function updateWashLighting(a, b) {
   if (!_washTints.length) {
     if (typeof hemLight === 'undefined') return;
     _washTints.push(
@@ -586,7 +664,8 @@ function updateWashLighting(a) {
       { c: overheadNeutralSpot.color, base: overheadNeutralSpot.color.clone(), tint: new THREE.Color(0xb87487), amt: 0.85 },
     );
   }
-  for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, _clamp01(a) * t.amt);
+  const w = _clamp01(Math.max(_clamp01(a), 0.5 * _clamp01(b)));
+  for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, w * t.amt);
 }
 
 // Update gradient colors based on scroll progress
@@ -1187,32 +1266,23 @@ let _headLookStartMs = 0;
 let _headLookInitialCoords = null;
 
 // --- Scroll look ---
-// From screen 1 to screen 2 the head turns a little toward the top right, and from screen 2 to screen 3 it
-// comes back to face the viewer, following the scroll. It is a layer of its own on top of the cursor look:
-// the cursor look keeps its own damped state, and the two are added when written to the bone. So moving the
-// mouse never fights the scroll (and vice versa), and the head still turns when the mouse is idle.
-const SCROLL_LOOK_RIGHT_DEG = 10;   // at screen 2 (the cursor look reaches 25° at the screen edge)
-const SCROLL_LOOK_UP_DEG    = 5;    // at screen 2 (the cursor look reaches 12.5° at the top edge)
-const SCROLL_LOOK_TAU       = 0.16; // s: rounds off the corners of the scroll mapping and native touch scroll
+// The head takes a pose of its own on every screen and turns from one to the next as the page scrolls between
+// them, on every device. It is a layer of its own on top of the cursor look (desktop): the cursor look keeps its
+// own damped state, and the two are added when written to the bone. So moving the mouse never fights the scroll
+// (and vice versa), and the head still turns when the mouse is idle.
+const SCROLL_LOOK_TAU = 0.16; // s: rounds off the corners of the scroll mapping and native touch scroll
 const _reduceMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const _scrollLook = { x: 0, y: 0, z: 0 };            // offset added to the bone this frame
 const _cursorLook = { x: Math.PI / 2, y: 0, z: 0 };   // the cursor look's own (damped) rotation
 
-/** 0 at screen 1, 1 at screen 2, 0 again at screen 3, eased at both ends. */
-function scrollLookAmount() {
-  const p = currentScrollProgress; // 0 → 1/3: screen 1 → 2; 1/3 → 2/3: screen 2 → 3
-  const t = _clamp01(p <= 1 / 3 ? p * 3 : 1 - (p - 1 / 3) * 3);
-  return t * t * (3 - 2 * t);
-}
-
-// Touch devices have no cursor look, so the head takes a pose of its own on every screen and turns from one
-// to the next as the page scrolls between them: [right, up] in degrees, per .content-section in page order
-// (home, eye candy, about, work, what I craft, contact). Small, alternating turns, as the first one (screen
-// 1 → 2) has always been. It holds while a section rests and turns over the screen before the next one.
-const TOUCH_LOOK_POSES = [[0, 0], [10, 5], [-7, -2], [5, 2], [-6, 4], [5, -4]];
+// [right, up] in degrees, per .content-section in page order (home, eye candy, about, work, what I craft,
+// contact). Small, alternating turns, as the first one (screen 1 → 2) has always been; the cursor look reaches
+// 25° at the screen's edge. It holds while a section rests and turns over the screen before the next one. "What
+// I craft" faces straight on, lifted a little, so its hair falls evenly between the words either side.
+const SCROLL_LOOK_POSES = [[0, 0], [10, 5], [-7, -2], [5, 2], [0, 4], [5, -4]];
 let _poseTops = null;
 let _poseTopsAt = -1e9;
-function touchScrollLook() {
+function sectionScrollLook() {
   const now = performance.now();
   if (now - _poseTopsAt > 500) { // section positions (layout can change after load)
     _poseTopsAt = now;
@@ -1220,8 +1290,8 @@ function touchScrollLook() {
       let t = 0; for (let n = el; n; n = n.offsetParent) t += n.offsetTop || 0; return t;
     });
   }
-  const y = window.scrollY || 0, vh = window.innerHeight;
-  const P = TOUCH_LOOK_POSES;
+  const y = getCurrentScrollPosition() || 0, vh = window.innerHeight;
+  const P = SCROLL_LOOK_POSES;
   let pose = P[0];
   for (let i = 1; i < Math.min(_poseTops.length, P.length); i++) {
     const end = _poseTops[i], start = Math.max(_poseTops[i - 1], end - vh);
@@ -1239,14 +1309,10 @@ function touchScrollLook() {
 function updateScrollLook(dt) {
   let right, up;
   if (_reduceMotionMQ?.matches) { right = 0; up = 0; }
-  else if (IS_TOUCH_DEVICE) {
-    const [r, u] = touchScrollLook();
+  else {
+    const [r, u] = sectionScrollLook();
     right = THREE.MathUtils.degToRad(r);
     up = THREE.MathUtils.degToRad(u);
-  } else {
-    const s = scrollLookAmount();
-    right = THREE.MathUtils.degToRad(SCROLL_LOOK_RIGHT_DEG) * s;
-    up = THREE.MathUtils.degToRad(SCROLL_LOOK_UP_DEG) * s;
   }
   // Same mapping as the cursor look in moveJoint(): right turns Y by -1/2.5 and Z by -1; up lowers X.
   const a = 1 - Math.exp(-Math.min(Math.max(dt || 0, 0), 0.05) / SCROLL_LOOK_TAU);
@@ -2066,6 +2132,30 @@ function frostForScroll(p) {
   return FROST_KEYS[FROST_KEYS.length - 1][1];
 }
 
+// "What I craft" side by side: its words flank the face (styles.css, the same query).
+const _craftSideBySide = window.matchMedia('(min-width: 769px) and (min-aspect-ratio: 6/5)');
+
+// The reeds' width breathes with the page: × this, per .content-section in order (home, eye candy, about, work,
+// what I craft, contact). A little wider behind EYE CANDY and BEYOND PRETTY, back to the landing screen's for the
+// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft", whose
+// words are cut out of the glass, and back for contact. It holds while a section rests and changes over the
+// scroll between two (eased), so the glass seems to settle into each screen rather than switch.
+const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92, 1.32, 1.0];
+function fluteScaleForScroll(y, sections, vh) {
+  let prev = null;
+  for (let i = 0; i < sections.length && i < FLUTE_SCALES.length; i++) {
+    const top = sections[i].offsetTop, last = top + Math.max(0, sections[i].offsetHeight - vh);
+    const v = FLUTE_SCALES[i];
+    if (prev && y < top) {
+      const t = _clamp01((y - prev.at) / Math.max(1, top - prev.at));
+      return prev.v + (v - prev.v) * t * t * (3 - 2 * t);
+    }
+    if (y <= last) return v;
+    prev = { at: last, v };
+  }
+  return prev ? prev.v : 1;
+}
+
 function getGlassModeForProgress(scrollProgress) {
   
   if (scrollProgress <= 1/3) {
@@ -2255,16 +2345,15 @@ function handleScroll() {
   // Trigger effects once section 6 comes into view (binary on/off)
   const inSection6 = scrollY >= (section5End - window.innerHeight * 0.4);
   
-  // Reeded glass removal: Start fading out earlier and over a longer distance
-  // Start removing glass 1.5 viewports before section 5 ends
-  // Complete removal over 1.8 viewports (well before model starts moving)
-  const glassRemovalStart = section5End - (window.innerHeight * 1.5);
-  const glassRemovalDistance = window.innerHeight * 1.8;
-  
-  let glassRemovalProgress = 0;
-  if (scrollY >= glassRemovalStart) {
-    glassRemovalProgress = Math.min((scrollY - glassRemovalStart) / glassRemovalDistance, 1.0);
-  }
+  // The glass stays whole through "what I craft" (its words stand over it: craftWords.js), and gives way to the
+  // landing screen's light glass only once they've scrolled off, on the way to contact. Side by side, it stands
+  // behind the face from the end of Work on, as on the contact screen; the change is made under Work's veil, where
+  // the scene is out of focus and the glass covers it all alike, so the pane never sweeps through the face.
+  const vh = window.innerHeight;
+  const craftRest = section5Start + sections[4].offsetHeight / 2 - vh / 2;
+  const glassRemovalStart = craftRest + 0.5 * vh;
+  const glassRemovalProgress = _smooth(glassRemovalStart, Math.max(glassRemovalStart + 1, section5End + 0.3 * vh), scrollY);
+  const paneBehind = _craftSideBySide.matches ? _smooth(section5Start - 1.5 * vh, section5Start - 1.1 * vh, scrollY) : 0;
   
   // Update reeded glass effects
   if (_reedEffect) {
@@ -2273,13 +2362,17 @@ function handleScroll() {
     const effectiveProgress = glassModeConfig.effectProgress * (1 - glassRemovalProgress);
     setReededScrollProgress(_reedEffect, effectiveProgress);
     
-    // Also fade out split screen mode gradually
+    // Split-screen mode ends with the glass
     const effectiveSplitScreen = glassRemovalProgress < 1 ? glassModeConfig.splitScreen : false;
-    const effectiveRightProgress = glassModeConfig.rightSideProgress * (1 - glassRemovalProgress);
+    // The right half's own progress stays put: it scales effectiveProgress, so fading it as well took the glass
+    // off the right half sooner than the left, which showed as a grey veil over that half.
+    const effectiveRightProgress = glassModeConfig.rightSideProgress;
     
     setReededScrollRefractionMultiplier(_reedEffect, scrollRefractionMultiplier);
     setReededSplitScreenMode(_reedEffect, effectiveSplitScreen, glassModeConfig.boundary, effectiveRightProgress);
     setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
+    setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, sections, vh));
+    setGlassPaneBehind(_reedEffect, paneBehind);
   }
   
   // Update gradient background colors
@@ -2335,10 +2428,10 @@ function handleScroll() {
 
 // Section 6 (LET'S TALK): the scene slides right and the head turns a little, as if the camera orbits.
 // Time-based, so it runs at the same pace on any screen (it used to step a fixed amount per frame, which ran
-// twice as fast on a 120 Hz screen). The move follows a slow sine in-out over S6_DURATION, then a light
-// smoothing, so a change of direction part-way rounds off instead of snapping.
-const S6_DURATION = 1.2;   // s for the whole move
-const S6_SMOOTH = 0.18;    // s, time constant of the final smoothing
+// twice as fast on a 120 Hz screen). The move follows a sine in-out over S6_DURATION, then a light smoothing,
+// so a change of direction part-way rounds off instead of snapping.
+const S6_DURATION = 0.6;   // s for the whole move
+const S6_SMOOTH = 0.09;    // s, time constant of the final smoothing
 let s6Linear = 0;          // 0..1 at a steady pace toward the target
 let s6Value = 0;           // eased and smoothed: what's applied
 let s6LastMs = 0;
@@ -2418,6 +2511,15 @@ let _bottomBlurEffect = null;
 const sceneText = createSceneText({ camera, renderer, getDepthTarget: () => animate._depthRT || null });
 composer.addPass(sceneText.pass);
 sceneText.setEnabled(true);
+
+// "What I craft": its words, flat, drawn after the glass, blurring toward the screen's edges (craftWords.js).
+const craftWords = createCraftWords({
+  camera, renderer,
+  getDepthTarget: () => animate._depthRT || null,
+  getScroll: getCurrentScrollPosition,
+});
+composer.addPass(craftWords.pass);
+
 
 // Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
 // over the 10vh before screen 3 is halfway up the screen.
@@ -2675,12 +2777,14 @@ function animate() {
 
   // Section 2's words: place and redraw them (they're drawn after the glass, against this depth).
   sceneText.update();
+  craftWords.update();
 
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   setSceneCalm(stepSceneCalm(delta), _bottomBlurEffect, _reedEffect);
-  // Phones (single column, as index.js decides): a much lighter darkening, and no split in the glass.
+  // Phones (single column, as index.js decides): a light settling of the tones, and no split in the glass.
+  // Desktop: the focus pull alone, with no darkening.
   const phoneLayout = window.innerWidth <= 768;
-  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 : 1, whole: phoneLayout ? 1 : 0 });
+  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 : 0, whole: phoneLayout ? 1 : 0 });
 
   // Feed depth texture to reeded shader
   if (_reedEffect) {

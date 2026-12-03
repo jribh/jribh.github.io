@@ -40,6 +40,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
 | `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
 | `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs) |
+| `src/craftWords.js` | "What I craft" (section 4): its five lines drawn after the glass in BEYOND PRETTY's colours, flanking the face side by side (one column: over it), blurring progressively toward the screen's top and bottom |
 | `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
 | `src/projects.js` | Project list: order, links, transition colours |
 | `src/projectRouter.js`, `src/pageTransition.js` | Projects open in an overlay over the home page, with a blinds transition |
