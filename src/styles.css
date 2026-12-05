@@ -4738,3 +4738,196 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .wc-reveal .work-card-mobile-sub { transition-delay: 60ms; }
     .wc-reveal .work-card-mobile-meta { transition-delay: 120ms; }
 }
+
+/* ------------------------------------------------------------------------------------------------
+   Hero identity (the page's h1): name and role as an instrument label in the top-left corner.
+   It comes into focus with the bottom bar at the end of the intro (main.js adds .is-in, or the
+   startup-done event does), and scrolls away with the hero.
+   ------------------------------------------------------------------------------------------------ */
+.hero-id {
+    position: absolute;
+    top: 34px;
+    left: calc(clamp(16px, 2.6vw, 36px) + 28px);
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--font-body);
+    font-weight: 500;
+    pointer-events: none;
+    z-index: 2;
+}
+.hero-id__name {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 14px;
+    line-height: 1;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+    margin-bottom: 4px;
+}
+/* The red block from the logo's "i" */
+.hero-id__name::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: var(--primary-main);
+    flex: none;
+}
+.hero-id__role {
+    font-size: 13px;
+    line-height: 1.35;
+    letter-spacing: 0.02em;
+    color: rgb(255 255 255 / 0.78);
+    padding-left: 16px;
+}
+.hero-id__role--muted { color: rgb(255 255 255 / 0.56); }
+
+.hero-id > span {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translateY(6px);
+    transition: opacity 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.hero-id.is-in > span { opacity: 1; filter: none; transform: none; }
+.hero-id.is-in > span:nth-child(2) { transition-delay: 80ms; }
+.hero-id.is-in > span:nth-child(3) { transition-delay: 160ms; }
+
+@media (max-width: 900px) {
+    .hero-id { left: 20px; top: calc(20px + env(safe-area-inset-top, 0px)); }
+    .hero-id__role { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .hero-id > span { filter: none; transform: none; transition: opacity 0.4s linear; }
+}
+
+/* The frame-rate readout is a tool for development: it shows only with ?debug in the URL. */
+html:not(.debug) .performance-hud { display: none !important; }
+
+/* ------------------------------------------------------------------------------------------------
+   Keyboard: a skip link first, and one focus style for everything (the accent ring, offset like a
+   lens' edge). Elements with their own focus treatment keep it.
+   ------------------------------------------------------------------------------------------------ */
+.skip-link {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    z-index: 100000;
+    padding: 12px 18px;
+    background: var(--primary-main);
+    color: #000;
+    font: 700 13px/1 var(--font-body);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    text-decoration: none;
+    transform: translate(-50%, -160%);
+    transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.skip-link:focus-visible { transform: translate(-50%, 0); outline: 2px solid #fff; outline-offset: 3px; }
+#content:focus { outline: none; }
+
+:where(a, button, input, textarea, select, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--primary-main);
+    outline-offset: 3px;
+}
+
+.sr-only {
+    position: absolute !important;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ------------------------------------------------------------------------------------------------
+   Colophon: how the site was made, as labelled rows under a hairline, closed by the voice line.
+   ------------------------------------------------------------------------------------------------ */
+.contact-footer.colophon {
+    margin-top: clamp(64px, 9vh, 112px);
+    gap: 0;
+    width: 100%;
+    max-width: 30rem;
+    font-family: var(--font-body);
+}
+.colophon__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.22);
+}
+.colophon__title,
+.colophon__year {
+    margin: 0;
+    font: 700 12px/1 var(--font-body);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--text-primary);
+}
+.colophon__year { color: rgb(255 255 255 / 0.6); font-weight: 600; }
+.colophon__rows { margin: 0; }
+.colophon__row {
+    display: grid;
+    grid-template-columns: 6.5rem 1fr;
+    gap: 16px;
+    padding: 14px 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+}
+.colophon__row dt {
+    font: 600 11px/1.6 var(--font-body);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.56);
+    padding-top: 2px;
+}
+.colophon__row dd {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: rgb(255 255 255 / 0.88);
+}
+.colophon__links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.colophon .contact-footer__link {
+    margin: 0;
+    padding: 2px 0;
+    color: var(--primary-light);
+    background: linear-gradient(currentColor, currentColor) 0 100% / 100% 1px no-repeat;
+}
+/* The underline runs out to the right and draws back in from the left */
+@media (hover: hover) {
+    .colophon .contact-footer__link:hover { color: var(--primary-lightest); animation: colophon-line 0.7s cubic-bezier(0.65, 0, 0.35, 1); }
+}
+@keyframes colophon-line {
+    0%   { background-size: 100% 1px; background-position: 100% 100%; }
+    45%  { background-size: 0% 1px;   background-position: 100% 100%; }
+    55%  { background-size: 0% 1px;   background-position: 0 100%; }
+    100% { background-size: 100% 1px; background-position: 0 100%; }
+}
+.colophon .contact-footer__link:active { color: var(--primary-main); }
+.colophon__thanks {
+    margin: 28px 0 0;
+    font-family: var(--font-heading-serif);
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(28px, 2.4vw, 36px);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+}
+@media (max-width: 768px) {
+    .contact-footer.colophon { max-width: none; margin-top: 72px; }
+    .colophon__row { grid-template-columns: 5.75rem 1fr; gap: 12px; }
+    .colophon__row dd { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .colophon .contact-footer__link:hover { animation: none; }
+}
+/* Phones: below the blurred top band (.top-edge-fade, 112px), above the hair */
+@media (width <= 768px) and (hover: none) and (pointer: coarse) {
+    .hero-id { top: calc(env(safe-area-inset-top, 0px) + 116px); }
+}

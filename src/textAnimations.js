@@ -33,6 +33,8 @@ class TextAnimations {
   }
 
   setupSplits() {
+    // Reduced motion: every line is simply there, nothing waits for the scroll to reveal it.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // ========== SECTION 2 ANIMATIONS ==========
     const section2 = document.querySelector('[data-section="2"]');
     if (section2) {

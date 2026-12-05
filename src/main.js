@@ -3036,6 +3036,8 @@ async function startStartupSequence(){
     duration: 1.2, // in seconds
     ease: 'power2.out' 
   }, 'navReveal');
+  // The hero's name and role come into focus with the bottom bar
+  tl.call(() => document.querySelector('.hero-id')?.classList.add('is-in'), null, 'navReveal+=0.4');
   // Performance HUD fades in in parallel with bottom bar
   if (perfHudEl) {
     tl.to(perfHudEl, {
@@ -3131,6 +3133,7 @@ async function startStartupSequence(){
   startupActive = false;
   // Lets the router scroll back to a project card once the intro (which pins the page to the top) is over.
   window.__startupDone = true;
+  document.querySelector('.hero-id')?.classList.add('is-in');
   window.dispatchEvent(new Event('portfolio:startup-done'));
   
   // Stop logo animation loop now that startup is complete
