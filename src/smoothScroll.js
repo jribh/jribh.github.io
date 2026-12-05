@@ -365,6 +365,7 @@ class SmoothScroll {
     if (document.body.scrollTop) document.body.scrollTop = 0;
     if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
     if (!window.__startupDone) return; // never scroll during the intro
+    if (el.getAttribute('tabindex') === '-1') return; // a programmatic target (skip link): its own scroll handles it
     let top = 0;
     for (let n = el; n && n !== this.content; n = n.offsetParent) top += n.offsetTop || 0;
     const h = el.offsetHeight || 0;

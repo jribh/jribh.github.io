@@ -4931,3 +4931,5 @@ html:not(.debug) .performance-hud { display: none !important; }
 @media (width <= 768px) and (hover: none) and (pointer: coarse) {
     .hero-id { top: calc(env(safe-area-inset-top, 0px) + 116px); }
 }
+
+#about:focus { outline: none; }
