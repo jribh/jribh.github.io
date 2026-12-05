@@ -2781,7 +2781,7 @@ function animate() {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
-      if (eyeMoments) eyeMoments.update(delta, { laser: laserBoost, startup: startupActive });
+      if (eyeMoments) eyeMoments.update(delta, { laser: laserBoost, startup: startupActive, scrollY: getCurrentScrollPosition() });
       if (faceRig) faceRig.update();
       const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost) * (faceRig ? faceRig.glow : 1);
       
