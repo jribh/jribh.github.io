@@ -47,9 +47,6 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/sideRail.js`, `src/homeRail.js` | Side strips |
 | `src/styles.css`, `src/cursor.css` | Styles; design tokens are in `:root` |
 | `case-studies/nexus/` | Nexus article, built to `dist/nexus/` and prerendered |
-| `404.htm` | The not-found page (GitHub Pages serves `404.html` for any missing path, so it uses `<base href="/">`) |
-| `public/` | Copied into `dist/` as is: `og-image.jpg` (1200x630), `robots.txt`, `sitemap.xml` |
-| `DESIGN.md` | Brief, concept, design system and the Awwwards work list |
 
 ## 3D scene (`src/main.js`)
 
@@ -82,9 +79,6 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - `three` (0.130.0) and `postprocessing` (6.29.3) are pinned. Don't upgrade them as a side effect.
 - Adding or reordering a project means updating both `index.htm` and `src/projects.js`.
 - The contact form sends real email through EmailJS (`src/contactForm.js`). Don't submit it while testing.
-- The hero's `<h1>` (`.hero-id`) is the page's only h1. Section headings are h2.
-- The frame-rate HUD shows only with `?debug` in the URL.
-- On desktop the page is a transformed layer, so `smoothScroll.js` scrolls to keyboard focus itself (`onFocusIn`).
 
 **Nexus**
 - The article imports the portfolio's `src/cursor.js`, so cursor changes affect both.

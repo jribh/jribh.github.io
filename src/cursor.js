@@ -108,7 +108,7 @@ function initCustomCursor() {
     // Magnetic targets (subset: nav links and buttons) as requested
     // Added .performance-hud__content so FPS HUD gets the same magnetic hover effects
     // Excluded .work-card from magnetic selectors to remove magnet effect from work cards
-    const magneticSelectors = 'a:not(.work-card-link):not(.work-card):not(.skip-link), .navbar__link, button:not(.work-card), .btn-link, .btn-instagram, .contact-form-submit, .site-rail__item, .bottom-bar__social, .music-toggle, .navbar__logo, .performance-hud__content';
+    const magneticSelectors = 'a:not(.work-card-link):not(.work-card), .navbar__link, button:not(.work-card), .btn-link, .btn-instagram, .contact-form-submit, .site-rail__item, .bottom-bar__social, .music-toggle, .navbar__logo, .performance-hud__content';
 
     // Text element selectors for text cursor behavior
     const textSelectors = 'h1, h2, h3, h4, h5, h6, p, input, textarea';

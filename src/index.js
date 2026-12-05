@@ -279,13 +279,6 @@ document.addEventListener('DOMContentLoaded', () => {
 	}
 	initContactButton();
 	initScrollbar();
-	// The skip link scrolls to About (smoothScroll.js); move keyboard focus there too, so Tab continues from it.
-	document.querySelector('.skip-link')?.addEventListener('click', () => {
-		const about = document.getElementById('about');
-		if (!about) return;
-		about.setAttribute('tabindex', '-1');
-		about.focus({ preventScroll: true });
-	});
 	// Initial check for navbar state on page load
 	setTimeout(() => {
 		updateNavbarOnScroll();

@@ -57,7 +57,6 @@ function revealCards() {
 }
 
 function revealHeadings() {
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // headings simply there
   gsap.utils.toArray('.work-heading').forEach((heading) => {
     const pluses = heading.querySelectorAll('.work-heading__plus');
     const rules = heading.querySelectorAll('.work-heading__rule');

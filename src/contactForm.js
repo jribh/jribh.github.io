@@ -2,8 +2,7 @@
 // Handles form submission to send emails via EmailJS service
 
 // Initialize EmailJS with public key
-// (Blockers and failed loads leave no emailjs: the page must not throw, and sending then shows the error path.)
-window.emailjs?.init('70rEsPXlc8tY_Abu-');
+emailjs.init('70rEsPXlc8tY_Abu-');
 
 const form = document.querySelector('.contact-form');
 const submitButton = form?.querySelector('.contact-form-submit');
@@ -41,8 +40,7 @@ if (form && submitButton) {
             if (buttonLabel) buttonLabel.textContent = 'SENDING...';
             
             // Send email via EmailJS
-            if (!window.emailjs) throw new Error('EmailJS did not load');
-            const response = await window.emailjs.send(
+            const response = await emailjs.send(
                 'service_m1gwikt',  // Service ID
                 'template_7fuo8f1', // Template ID
                 data

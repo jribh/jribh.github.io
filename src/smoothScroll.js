@@ -207,8 +207,6 @@ class SmoothScroll {
     window.addEventListener('keydown', this.onKeyDown.bind(this), { passive: false });
     window.addEventListener('keyup', this.onKeyUp.bind(this), { passive: false });
     window.addEventListener('blur', this.onWindowBlur.bind(this), { passive: true });
-    // Keyboard focus: the page is a transformed layer, so the browser can't scroll a focused element into view itself
-    document.addEventListener('focusin', this.onFocusIn.bind(this));
     
     // Listen for touchpad/touch events
     window.addEventListener('touchstart', this.onTouchStart.bind(this), { passive: true });
@@ -356,24 +354,6 @@ class SmoothScroll {
         this.stopKeyScrolling();
       }
     }
-  }
-
-  onFocusIn(e) {
-    const el = e.target;
-    if (!el || !this.content || !this.content.contains(el) || window.__projectOverlayOpen) return;
-    // Focus can scroll the fixed body natively, which would shift the whole page under the transform
-    if (document.body.scrollTop) document.body.scrollTop = 0;
-    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
-    if (!window.__startupDone) return; // never scroll during the intro
-    if (el.getAttribute('tabindex') === '-1') return; // a programmatic target (skip link): its own scroll handles it
-    let top = 0;
-    for (let n = el; n && n !== this.content; n = n.offsetParent) top += n.offsetTop || 0;
-    const h = el.offsetHeight || 0;
-    const vh = window.innerHeight;
-    const view = this.scrollTarget;
-    if (top >= view + 64 && top + Math.min(h, vh * 0.5) <= view + vh - 120) return;
-    const max = this.content.scrollHeight - vh;
-    this.scrollTo(Math.max(0, Math.min(max, top - vh * 0.3)), 700);
   }
 
   onWindowBlur() {
