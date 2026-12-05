@@ -9,6 +9,7 @@ import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createCraftWords } from './craftWords.js';
+import { createPerfTriage } from './perfTriage.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -16,6 +17,9 @@ import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
 import bgAudioUrl from './assets/bg_audio.mp3';
+
+// Perf triage switches and frame timings (perfTriage.js): hidden unless the page is opened with ?perf.
+const triage = createPerfTriage();
 
 let headContainer = document.querySelector("#head-container");
 headContainer.style.overflow = "default";
@@ -1671,7 +1675,8 @@ function applyEffectQuality(){
 function currentTargetPixelRatio(){
   const base = __deviceProfile.baseCapCurrent;
   const bucketMul = DPR_BUCKETS[_dprBucketIndex] || 1.0;
-  return Math.min(base * bucketMul, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1);
+  // triage.flags.res: the perf panel's render resolution (1 unless it's in use).
+  return Math.min(base * bucketMul, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1) * (triage.flags.res || 1);
 }
 
 function _applyRendererPixelRatio(){
@@ -1696,6 +1701,7 @@ function _effectiveDebounceMs(now){
 }
 
 function attemptDegrade(now){
+  if (!triage.flags.autoq) return; // perf panel: resolution held
   if (now < _resumeGuardUntil) return; // downscales forbidden during guard
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
   // First try effect quality. (Phones skip it: a tier only changes the glass's reed width, not what a frame
@@ -1742,6 +1748,7 @@ function enforcePixelBudget(){
 }
 
 function attemptUpgrade(now){
+  if (!triage.flags.autoq) return; // perf panel: resolution held
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
   // Prefer restoring DPR first (visual crispness) if we've lowered it
   if (_dprBucketIndex > 0){
@@ -2485,10 +2492,13 @@ handleResize();
 // add all render passes -------------------------------------------------
 
 composer.addPass(renderScene);
-composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect));
+const _gradePass = new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect);
+composer.addPass(_gradePass);
 
 // The bottom blur's effect: it also steps the scene back behind copy (sceneCalm.js).
 let _bottomBlurEffect = null;
+let _bottomBlurPass = null;
+let _pyramidPass = null;
 
 // Fluted glass, between grading and grain so grain overlays it. Before it: blurred copies of the picture (for
 // the glass's frost and the bottom blur), and the bottom blur itself, so the scene's lower edge softens under
@@ -2500,15 +2510,21 @@ let _bottomBlurEffect = null;
   setReededResolution(_reedEffect, window.innerWidth, window.innerHeight);
   _reedPass.enabled = !!reededParams.enabled;
   const pyramid = createBlurPyramidPass(_reedEffect);
+  _pyramidPass = pyramid;
   composer.addPass(pyramid);
   const bottomBlur = createBottomBlurPass(camera, pyramid);
   _bottomBlurEffect = bottomBlur.effect;
+  _bottomBlurPass = bottomBlur.pass;
   composer.addPass(bottomBlur.pass);
   composer.addPass(_reedPass);
 }
 
 // EYE CANDY, BEYOND PRETTY and the tagline: drawn after the glass, behind the head (sceneText.js).
-const sceneText = createSceneText({ camera, renderer, getDepthTarget: () => animate._depthRT || null });
+const sceneText = createSceneText({
+  camera, renderer,
+  getDepthTarget: () => animate._depthRT || null,
+  onRedraw: () => triage.count('s2redraw'),
+});
 composer.addPass(sceneText.pass);
 sceneText.setEnabled(true);
 
@@ -2524,7 +2540,7 @@ composer.addPass(craftWords.pass);
 // Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
 // over the 10vh before screen 3 is halfway up the screen.
 function laserWeight() {
-  if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen) return 0;
+  if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen || !triage.flags.lasers) return 0;
   const s3 = document.querySelectorAll('.content-section')[2];
   if (!s3) return 0;
   const vh = window.innerHeight;
@@ -2540,6 +2556,29 @@ const eyeLasers = createEyeLasers({
 composer.addPass(eyeLasers.pass);
 
 composer.addPass(new EffectPass(camera, grainEffect));
+
+// Perf panel switches (perfTriage.js) → the passes they stand for.
+function applyTriageFlag(id, on) {
+  switch (id) {
+    case 'grade': _gradePass.enabled = on; break;
+    case 'pyramid': if (_pyramidPass) _pyramidPass.enabled = on; if (_bottomBlurPass) _bottomBlurPass.enabled = on; break;
+    case 'glass': if (_reedPass) _reedPass.enabled = on && !!reededParams.enabled; break;
+    case 's2text': sceneText.setEnabled(on); break;
+    case 's2redraw': sceneText.setRedrawFrozen(!on); break;
+    case 'craft': craftWords.setEnabled(on); break;
+    case 'res': _applyRendererPixelRatio(); break;
+    default: break;
+  }
+}
+triage.onChange(applyTriageFlag);
+for (const [id, value] of Object.entries(triage.flags)) if (id !== 'res') applyTriageFlag(id, value);
+triage.setExtra(() => {
+  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+  return {
+    dpr: renderer.getPixelRatio(), bufW: size.x, bufH: size.y,
+    tier: EFFECT_QUALITY_LEVELS[_effectQualityLevel].name, bucket: DPR_BUCKETS[_dprBucketIndex],
+  };
+});
 
 // Create gradient background so it also refracts through the glass
 createGradientBackground();
@@ -2687,6 +2726,12 @@ function animate() {
   renderer.info.reset(); // a new frame for three.js (see autoReset above)
   // Adaptive performance update (hybrid DPR + effect tier)
   perfAdaptiveUpdate(delta);
+  // Perf panel: the scene switched off holds its last frame; nothing below runs.
+  if (!triage.flags.render) {
+    requestAnimationFrame(animate);
+    return;
+  }
+  const _frameStart = triage.active ? performance.now() : 0;
     
     // Update wind animation with scroll-based speed reduction
     if (mixer) {
@@ -2762,7 +2807,10 @@ function animate() {
     }
   }
 
-  // Render scene to depth RT using override material
+  // Render scene to depth RT using override material. (Perf panel: with the depth pass held, once per size.)
+  const _depthKey = `${animate._depthRT.width}x${animate._depthRT.height}`;
+  if (triage.flags.depth || animate._depthDrawnFor !== _depthKey) {
+  animate._depthDrawnFor = _depthKey;
   const oldTarget = renderer.getRenderTarget();
   const oldAutoClear = renderer.autoClear;
   renderer.autoClear = true;
@@ -2774,6 +2822,7 @@ function animate() {
   scene.overrideMaterial = animate._depthOverrideOld;
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
+  }
 
   // Section 2's words: place and redraw them (they're drawn after the glass, against this depth).
   sceneText.update();
@@ -2791,8 +2840,12 @@ function animate() {
     setReededDepth(_reedEffect, animate._depthRT.texture, camera.near, camera.far);
   }
 
+  // Perf panel: frost off (or its blur pyramid off) without losing the scroll's amount (reededParams.frost).
+  if (_reedEffect) _reedEffect.uniforms.get('frost').value = (triage.flags.frost && triage.flags.pyramid) ? reededParams.frost : 0;
+
   // Post stack
   composer.render();
+  if (triage.active) triage.recordCpu(performance.now() - _frameStart);
 
   // Glow blobs removed
 

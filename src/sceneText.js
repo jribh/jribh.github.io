@@ -273,7 +273,7 @@ function drawText(el, canvas, scale) {
  * @param {() => (THREE.WebGLRenderTarget|null)} o.getDepthTarget  the scene's depth (main.js)
  * @returns {{ pass: RenderPass, setEnabled(on: boolean): void, update(): void, setDepth(z: number): void }}
  */
-export function createSceneText({ camera, renderer, getDepthTarget }) {
+export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const textScene = new THREE.Scene();
   const pass = new RenderPass(textScene, camera);
@@ -309,6 +309,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
   });
 
   let enabled = false;
+  let redrawFrozen = false; // perf triage (perfTriage.js): keep the canvases as they are
   const v = new THREE.Vector3();
 
   /**
@@ -387,7 +388,9 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : el.__drawn;
       const sig = `${cw}x${ch}|${drawn}`;
       if (sig === it.sig) continue;
+      if (redrawFrozen && it.sig) continue;
       it.sig = sig;
+      if (onRedraw) onRedraw();
       if (it.canvas.width !== cw || it.canvas.height !== ch) {
         it.canvas.width = cw; it.canvas.height = ch;
         it.tex.dispose(); // reallocate at the new size
@@ -414,5 +417,8 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  return { pass, setEnabled, update, setDepth, prewarm };
+  /** Perf triage: true stops redrawing (and re-uploading) the canvases once each has been drawn. */
+  function setRedrawFrozen(on) { redrawFrozen = !!on; }
+
+  return { pass, setEnabled, update, setDepth, prewarm, setRedrawFrozen };
 }

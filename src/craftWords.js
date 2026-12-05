@@ -170,6 +170,7 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
   scene.add(mesh);
   const v = new THREE.Vector3();
   let sig = '', fontsIn = 0, pad = 0;
+  let enabled = true; // perf triage (perfTriage.js)
   Promise.all([document.fonts?.load('400 100px Anton')]).then(() => { fontsIn++; }, () => {});
 
   function redraw(h2, lines, blurPx) {
@@ -196,6 +197,7 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
   /** Per frame, before the composer renders. */
   function update() {
     pass.enabled = false;
+    if (!enabled) return;
     const depth = getDepthTarget();
     const h2 = document.querySelector('.content-section[data-section="4"] .work-wrapper .heading-h2');
     const lines = h2 ? [...h2.querySelectorAll('.work-line')] : [];
@@ -239,5 +241,11 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
     pass.enabled = true;
   }
 
-  return { pass, update };
+  /** Perf triage: off, the page shows its own copy and nothing is drawn here. */
+  function setEnabled(on) {
+    enabled = !!on;
+    if (!enabled) { pass.enabled = false; document.documentElement.classList.remove('craft-scene'); }
+  }
+
+  return { pass, update, setEnabled };
 }
