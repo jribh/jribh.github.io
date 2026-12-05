@@ -61,7 +61,13 @@
 
 <!-- The loading screen, black from the first paint: main.js takes it over and adds the logo. Without it, the page
      showed for a moment (EYE CANDY at the bottom of a phone's screen) before the scripts had loaded. -->
-<div class="loading-overlay loading-overlay--boot" aria-hidden="true"></div>
+<div class="loading-overlay loading-overlay--boot" aria-hidden="true">
+    <!-- Who this is, from the first paint, where the hero's h1 will show once the head has loaded -->
+    <p class="loading-overlay__id">
+        <span class="hero-id__name">Jribh Shandilya</span>
+        <span class="hero-id__role">Senior interaction designer at DE Shaw</span>
+    </p>
+</div>
 
 <!-- Grid Guides Overlay (for development - remove or hide in production) -->
 <!-- <div class="grid-guides">

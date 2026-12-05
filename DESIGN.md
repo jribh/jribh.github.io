@@ -126,8 +126,17 @@ Left for the owner, with reasons:
   signature; worth deciding on purpose.
 - **Nexus contrast** (#ece6db on #d8132a, 4.17:1) and Nexus tap targets: Nexus follows its
   handoff specs, so its colours are not changed without asking.
-- **Home page LCP and weight.** The loader waits for the model (2.1 MB) and about 315 KB of
-  gzipped JavaScript. A lighter first paint means showing the page before the scene is ready.
+- **Home page weight.** The scene waits for the model (2.1 MB) and about 315 KB of gzipped
+  JavaScript. The loader now names the site from the first paint (name and role, where the
+  hero's h1 then appears), so the largest paint is that text at under a second in local
+  headless runs.
 - **Native cursor hidden** by the custom cursor.
 - **Content:** Guardian has 16 words of text; Nexus impact has no number; Axis ends on a
   next step rather than an outcome.
+
+**Pass 2** (a new blind critic): **6.7** overall. Design 7, Usability 6, Creativity 7, Content 7;
+Semantics/SEO 7, Animations 6, Accessibility 5, Web performance 4, Responsive 6, Markup 7.
+Audit: no failing checks (5 at baseline).
+
+Fixed after pass 2: a visible keyboard focus frame on the work cards (the outline had been under
+the card art), and the loader's name and role at first paint.
