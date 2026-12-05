@@ -35,35 +35,25 @@ export function createEyeMoments({ reduceMotionMQ } = {}) {
   let focus = 0;
   let wake = 1;
   let standby = 0;
-  // Where the Work section and CURTAINS DOWN sit on the page, cached like main.js's pageLayout(): reading
-  // offsets every frame, after other scripts' style writes, would force a layout mid-frame.
-  const layout = { at: -1e9, w: 0, h: 0, workTop: NaN, workBottom: NaN, curtainsBottom: NaN };
-  const pageTop = (el) => { let y = 0; for (let n = el; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
-  function readLayout() {
-    const now = performance.now();
-    if (now - layout.at < 500 && layout.w === window.innerWidth && layout.h === window.innerHeight) return layout;
-    layout.at = now; layout.w = window.innerWidth; layout.h = window.innerHeight;
-    const work = document.querySelector('.content-section[data-section="5"]');
-    const curtains = document.querySelector('.curtains-block');
-    layout.workTop = work && work.offsetHeight ? pageTop(work) : NaN;
-    layout.workBottom = layout.workTop + (work ? work.offsetHeight : 0);
-    layout.curtainsBottom = curtains && curtains.offsetHeight ? pageTop(curtains) + curtains.offsetHeight : NaN;
-    return layout;
-  }
+  let work = null, curtains = null;
+
+  const rect = (el) => (el && el.isConnected ? el.getBoundingClientRect() : null);
 
   // 1 awake, 0 asleep behind the Work section's veil (backgroundVeil.js covers the scene there).
-  // Positions are on screen, in screen heights: page position minus the scroll.
-  function wakeFromScroll(L, y, vh) {
-    if (!Number.isFinite(L.workTop)) return 1;
-    const top = (L.workTop - y) / vh, bottom = (L.workBottom - y) / vh;
-    if (top > 0) return range(top, 0.15, 0.55);   // entering: powers down as the veil rises over the eyes
-    return 1 - range(bottom, 0.1, 0.65);          // leaving: boots as the veil clears from below
+  function wakeFromScroll(vh) {
+    work = work && work.isConnected ? work : document.querySelector('.content-section[data-section="5"]');
+    const r = rect(work);
+    if (!r || r.height === 0) return 1;
+    if (r.top > 0) return range(r.top / vh, 0.15, 0.55);     // entering: powers down as the veil rises over the eyes
+    return 1 - range(r.bottom / vh, 0.1, 0.65);              // leaving: boots as the veil clears from below
   }
 
-  function standbyFromScroll(L, y, vh) {
-    if (!Number.isFinite(L.curtainsBottom)) return 0;
+  function standbyFromScroll(vh) {
+    curtains = curtains && curtains.isConnected ? curtains : document.querySelector('.curtains-block');
+    const r = rect(curtains);
+    if (!r || r.height === 0) return 0;
     // By its bottom edge: the block is the page's last thing, and on phones it never rises far up the screen.
-    return 1 - range((L.curtainsBottom - y) / vh - 1.05, 0, 0.45);
+    return 1 - range((r.bottom - 1.05 * vh) / vh, 0, 0.45);
   }
 
   function recalEnvelope() {
@@ -84,11 +74,9 @@ export function createEyeMoments({ reduceMotionMQ } = {}) {
     recalibrate() { recalAt = t; },
     /**
      * @param {number} dt seconds
-     * @param {{ laser?: number, startup?: boolean, scrollY?: number }} o laser: 0..1 from the eye lasers;
-     *   startup: intro running; scrollY: the page's scroll (main.js getCurrentScrollPosition(): on desktop the
-     *   smooth scroll's, not window.scrollY)
+     * @param {{ laser?: number, startup?: boolean }} o laser: 0..1 from the eye lasers; startup: intro running
      */
-    update(dt, { laser = 0, startup = false, scrollY = 0 } = {}) {
+    update(dt, { laser = 0, startup = false } = {}) {
       dt = Math.min(Math.max(dt || 0, 0), 0.1);
       t += dt;
       if (!api.enabled) return;
@@ -100,9 +88,8 @@ export function createEyeMoments({ reduceMotionMQ } = {}) {
       }
 
       const vh = window.innerHeight || 1;
-      const L = readLayout();
-      wake = wakeFromScroll(L, scrollY, vh);
-      standby = standbyFromScroll(L, scrollY, vh);
+      wake = wakeFromScroll(vh);
+      standby = standbyFromScroll(vh);
 
       const firing = laser > 0.05 ? 1 : 0;
       focus += (firing - focus) * (1 - Math.exp(-dt / (firing > focus ? 0.08 : 0.35)));
