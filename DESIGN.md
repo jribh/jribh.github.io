@@ -100,3 +100,34 @@ Decisions taken:
 
 Not changed, for the owner to decide: the custom cursor hides the native one (the rubric marks
 this down under Usability).
+
+## QA log
+
+**Pass 1** (blind critic, from screenshots and the audit only): **6.7** overall.
+Design 7, Usability 6, Creativity 7, Content 7; Semantics/SEO 8, Animations 6,
+Accessibility 4, Web performance 3, Responsive 6, Markup 8. The critic's one-line reading of the
+idea ("a glowing-eyed 3D self-portrait as the stage, with the section words set around it")
+matches the concept card.
+
+Fixed for pass 2:
+
+- the ~400 px black gap before the Big Cats heading (it revealed at mid-screen)
+- the music wave and social icons sitting bare on the project cards (now pills, as the nav is)
+- project pages' section headings: condensed caps, left-aligned, numbered, like the rest of the site
+- skip links on the project pages and the 404; the cursor's magnetic pull had moved the skip link
+- 18.4 MB of project images down to 1.9 MB (JPEG banners, WebP screenshots)
+- Spacetime heading order and description; 404 hover and tap targets; 24 px rail targets
+- reduced motion: the hair and breathing hold still
+
+Left for the owner, with reasons:
+
+- **Intro on every arrival.** Returning to the home page from a 404 or a link replays the intro.
+  Shortening it for repeat visits in a session would lift Usability, but the intro is the
+  signature; worth deciding on purpose.
+- **Nexus contrast** (#ece6db on #d8132a, 4.17:1) and Nexus tap targets: Nexus follows its
+  handoff specs, so its colours are not changed without asking.
+- **Home page LCP and weight.** The loader waits for the model (2.1 MB) and about 315 KB of
+  gzipped JavaScript. A lighter first paint means showing the page before the scene is ready.
+- **Native cursor hidden** by the custom cursor.
+- **Content:** Guardian has 16 words of text; Nexus impact has no number; Axis ends on a
+  next step rather than an outcome.
