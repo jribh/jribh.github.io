@@ -204,8 +204,8 @@ function drawFills(ctx, svg, node, color) {
   }
 }
 
-/** Draws an SVG with its masked content onto a canvas of w × h px. */
-function drawSvg(svg, canvas, scratch) {
+/** Draws an SVG with its masked content onto a canvas of w × h px (color: its currentColor). */
+function drawSvg(svg, canvas, scratch, color) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -213,7 +213,6 @@ function drawSvg(svg, canvas, scratch) {
   const vb = svg.viewBox.baseVal;
   if (!vb || !vb.width) return;
   const sx = w / vb.width, sy = h / vb.height;
-  const color = getComputedStyle(svg).color;
   for (const node of svg.querySelectorAll('[mask]')) {
     const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(node.getAttribute('mask') || '')?.[1];
     const mask = id ? svg.ownerDocument.getElementById(id) : null;
@@ -305,7 +304,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
     mesh.frustumCulled = false;
     mesh.visible = false;
     textScene.add(mesh);
-    return { ...it, el: null, canvas, tex, own, mesh, sig: '' };
+    return { ...it, el: null, canvas, tex, own, mesh, sig: '', size: '', color: '', mipsStale: false };
   });
 
   let enabled = false;
@@ -337,8 +336,17 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
   // The blur band starts above where the words rest when their section is in place, so they always rest
   // sharp. On phones they rest near the top of the screen, so there they only blur as they leave.
   const topOf = (node) => { let t = 0; for (let n = node; n; n = n.offsetParent) t += n.offsetTop || 0; return t; };
-  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduceMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  const reduceMotion = () => reduceMotionMQ.matches;
+  // Measured once per window size (and font load), not every frame: reading offsetTop chains each frame forced
+  // a style and layout pass whenever the page's animations had just changed something.
+  // (Also once a second, in case the layout shifted.)
+  let bandKey = '', bandAt = 0;
   const updateBand = () => {
+    const key = `${window.innerWidth}x${window.innerHeight}|${document.fonts?.status}|${reduceMotion()}`;
+    const now = performance.now();
+    if (key === bandKey && now - bandAt < 1000) return;
+    bandAt = now;
     const heading = document.querySelector('.content-section[data-section="2"] .section-heading-eyecandy');
     const section = heading?.closest('.content-section');
     if (!heading || !section) return;
@@ -347,6 +355,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
     shared.uBlurFrom.value = from;
     shared.uBlurTo.value = Math.min(BLUR_TO, from - BLUR_MIN_SPAN);
     shared.uBlurMaxPx.value = reduceMotion() ? 0 : BLUR_MAX_VH * window.innerHeight;
+    bandKey = key;
   };
 
   /** Per frame, before the composer renders. */
@@ -387,18 +396,36 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
       const cw = Math.max(2, Math.round(r.width * pr)), ch = Math.max(2, Math.round(r.height * pr));
       const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : el.__drawn;
       const sig = `${cw}x${ch}|${drawn}`;
-      if (sig === it.sig) continue;
+      // Mipmaps (which the blur reads) are only rebuilt where the blur can reach: near the top band. While the
+      // words build lower down, each redraw uploads the picture alone; the mips catch up, once, as they near it.
+      const nearBand = r.top < (shared.uBlurFrom.value + 0.15) * H;
+      if (sig === it.sig) {
+        if (it.mipsStale && nearBand) { it.tex.generateMipmaps = true; it.tex.needsUpdate = true; it.mipsStale = false; }
+        continue;
+      }
       if (redrawFrozen && it.sig) continue;
       it.sig = sig;
       if (onRedraw) onRedraw();
-      if (it.canvas.width !== cw || it.canvas.height !== ch) {
-        it.canvas.width = cw; it.canvas.height = ch;
-        it.tex.dispose(); // reallocate at the new size
+      const size = `${cw}x${ch}`;
+      let fresh = false;
+      if (size !== it.size) {
+        it.size = size;
+        it.color = it.kind === 'svg' ? getComputedStyle(el).color : ''; // currentColor; it doesn't animate
+        if (it.canvas.width !== cw || it.canvas.height !== ch) {
+          it.canvas.width = cw; it.canvas.height = ch;
+          it.tex.dispose(); // reallocate at the new size
+          fresh = true;
+        }
         it.own.uTexSize.value.set(cw, ch);
         it.own.uTexPx.value = cw / Math.max(1, r.width);
       }
-      if (it.kind === 'svg') drawSvg(el, it.canvas, scratch);
+      if (it.kind === 'svg') drawSvg(el, it.canvas, scratch, it.color);
       else drawText(el, it.canvas, pr);
+      // A new texture needs its whole mip chain; after that, level 0 alone keeps the older levels in place.
+      const mips = fresh || !it.mipped || nearBand;
+      it.tex.generateMipmaps = mips;
+      it.mipsStale = !mips;
+      if (mips) it.mipped = true;
       it.tex.needsUpdate = true;
       if (!onScreen) renderer.initTexture(it.tex); // upload now, while it costs nothing visible
     }

@@ -184,6 +184,8 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, 
   const v = new THREE.Vector3();
   let sig = '', fontsIn = 0, pad = 0;
   let enabled = true; // perf triage (perfTriage.js)
+  let h2El = null, lineEls = [];
+  const reduceMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
   Promise.all([document.fonts?.load('400 100px Anton')]).then(() => { fontsIn++; }, () => {});
 
   // Drawn already stretched (stretch: HEIGHT_STRETCH or 1), so the taller letters stay sharp. The padding around
@@ -216,8 +218,11 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, 
     mesh.visible = false;
     if (!enabled) return;
     const depth = getDepthTarget();
-    const h2 = document.querySelector('.content-section[data-section="4"] .work-wrapper .heading-h2');
-    const lines = h2 ? [...h2.querySelectorAll('.work-line')] : [];
+    if (!h2El || !h2El.isConnected) {
+      h2El = document.querySelector('.content-section[data-section="4"] .work-wrapper .heading-h2');
+      lineEls = h2El ? [...h2El.querySelectorAll('.work-line')] : [];
+    }
+    const h2 = h2El, lines = lineEls;
     if (!depth || !h2 || !lines.length) return;
     if (!document.documentElement.classList.contains('craft-scene')) document.documentElement.classList.add('craft-scene');
     const W = window.innerWidth, vh = window.innerHeight;
@@ -227,12 +232,21 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, 
     // The block as drawn: stretched about its centre.
     const midY = r.top + r.height / 2, hs = r.height * stretch;
     const top = midY - hs / 2, bottom = midY + hs / 2;
-    const blurPx = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : BLUR_MAX_VH * vh;
+    const blurPx = reduceMotionMQ.matches ? 0 : BLUR_MAX_VH * vh;
     const pd = Math.ceil(blurPx * 1.25);
-    if (bottom + pd < 0 || top - pd > vh) return; // off screen
+    const onScreen = !(bottom + pd < 0 || top - pd > vh);
+    // Drawn and uploaded a couple of screens ahead, so arriving at the section doesn't also pay for drawing the
+    // canvas and uploading it (that showed as a hitch on the way in).
+    const near = bottom > -vh && top < 2.5 * vh;
+    if (!onScreen && !near) return;
 
     const s = `${W}x${vh}|${Math.round(r.width)}x${Math.round(r.height)}|${stretch}|${document.fonts?.status}|${fontsIn}`;
-    if (s !== sig) { sig = s; redraw(h2, lines, blurPx, stretch); }
+    if (s !== sig) {
+      sig = s;
+      redraw(h2, lines, blurPx, stretch);
+      if (!onScreen) renderer.initTexture(tex);
+    }
+    if (!onScreen) return;
 
     // Side by side, in the 3D scene (behind the head and the glass); in one column, in the pass after the glass.
     const home = behind && mainScene ? mainScene : scene;
@@ -271,6 +285,23 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, 
     pass.enabled = !inScene;
   }
 
+  /** Compiles the words' shader in both places they can be drawn, under the loading screen (main.js): compiled on
+   * first use, it held the scroll into the section for a moment. */
+  function prewarm() {
+    const wasVisible = mesh.visible, parent = mesh.parent;
+    mesh.visible = true;
+    try {
+      for (const [target, depthTest] of [[mainScene, true], [scene, false]]) {
+        if (!target) continue;
+        target.add(mesh);
+        mesh.material.depthTest = depthTest;
+        renderer.compile(target, camera);
+      }
+    } catch {}
+    (parent || scene).add(mesh);
+    mesh.visible = wasVisible;
+  }
+
   /** Around the scene's depth pre-pass (main.js): the words stay out of it. Returns the restore. */
   function hideForDepth() {
     const was = mesh.visible;
@@ -284,5 +315,5 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, 
     if (!enabled) { pass.enabled = false; mesh.visible = false; document.documentElement.classList.remove('craft-scene'); }
   }
 
-  return { pass, update, setEnabled, hideForDepth };
+  return { pass, update, setEnabled, hideForDepth, prewarm };
 }

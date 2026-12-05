@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -233,6 +233,7 @@ function tryStartStartupSequence() {
   // first frames run smooth.
   // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
   sceneText.prewarm();
+  craftWords.prewarm();
   requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
 }
 
@@ -242,10 +243,13 @@ theCanvas.style.overflow = "hidden";
 theCanvas.style.left = '0';
 theCanvas.style.position = 'fixed';
 
+// No multisampling on the canvas: everything reaches it through the post-processing chain, whose last pass is one
+// full-screen quad, so a multisampled screen buffer only cost a resolve of every pixel, every frame (SMAA does the
+// antialiasing, on the scene's own render).
 let renderer = new THREE.WebGLRenderer({
     canvas : theCanvas,
     alpha : true,
-    antialias : true
+    antialias : false
 })
 
 THREE.Cache.clear();
@@ -1603,7 +1607,9 @@ const __deviceProfile = detectDeviceProfile();
 
 // Quantized DPR buckets (multipliers applied to baseCap) – descending order
 // Keep buckets relatively high to avoid overly soft image on phones
-const DPR_BUCKETS = [1.0, 0.9, 0.8];
+// Desktop steps further down than phones: with the glass, its frost and the blur pyramid, every frame is several
+// full-screen passes, so resolution is what a struggling laptop has to give.
+const DPR_BUCKETS = IS_TOUCH_DEVICE ? [1.0, 0.9, 0.8] : [1.0, 0.85, 0.72, 0.6];
 let _dprBucketIndex = 0; // start at full quality of current baseCapCurrent
 
 // Effect quality tiers prioritizing subtle internal resolution drops before DPR buckets
@@ -1619,7 +1625,7 @@ let _effectQualityLevel = 0;
 // Performance adaptation thresholds
 const PERF_FPS_DROP_THRESHOLD = 55;        // trigger lowering when sustained below
 const PERF_FPS_RAISE_THRESHOLD = 65;       // must be at/above this to consider raising
-const PERF_DEGRADE_MIN_DURATION = 4000;    // ms of continuous low perf before degrading
+const PERF_DEGRADE_MIN_DURATION = 2000;    // ms of continuous low perf before degrading
 const PERF_UPGRADE_MIN_DURATION = 6000;    // ms of sustained high perf before upgrading
 const PERF_CHANGE_DEBOUNCE = 1300;         // ms between any two changes
 // Phones settle faster, mostly during the intro, so the first scroll isn't the one that finds the limit.
@@ -1704,9 +1710,10 @@ function attemptDegrade(now){
   if (!triage.flags.autoq) return; // perf panel: resolution held
   if (now < _resumeGuardUntil) return; // downscales forbidden during guard
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
-  // First try effect quality. (Phones skip it: a tier only changes the glass's reed width, not what a frame
-  // costs, so stepping through the three tiers kept a struggling phone at full resolution for ~16s.)
-  if (!IS_TOUCH_DEVICE && _effectQualityLevel < EFFECT_QUALITY_LEVELS.length - 1){
+  // Straight to resolution. (The effect tiers only change a uniform the glass sizes its reeds by, not what a frame
+  // costs: stepping through them first kept a struggling laptop at full resolution for ~16s, and "Low" cost the
+  // same as "Ultra". They stay for __perfDebug.forceTier.)
+  if (false){
     const prevTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
     _effectQualityLevel++;
     const newTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
@@ -2506,6 +2513,7 @@ composer.addPass(_gradePass);
 // The bottom blur's effect: it also steps the scene back behind copy (sceneCalm.js).
 let _bottomBlurEffect = null;
 let _bottomBlurPass = null;
+let _bottomBandPass = null; // the same blur over its band only, when the scene isn't calmed (OverlayEffects.js)
 let _pyramidPass = null;
 
 // Fluted glass, between grading and grain so grain overlays it. Before it: blurred copies of the picture (for
@@ -2524,6 +2532,9 @@ let _pyramidPass = null;
   _bottomBlurEffect = bottomBlur.effect;
   _bottomBlurPass = bottomBlur.pass;
   composer.addPass(bottomBlur.pass);
+  _bottomBandPass = new BottomBandPass(pyramid);
+  _bottomBandPass.enabled = false;
+  composer.addPass(_bottomBandPass);
   composer.addPass(_reedPass);
 }
 
@@ -2548,9 +2559,10 @@ composer.addPass(craftWords.pass);
 
 // Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
 // over the 10vh before screen 3 is halfway up the screen.
+let _laserS3 = null;
 function laserWeight() {
   if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen || !triage.flags.lasers) return 0;
-  const s3 = document.querySelectorAll('.content-section')[2];
+  const s3 = _laserS3 && _laserS3.isConnected ? _laserS3 : (_laserS3 = document.querySelectorAll('.content-section')[2]);
   if (!s3) return 0;
   const vh = window.innerHeight;
   return _clamp01((s3.offsetTop - 0.5 * vh - getCurrentScrollPosition()) / (0.1 * vh));
@@ -2570,7 +2582,7 @@ composer.addPass(new EffectPass(camera, grainEffect));
 function applyTriageFlag(id, on) {
   switch (id) {
     case 'grade': _gradePass.enabled = on; break;
-    case 'pyramid': if (_pyramidPass) _pyramidPass.enabled = on; if (_bottomBlurPass) _bottomBlurPass.enabled = on; break;
+    case 'pyramid': if (_pyramidPass) _pyramidPass.enabled = on; break; // the bottom blur follows, each frame
     case 'glass': if (_reedPass) _reedPass.enabled = on && !!reededParams.enabled; break;
     case 's2text': sceneText.setEnabled(on); break;
     case 's2redraw': sceneText.setRedrawFrozen(!on); break;
@@ -2649,6 +2661,7 @@ function resumeAnimation() {
 // Auto-pause rendering when the canvas is fully obscured (saves GPU), resume instantly when visible.
 let _autoPausedByOcclusion = false;
 
+let _darkOverlayEl = null;
 function _isSceneFullyObscured() {
   // A project page covers the whole screen.
   if (window.__projectOverlayOpen) return true;
@@ -2658,9 +2671,11 @@ function _isSceneFullyObscured() {
   if (blindsOverlay?.dataset?.blindsCovered === '1') return true;
 
   // If dark overlay is fully opaque, scene is not visible.
-  const darkOverlay = document.getElementById('dark-overlay');
+  // (index.js sets its opacity inline; reading that, not the computed style, avoids a style recalculation every
+  // frame, since this runs on every animation frame.)
+  const darkOverlay = _darkOverlayEl || (_darkOverlayEl = document.getElementById('dark-overlay'));
   if (darkOverlay) {
-    const opacity = parseFloat(getComputedStyle(darkOverlay).opacity || '0');
+    const opacity = parseFloat(darkOverlay.style.opacity || '0');
     if (opacity >= 0.995) return true;
   }
 
@@ -2840,7 +2855,18 @@ function animate() {
   craftWords.update();
 
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
-  setSceneCalm(stepSceneCalm(delta), _bottomBlurEffect, _reedEffect);
+  const _calm = stepSceneCalm(delta);
+  setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
+  // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
+  {
+    const blurOn = triage.flags.pyramid;
+    const band = _calm < 0.0005;
+    // The full pass also runs for the first few frames (under the loading screen), so its shader is compiled
+    // before the first calmed section rather than on arriving there.
+    animate._frames = (animate._frames || 0) + 1;
+    if (_bottomBlurPass) _bottomBlurPass.enabled = blurOn && (!band || animate._frames <= 3);
+    if (_bottomBandPass) _bottomBandPass.enabled = blurOn && band;
+  }
   // Phones (single column, as index.js decides): a light settling of the tones, and no split in the glass.
   // Desktop: the focus pull alone, with no darkening.
   const phoneLayout = window.innerWidth <= 768;

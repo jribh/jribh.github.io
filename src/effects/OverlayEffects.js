@@ -92,6 +92,55 @@ vec3 pyramid(vec3 sharp, vec2 p, float level) {
 }
 `;
 
+// The pebble texture (the glass's frosted grain): PEBBLE_CELLS grain cells across, PEBBLE_TEXELS texels per cell,
+// slopes stored in ±PEBBLE_RANGE.
+const PEBBLE_CELLS = 64, PEBBLE_TEXELS = 4, PEBBLE_RANGE = 1.0; // the slopes stay within ±0.9
+let _pebbleTexture = null;
+function pebbleTexture() {
+  if (_pebbleTexture) return _pebbleTexture;
+  const hash = (x, y) => {
+    let a = (x * 0.1031) % 1, b = (y * 0.1031) % 1, c = (x * 0.1031) % 1;
+    a = a < 0 ? a + 1 : a; b = b < 0 ? b + 1 : b; c = c < 0 ? c + 1 : c;
+    const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+    a += d; b += d; c += d;
+    const v = ((a + b) * c) % 1;
+    return v < 0 ? v + 1 : v;
+  };
+  // Value noise whose lattice wraps every `period` cells, so the texture tiles.
+  const vnoise = (x, y, period) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const m = (n) => ((n % period) + period) % period;
+    const h = (i, j) => hash(m(ix + i), m(iy + j));
+    const a = h(0, 0) + (h(1, 0) - h(0, 0)) * ux, b = h(0, 1) + (h(1, 1) - h(0, 1)) * ux;
+    return a + (b - a) * uy;
+  };
+  const e = 0.3;
+  const grad = (x, y, period) => [
+    (vnoise(x + e, y, period) - vnoise(x - e, y, period)) / (2 * e),
+    (vnoise(x, y + e, period) - vnoise(x, y - e, period)) / (2 * e),
+  ];
+  const n = PEBBLE_CELLS * PEBBLE_TEXELS;
+  const data = new Uint8Array(n * n * 4);
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = (i + 0.5) / PEBBLE_TEXELS, y = (j + 0.5) / PEBBLE_TEXELS;
+    const g = grad(x, y, PEBBLE_CELLS);
+    const g2 = grad(x * 2 + 17, y * 2 + 17, PEBBLE_CELLS * 2); // the finer octave, twice the frequency
+    const k = (i + j * n) * 4;
+    for (let c = 0; c < 2; c++) {
+      const v = (g[c] + 0.5 * g2[c]) * 0.55;
+      data[k + c] = Math.round(Math.max(0, Math.min(1, v / PEBBLE_RANGE * 0.5 + 0.5)) * 255);
+    }
+    data[k + 2] = 0; data[k + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.generateMipmaps = false;
+  t.needsUpdate = true;
+  return (_pebbleTexture = t);
+}
+
 const reededFrag = /* glsl */ `
 uniform vec2 resolution;
 uniform sampler2D tDepth;
@@ -174,24 +223,13 @@ vec3 through(vec2 b, float off, float softPx) {
   return c;
 }
 
-// --- The frosted surface: a fine pebbled grain (value noise, two octaves) ---
-float hash12(vec2 p) {
-  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-  p3 += dot(p3, p3.yzx + 33.33);
-  return fract((p3.x + p3.y) * p3.z);
-}
-float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x), mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-// Slope of the surface at p (in grain cells): which way it tips the light.
+// --- The frosted surface: a fine pebbled grain ---
+// Slope of the surface at p (in grain cells): which way it tips the light. Read from a tiling texture made once
+// (pebbleTexture below: the same two octaves of value noise), not computed here: per pixel, the noise was 32
+// hashes, the costliest part of the glass on integrated GPUs.
+uniform sampler2D tPebble;
 vec2 pebble(vec2 p) {
-  const float e = 0.3;
-  vec2 g = vec2(vnoise(p + vec2(e, 0.0)) - vnoise(p - vec2(e, 0.0)), vnoise(p + vec2(0.0, e)) - vnoise(p - vec2(0.0, e))) / (2.0 * e);
-  vec2 q = p * 2.3 + 17.0;
-  vec2 g2 = vec2(vnoise(q + vec2(e, 0.0)) - vnoise(q - vec2(e, 0.0)), vnoise(q + vec2(0.0, e)) - vnoise(q - vec2(0.0, e))) / (2.0 * e);
-  return (g + 0.5 * g2) * 0.55;
+  return (GLASS_TEX(tPebble, p / ${PEBBLE_CELLS}.0).rg * 2.0 - 1.0) * ${PEBBLE_RANGE.toFixed(1)};
 }
 
 // What a point sees through a reed that bends its view by off px: the picture through the lens, frosted by a
@@ -384,6 +422,7 @@ export function createReededPass(camera){
       ['groove', new THREE.Uniform(p.groove)],
       ['frost', new THREE.Uniform(p.frost)],
       ['pebblePx', new THREE.Uniform(p.pebblePx)],
+      ['tPebble', new THREE.Uniform(pebbleTexture())],
       ['uCalm', new THREE.Uniform(0)],
       ['uWhole', new THREE.Uniform(0)],
       ['uFluteScale', new THREE.Uniform(1)],
@@ -583,6 +622,58 @@ export function createBottomBlurPass(camera, pyramid){
   });
   linkPyramid(effect, pyramid);
   return { effect, pass: new EffectPass(camera, effect) };
+}
+
+/**
+ * The bottom blur alone (no calm), drawn only over its band and blended onto the picture in place, instead of a
+ * full-screen pass that copies every pixel to change the bottom quarter. The same result: the band's blur at
+ * level ≤ 1 is the sharp picture mixed with the pyramid's first step (alpha = level), and from 1 up it's the
+ * pyramid's steps alone. main.js uses it whenever the scene isn't calmed (desktop, most of the time), and the full
+ * pass otherwise.
+ */
+export class BottomBandPass extends Pass {
+  constructor(pyramid) {
+    super('BottomBandPass');
+    this.needsSwap = false;
+    const h = BOTTOM_BLUR.height;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, -1 + 2 * h, 0, -1, -1 + 2 * h, 0]), 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, h, 0, h]), 2));
+    geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const uniforms = { uHeight: { value: h }, uLevels: { value: BOTTOM_BLUR.levels } };
+    pyramid.textures.forEach((t, i) => { uniforms[`tBlur${i + 1}`] = { value: t }; });
+    const material = new THREE.ShaderMaterial({
+      uniforms,
+      vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+      fragmentShader: /* glsl */`
+        uniform float uHeight;
+        uniform float uLevels;
+        varying vec2 vUv;
+        ${PYR_GLSL}
+        void main() {
+          float t = 1.0 - smoothstep(0.0, uHeight, vUv.y);
+          float level = pow(t, 1.35) * uLevels;
+          if (level < 0.001) discard;
+          vec3 c = level < 1.0 ? PYR_TEX(tBlur1, vUv).rgb : pyramid(vec3(0.0), vUv, level);
+          gl_FragColor = vec4(c, min(level, 1.0));
+        }`,
+      depthTest: false, depthWrite: false, transparent: true,
+      // Colour blended by the band's alpha; the picture's own alpha kept.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    });
+    const mesh = new THREE.Mesh(geo, material);
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+  }
+  render(renderer, inputBuffer) {
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(this.renderToScreen ? null : inputBuffer);
+    renderer.render(this.scene, this.camera);
+    renderer.autoClear = autoClear;
+  }
 }
 
 /** Phones: the tonal part of the calm at a share of full (tone), and the glass over the whole width (whole). */

@@ -14,9 +14,11 @@ let veil = null;
 let lastKey = '';
 
 function build(root) {
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  // [blur radius px, inset from the band's edge in %]
-  const layers = coarse ? [[4, 0], [16, 10]] : [[2, 0], [6, 6], [14, 12], [28, 18]];
+  // [blur radius px, inset from the band's edge in %]. Two layers everywhere: each is a full-screen backdrop blur
+  // of the WebGL canvas, redone every frame while the veil moves, and desktop's four (up to 28px) made scrolling
+  // into and out of Work chop on laptops. Behind Work the scene is already out of focus (sceneCalm.js), so the
+  // heavier layers mostly re-blurred a blurred picture.
+  const layers = [[4, 0], [16, 10]];
   const el = document.createElement('div');
   el.className = 'veil';
   const blurs = layers.map(([r, o]) => {
