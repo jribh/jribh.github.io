@@ -6,7 +6,8 @@
 //   follows the head.
 // - lids: the eyelid bones close toward the middle of the eye from above and below at once. Kept small: past
 //   about 0.4 the lids start to fold over the glowing eye mesh.
-// - glow: a multiplier main.js applies to the eyes' emissive intensity.
+// - glow: dims the eyes. main.js scales their emissive intensity by it, and below 1 their base colour is scaled
+//   too: the scene's spotlights light that colour nearly white, so emissive alone can't take the eyes down.
 //
 // Console: window.faceParams = { iris, irisY, lids, glow }. Each frame applies whatever is there.
 import * as THREE from 'three';
@@ -14,6 +15,7 @@ import * as THREE from 'three';
 export const faceParams = { iris: 1, irisY: 1, lids: 0, glow: 1 };
 
 const IRIS_MATERIALS = ['Eyeball_ring', 'Eyeball_inner'];
+const EYE_MATERIALS = ['Eye outer', ...IRIS_MATERIALS];
 export const LIDS_MAX = 0.4;
 
 // Upper lid bone ↔ the lower lid bone under it (the corners, lid.T.* and lid.B.*, stay put).
@@ -55,10 +57,16 @@ function patchIris(mesh, irisScale) {
 
 export function createFaceRig(model) {
   const irisScale = { value: new THREE.Vector2(1, 1) };
-  let irisMeshes = 0;
+  const irisMeshes = [];
   model.traverse((o) => {
-    if (o.isMesh && o.material && IRIS_MATERIALS.includes(o.material.name)) { patchIris(o, irisScale); irisMeshes++; }
+    if (o.isMesh && o.material && IRIS_MATERIALS.includes(o.material.name)) { patchIris(o, irisScale); irisMeshes.push(o); }
   });
+  // Eye colours as main.js set them up; the intro animates them itself, so they're only written while glow < 1.
+  const eyeColors = [];
+  model.traverse((o) => {
+    if (o.isMesh && o.material && EYE_MATERIALS.includes(o.material.name)) eyeColors.push({ m: o.material, c0: o.material.color.clone() });
+  });
+  let lastDim = 1;
 
   const lids = [];
   for (const s of ['L', 'R']) {
@@ -72,6 +80,11 @@ export function createFaceRig(model) {
   let lastLids = -1;
   function update() {
     const p = faceParams;
+    const dim = Math.max(0, Math.min(1, p.glow));
+    if (dim < 1 || lastDim < 1) {
+      for (const { m, c0 } of eyeColors) m.color.copy(c0).multiplyScalar(dim);
+      lastDim = dim;
+    }
     irisScale.value.set(p.iris, p.iris * p.irisY);
     const a = Math.max(0, Math.min(LIDS_MAX, p.lids));
     if (a !== lastLids) {
@@ -85,7 +98,8 @@ export function createFaceRig(model) {
 
   return {
     update,
-    get glow() { return faceParams.glow; },
-    ok: irisMeshes === IRIS_MATERIALS.length && lids.length === 6,
+    get glow() { return Math.max(0, faceParams.glow); },
+    irisMeshes,
+    ok: irisMeshes.length === IRIS_MATERIALS.length && lids.length === 6,
   };
 }

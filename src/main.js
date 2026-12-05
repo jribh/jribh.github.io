@@ -9,6 +9,8 @@ import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createFaceRig, faceParams } from './faceRig.js';
+import { createEyeMoments } from './eyeMoments.js';
+import { createSceneAir } from './sceneAir.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -1059,6 +1061,8 @@ loadGLTFHead(modelUrl);
 
 let chin, neck, head, leftShoulder, rightShoulder;
 let faceRig = null; // eye poses (faceRig.js)
+let eyeMoments = null; // what the eyes do over the page (eyeMoments.js)
+let sceneAir = null; // hair gusts on fast scrolls (sceneAir.js)
 window.faceParams = faceParams;
 
 function manipulateModel(model, animations) {
@@ -1219,6 +1223,11 @@ function manipulateModel(model, animations) {
     scene.add(model);
     faceRig = createFaceRig(model);
     if (!faceRig.ok) console.warn('faceRig: eye or lid parts not found');
+    window.__faceRig = faceRig; // console: tuning and checks
+    eyeMoments = createEyeMoments({ reduceMotionMQ: _reduceMotionMQ });
+    window.__eyeMoments = eyeMoments;
+    sceneAir = createSceneAir({ reduceMotionMQ: _reduceMotionMQ });
+    window.__sceneAir = sceneAir;
     // model.rotation.y -= 0.2;
     // Chin pose: slight up during startup, default otherwise
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
@@ -2334,6 +2343,8 @@ function handleScroll() {
     } else {
       target = 1.0;
     }
+    // Back from Work, the camera settles in as the eyes wake (eyeMoments.js), echoing the intro's zoom-out.
+    if (eyeMoments) target *= 1 + 0.05 * (1 - eyeMoments.wake);
     return target;
   };
 
@@ -2735,7 +2746,7 @@ function animate() {
 
       const effectiveWindSpeed = WIND_BASE_TS * windSpeedMultiplier;
 
-      mixer.timeScale = effectiveWindSpeed;
+      mixer.timeScale = effectiveWindSpeed * (sceneAir ? sceneAir.update(delta, getCurrentScrollPosition()) : 1);
       mixer.update(delta);   // breathing and wind
     }
     
@@ -2747,6 +2758,7 @@ function animate() {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
+      if (eyeMoments) eyeMoments.update(delta, { laser: laserBoost, startup: startupActive });
       if (faceRig) faceRig.update();
       const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost) * (faceRig ? faceRig.glow : 1);
       

@@ -42,6 +42,9 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs). Side by side only: at ≤768px the page's own SVGs show, stacked |
 | `src/craftCopy.js` | "What I craft" (section 4): colours its five page-text lines with BEYOND PRETTY's gradients, letter by letter |
 | `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
+| `src/faceRig.js` | Eye poses on the model's face rig: iris contract/squash (vertex shader), lid narrowing (lid bones, max 0.4), glow |
+| `src/eyeMoments.js` | What the eyes do over the page, machine-like, no blinks: recalibration, focus while lasers fire, sleep/boot behind Work, standby at CURTAINS DOWN |
+| `src/sceneAir.js` | Hair gust: fast scrolls briefly speed up the `Wind` clip |
 | `src/projects.js` | Project list: order, links, transition colours |
 | `src/projectRouter.js`, `src/pageTransition.js` | Projects open in an overlay over the home page, with a blinds transition |
 | `src/sideRail.js`, `src/homeRail.js` | Side strips |
@@ -56,6 +59,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Touch devices have no head follow, only breathing. `startupActive`, `allowHeadLook` and `allowBreathing` gate behaviour until the intro finishes.
 - Resolution and effect quality adapt to frame rate. Check performance changes against this rather than assuming a fixed quality.
 - Console helpers: `window.__perfDebug` (`status`, `forceBucket()`, `forceTier()`), `window.reededParams`, `window.updateReeded()`.
+- Eyes: `window.faceParams` (`iris`, `irisY`, `lids`, `glow`); set `window.__eyeMoments.enabled = false` first to pose by hand, `window.__eyeMoments.recalibrate()` to trigger one. The face bones' names lose their dots in three.js (`lid.T.L.001` → `lidTL001`).
 - Code that runs every frame reads section positions from a cache (`pageLayout()` in `main.js`, `navbarLayout()` in `index.js`), refreshed every 500 ms or on resize, and writes inline styles only when they change. Reading `offsetTop` after other scripts' style writes forces a layout in the middle of the frame.
 - Card and Big Cats images are high-quality JPEGs (PNG decoding stalled the scroll as cards arrived). Keep new photo-like assets as JPEG, sized for their largest display.
 
