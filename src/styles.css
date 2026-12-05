@@ -55,7 +55,8 @@
 
 @font-face {
   font-family: 'Roboto Flex';
-  src: url('./assets/fonts/roboto_flex.ttf') format('truetype-variations');
+  /* Latin subset, every variable axis kept (1.7 MB TTF -> 320 KB) */
+  src: url('./assets/fonts/roboto_flex.woff2') format('woff2-variations'), url('./assets/fonts/roboto_flex.woff2') format('woff2');
   font-weight: 100 1000;
   font-stretch: 25% 151%;
   font-style: oblique 0deg 10deg;
