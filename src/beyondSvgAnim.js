@@ -110,6 +110,9 @@ window.BEYOND_ANIMATION_CONFIG = BEYOND_ANIMATION_CONFIG;
 window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
+// The phone layout shows the words already drawn (the page's own copy is what's seen there; side by side the
+// 3D scene's copy, sceneText.js, follows the drawing).
+const STATIC = matchMedia('(width <= 768px)');
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -339,6 +342,10 @@ async function initBeyondAnimation() {
     const tick = () => {
       requestAnimationFrame(tick);
       if (window.__projectOverlayOpen) return;
+      if (STATIC.matches) {
+        if (lastP !== 1) { lastP = 1; lastY = -1; lastReveal = true; render(1, 1); }
+        return;
+      }
       const y = getY(), vh = window.innerHeight;
       if (y === lastY && vh === lastH) return;
       lastY = y; lastH = vh;
@@ -355,7 +362,7 @@ async function initBeyondAnimation() {
       lastReveal = reveal >= 0.9;
       render(p, reveal);
     };
-    render(0);
+    if (STATIC.matches) { lastP = 1; lastReveal = true; render(1, 1); } else render(0);
     requestAnimationFrame(tick);
 
     window.beyondAnimationControls = { render };

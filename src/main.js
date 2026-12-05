@@ -1810,9 +1810,32 @@ function attemptUpgrade(now){
   }
 }
 
+// A resolution change resizes the canvas and reallocates every render target, which costs a visible hitch. Made
+// mid-scroll, it landed in the middle of the motion (and on a 120 Hz screen it could step down in a busy stretch
+// and back up in a calm one). So a change decided while the page moves waits until the scroll has been still
+// for SCROLL_IDLE_MS. And behind Work's veil the frame rate is the cards' and the veil's, not the scene's, so
+// it isn't measured there at all.
+const SCROLL_IDLE_MS = 500;
+let _perfLastScrollY = 0, _perfLastScrollMoveAt = 0, _perfPending = 0; // _perfPending: -1 lower, +1 raise
+let _veilEl = null;
+function _sceneVeiled() {
+  const v = _veilEl && _veilEl.isConnected ? _veilEl : (_veilEl = document.querySelector('#blinds-overlay .veil'));
+  return !!v && v.style.visibility === 'visible';
+}
+
 function perfAdaptiveUpdate(delta){
   // delta already in seconds
   const now = performance.now();
+  {
+    const y = getCurrentScrollPosition() || 0;
+    if (y !== _perfLastScrollY) { _perfLastScrollY = y; _perfLastScrollMoveAt = now; }
+  }
+  const scrolling = now - _perfLastScrollMoveAt < SCROLL_IDLE_MS;
+  if (_perfPending && !scrolling) {
+    const dir = _perfPending; _perfPending = 0;
+    if (dir < 0) attemptDegrade(now); else attemptUpgrade(now);
+  }
+  if (_sceneVeiled()) { _lowPerfAccum = 0; _highPerfAccum = 0; return; }
   const alpha = 1 - Math.exp(-delta / EMA_WINDOW_SECONDS); // continuous-time EMA
   const frameTime = delta; // seconds
   // Ignore the first ~N frames after resume: keep EMA stable and skip actions
@@ -1834,14 +1857,14 @@ function perfAdaptiveUpdate(delta){
     _lowPerfAccum += delta * 1000; // ms
     _highPerfAccum = 0;
     if (_lowPerfAccum >= (IS_TOUCH_DEVICE ? PERF_DEGRADE_MIN_DURATION_TOUCH : PERF_DEGRADE_MIN_DURATION)){
-      attemptDegrade(now);
+      if (scrolling) _perfPending = -1; else attemptDegrade(now);
       _lowPerfAccum = 0; // reset after change
     }
   } else if (emaFPS >= PERF_FPS_RAISE_THRESHOLD){
     _highPerfAccum += delta * 1000; // ms
     _lowPerfAccum = 0;
   if (_highPerfAccum >= PERF_UPGRADE_MIN_DURATION){
-      attemptUpgrade(now);
+      if (scrolling) _perfPending = 1; else attemptUpgrade(now);
       _highPerfAccum = 0;
     }
   } else {

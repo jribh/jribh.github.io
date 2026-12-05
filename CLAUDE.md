@@ -62,6 +62,9 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Eyes: `window.faceParams` (`iris`, `irisY`, `lids`, `glow`); set `window.__eyeMoments.enabled = false` first to pose by hand, `window.__eyeMoments.recalibrate()` to trigger one. The face bones' names lose their dots in three.js (`lid.T.L.001` → `lidTL001`).
 - Code that runs every frame reads section positions from a cache (`pageLayout()` in `main.js`, `navbarLayout()` in `index.js`), refreshed every 500 ms or on resize, and writes inline styles only when they change. Reading `offsetTop` after other scripts' style writes forces a layout in the middle of the frame.
 - Card and Big Cats images are high-quality JPEGs (PNG decoding stalled the scroll as cards arrived). Keep new photo-like assets as JPEG, sized for their largest display.
+- Adaptive resolution never resizes mid-scroll: a change waits until the scroll has been still for 500 ms, and nothing is measured while Work's veil is over the scene.
+- Work section: cards are compositor layers only while their reveal is part-way (`workCardsAnimation.js`), the corner shades are their own layers, and the side rail's progress bar is its own layer. Without these the browser re-rasterised cards every scroll frame. Avoid animating `clip-path`, SVG attributes or box geometry on large areas per frame.
+- Headless checks: SwiftShader frames take ~0.7 s at full resolution, and GSAP's lag smoothing then stretches the intro to minutes, so `startupActive` stays true and the scene never pauses under the veil. Call `window.__perfDebug.forceBucket(9)` after load and wait for `window.__startupDone` before measuring anything.
 
 ## Style
 

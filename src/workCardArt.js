@@ -64,7 +64,9 @@ function enterpriseCard(card) {
     .from(svg.querySelector('.ent-future'), { opacity: 0, x: -24, duration: 0.45 }, 1.05)
     .from(svg.querySelector('.ent-range'), { opacity: 0, y: 14, duration: 0.45 }, 0.55)
     .from(cells, { opacity: 0, duration: 0.3, stagger: { each: 0.022, from: 'random' } }, 0.3);
-  drift(card, svg.querySelectorAll('.ent-glow, .ent-cells'), 36);
+  // The heatmap drifts; the three glows (2-6% opacity, ~650 units across) stay put: their few units of drift
+  // couldn't be seen, but each move repainted the whole card, every frame it was on screen.
+  drift(card, svg.querySelectorAll('.ent-cells'), 36);
 
   // Hover: the heatmap behaves like live data.
   const link = card.closest('a');
