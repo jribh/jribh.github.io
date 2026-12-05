@@ -195,7 +195,7 @@ class TextAnimations {
         }
         // Animate via container animation
         this.createScrollTriggerAnimation(bigCatsHeading, {
-          start: 'top 50%',
+          start: 'top 85%', // as it enters: later, it held a black gap after the cards
           duration: 2,
           ease: 'expo.out'
         });
@@ -265,7 +265,7 @@ class TextAnimations {
           gsap.set(contactFooter, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
           contactFooter._initSet = true;
         }
-        const contactFooterStart = window.innerWidth < 1024 ? 'top 75%' : 'top 60%';
+        const contactFooterStart = 'top 85%'; // the colophon reveals as it enters the screen
         this.createScrollTriggerAnimation(contactFooter, {
           start: contactFooterStart,
           duration: 1.6,
@@ -277,11 +277,10 @@ class TextAnimations {
       const curtainsText1 = section6.querySelector('.curtains-text-1');
       const curtainsText2 = section6.querySelector('.curtains-text-2');
       
-      // Responsive start values for smaller screens (<= 1024, as styles.css shortens the room below at that width;
-      // with < 1024, a 1024px-wide window never scrolled far enough to reveal CURTAINS DOWN)
-      const isSmallScreen = window.innerWidth <= 1024;
-      const curtainsText1Start = isSmallScreen ? 'top 75%' : 'top 60%';
-      const curtainsText2Start = isSmallScreen ? 'top 77%' : 'top 62%';
+      // One start for every width: at 60% the desktop held an empty band below the colophon, and a 1024px-wide
+      // window never scrolled far enough to reveal CURTAINS DOWN.
+      const curtainsText1Start = 'top 75%';
+      const curtainsText2Start = 'top 77%';
       
       if (curtainsText1) {
         this.createAnimation(curtainsText1, {
