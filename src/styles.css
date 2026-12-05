@@ -4596,7 +4596,7 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
     #beyond-pretty-container > .bp-layer {
         flex-direction: column;
         justify-content: center;
-        gap: 0.4em;
+        gap: 1.4em;
     }
     .content-section[data-section="2"] .beyond-svg,
     .content-section[data-section="2"] .pretty-svg {
@@ -4735,48 +4735,4 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
 @media (width <= 768px) {
     #beyond-pretty-container .beyond-svg path,
     #beyond-pretty-container .pretty-svg path { fill: var(--text-primary); }
-}
-
-/* ---------- Section 2 entering, on phones: grainy progressive blur at the screen's bottom edge (enterVeil.js) ----------
-   Above the page's text (#content is 5), below the bottom bar (10). Hidden until enterVeil.js turns it on. */
-.enter-veil {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    height: 45vh;
-    z-index: 6;
-    pointer-events: none;
-    visibility: hidden;
-    opacity: 0;
-}
-.enter-veil--on { visibility: visible; }
-.enter-veil__blur,
-.enter-veil__grain { position: absolute; inset: 0; }
-.enter-veil__blur {
-    -webkit-backdrop-filter: blur(var(--r));
-    backdrop-filter: blur(var(--r));
-    -webkit-mask-image: linear-gradient(to bottom, transparent var(--from), #000 calc(var(--from) + 35%));
-    mask-image: linear-gradient(to bottom, transparent var(--from), #000 calc(var(--from) + 35%));
-}
-.enter-veil__grain {
-    overflow: hidden;
-    opacity: 0.3;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 25%, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 25%, #000 100%);
-}
-.enter-veil__grain-layer {
-    position: absolute;
-    inset: -128px;
-    background-size: 128px 128px;
-    mix-blend-mode: overlay;
-}
-.enter-veil--on .enter-veil__grain-layer { animation: enter-veil-grain 0.5s steps(1) infinite; }
-@keyframes enter-veil-grain {
-    0%   { transform: translate3d(0, 0, 0); }
-    17%  { transform: translate3d(-37px, 23px, 0); }
-    33%  { transform: translate3d(29px, -51px, 0); }
-    50%  { transform: translate3d(-61px, -17px, 0); }
-    67%  { transform: translate3d(47px, 41px, 0); }
-    83%  { transform: translate3d(-13px, 67px, 0); }
 }
