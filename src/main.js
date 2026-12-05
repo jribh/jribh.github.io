@@ -2128,6 +2128,8 @@ function getCurrentScrollPosition() {
 // deeper behind BEYOND PRETTY, so the words stand off the background; deepest where the glass covers the face
 // behind screen 3's copy, so it reads calm. Each stretch eases in and out, so the frost holds while a screen rests.
 const FROST_KEYS = [[0, 0.16], [1 / 3, 0.4], [2 / 3, 0.58], [1, 0.62]];
+// The frost while "what I craft"'s words rest behind the glass (side by side): light, so they stay readable.
+const CRAFT_FROST = 0.1;
 function frostForScroll(p) {
   for (let i = 1; i < FROST_KEYS.length; i++) {
     const [p0, f0] = FROST_KEYS[i - 1], [p1, f1] = FROST_KEYS[i];
@@ -2377,7 +2379,13 @@ function handleScroll() {
     
     setReededScrollRefractionMultiplier(_reedEffect, scrollRefractionMultiplier);
     setReededSplitScreenMode(_reedEffect, effectiveSplitScreen, glassModeConfig.boundary, effectiveRightProgress);
-    setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
+    // Side by side, "what I craft"'s words stand behind the glass (craftWords.js): the frost eases off while they're
+    // on screen, so they read through the reeds, and comes back as the glass gives way on the way to contact.
+    const craftClear = _craftSideBySide.matches
+      ? _smooth(section5Start - 0.8 * vh, craftRest - 0.1 * vh, scrollY) * (1 - glassRemovalProgress)
+      : 0;
+    const frostHere = frostForScroll(scrollProgress);
+    setGlassFrost(_reedEffect, frostHere + (CRAFT_FROST - frostHere) * craftClear);
     setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, sections, vh));
     setGlassPaneBehind(_reedEffect, paneBehind);
   }
@@ -2533,6 +2541,7 @@ const craftWords = createCraftWords({
   camera, renderer,
   getDepthTarget: () => animate._depthRT || null,
   getScroll: getCurrentScrollPosition,
+  scene,
 });
 composer.addPass(craftWords.pass);
 
@@ -2816,9 +2825,11 @@ function animate() {
   renderer.autoClear = true;
   animate._depthOverrideOld = scene.overrideMaterial;
   scene.overrideMaterial = animate._depthMat;
+  const _restoreCraft = craftWords.hideForDepth(); // the words behind the head aren't part of the depth
   renderer.setRenderTarget(animate._depthRT);
   renderer.clear();
   renderer.render(scene, camera);
+  _restoreCraft();
   scene.overrideMaterial = animate._depthOverrideOld;
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;

@@ -1,9 +1,14 @@
 // "What I craft" (section 4): the section's five lines, in the scene, coloured as BEYOND PRETTY is: those on the
 // left in BEYOND's reds, those on the right in PRETTY's corals (beyondSvgAnim.js), each gradient running across its
-// line the same way, top left to bottom right. They're drawn after the glass (like
-// section 2's words, sceneText.js), so the reeds and their frost never touch them and the colour grade leaves their
-// colour as the page sets it; the hair passes in front of them where it reaches them (the scene's depth). Side by
-// side they flank the face (styles.css); in one column they stand over it.
+// line the same way, top left to bottom right.
+//
+// Side by side (they flank the face: styles.css) they stand in the 3D scene itself, behind the head and behind the
+// fluted glass (TEXT_Z_BEHIND): the head covers them where it overlaps, the reeds bend and frost them like the rest
+// of what's behind the pane, and the scene's colour grade applies to them. They're stretched taller there
+// (HEIGHT_STRETCH; the width stays as the page lays it out). They're left out of the depth pre-pass, so the glass
+// still takes the background behind them for what it is.
+// In one column (phones) they stand over the face, so they're drawn after the glass instead, in a pass of their own,
+// in front of all of the head, at the page's own size.
 //
 // They scroll with the page, with no animation of their own, and blur progressively toward the screen's top and
 // bottom edges: they come up out of a deep blur at the bottom, rest sharp, and dissolve into it again at the top.
@@ -12,10 +17,13 @@
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 
-// Where the words stand in depth. Side by side: a little in front of the middle of the hair, so the side hair, which
-// sweeps back, passes behind them and only the strands nearest the face cross their inner ends. In one column they
-// stand over the face, so in front of all of it.
-const TEXT_Z = 4, TEXT_Z_OVER = 60;
+// Where the words stand in depth (the camera is at z 200, the glass at about z 0, the background plane at z −80).
+// Side by side: behind all of the head and its hair, and behind the glass, in front of the background. In one
+// column they stand over the face, so in front of all of it.
+const TEXT_Z_BEHIND = -60, TEXT_Z_OVER = 60;
+// Side by side, the block is drawn this much taller than the page lays it out, about its own centre (the lines and
+// the gaps between them alike); its width is unchanged.
+const HEIGHT_STRETCH = 1.4;
 const sideBySide = window.matchMedia('(min-width: 769px) and (min-aspect-ratio: 6/5)'); // styles.css, the same query
 // The blur at the very edge, as a share of the screen's height, and how it grows toward it (a curve: it stays
 // light for most of the band and opens up near the edge).
@@ -48,6 +56,7 @@ const frag = /* glsl */`
   uniform sampler2D tDepth;
   uniform vec2 uDepthTexel;
   uniform float uNear, uFar, uTextDist;
+  uniform float uUseDepth;        // 1 over the face (after the glass); 0 in the scene, where the depth test does it
   varying vec2 vUv;
   varying vec2 vScreen;
   varying float vYTop;
@@ -93,7 +102,7 @@ const frag = /* glsl */`
   void main() {
     vec4 c = wordsAt(vYTop);
     if (c.a < 0.003) discard;
-    c *= 1.0 - covered();
+    if (uUseDepth > 0.5) c *= 1.0 - covered();
     if (c.a < 0.003) discard;
     gl_FragColor = c;
   }
@@ -144,9 +153,10 @@ function drawLine(ctx, el, x, y) {
  * @param {THREE.WebGLRenderer} o.renderer
  * @param {() => (THREE.WebGLRenderTarget|null)} o.getDepthTarget  the scene's depth (main.js)
  * @param {() => number} o.getScroll
+ * @param {THREE.Scene} o.scene  the 3D scene (side by side, the words stand in it)
  */
-export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }) {
-  const scene = new THREE.Scene();
+export function createCraftWords({ camera, renderer, getDepthTarget, getScroll, scene: mainScene }) {
+  const scene = new THREE.Scene(); // one column: drawn after the glass
   const pass = new RenderPass(scene, camera);
   pass.clear = false;
   pass.enabled = false;
@@ -161,32 +171,38 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
     uYToScreen: { value: new THREE.Vector2(1, 0) },
     tDepth: { value: null }, uDepthTexel: { value: new THREE.Vector2(1, 1) },
     uNear: { value: camera.near }, uFar: { value: camera.far }, uTextDist: { value: 0 },
+    uUseDepth: { value: 1 },
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, uniforms,
     transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, toneMapped: false,
   }));
   mesh.frustumCulled = false;
+  mesh.renderOrder = 10; // after the background plane, among the scene's transparent things
+  mesh.visible = false;
   scene.add(mesh);
   const v = new THREE.Vector3();
   let sig = '', fontsIn = 0, pad = 0;
   let enabled = true; // perf triage (perfTriage.js)
   Promise.all([document.fonts?.load('400 100px Anton')]).then(() => { fontsIn++; }, () => {});
 
-  function redraw(h2, lines, blurPx) {
+  // Drawn already stretched (stretch: HEIGHT_STRETCH or 1), so the taller letters stay sharp. The padding around
+  // the words (room for the blur) isn't stretched.
+  function redraw(h2, lines, blurPx, stretch) {
     const scale = Math.min(2, renderer.getPixelRatio());
     const r = h2.getBoundingClientRect();
     pad = Math.ceil(blurPx * 1.25);
-    const w = r.width + 2 * pad, h = r.height + 2 * pad;
+    const w = r.width + 2 * pad, h = r.height * stretch + 2 * pad;
     canvas.width = Math.ceil(w * scale);
     canvas.height = Math.ceil(h * scale);
     const ctx = canvas.getContext('2d');
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale * stretch, 0, pad * scale);
     ctx.textBaseline = 'alphabetic';
     for (const el of lines) {
       const lr = el.getBoundingClientRect();
-      drawLine(ctx, el, pad + lr.left - r.left, pad + lr.top - r.top);
+      drawLine(ctx, el, pad + lr.left - r.left, lr.top - r.top);
     }
     tex.dispose(); // reallocate at the new size
     tex.needsUpdate = true;
@@ -197,6 +213,7 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
   /** Per frame, before the composer renders. */
   function update() {
     pass.enabled = false;
+    mesh.visible = false;
     if (!enabled) return;
     const depth = getDepthTarget();
     const h2 = document.querySelector('.content-section[data-section="4"] .work-wrapper .heading-h2');
@@ -205,18 +222,30 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
     if (!document.documentElement.classList.contains('craft-scene')) document.documentElement.classList.add('craft-scene');
     const W = window.innerWidth, vh = window.innerHeight;
     const r = h2.getBoundingClientRect();
+    const behind = sideBySide.matches;
+    const stretch = behind ? HEIGHT_STRETCH : 1;
+    // The block as drawn: stretched about its centre.
+    const midY = r.top + r.height / 2, hs = r.height * stretch;
+    const top = midY - hs / 2, bottom = midY + hs / 2;
     const blurPx = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : BLUR_MAX_VH * vh;
     const pd = Math.ceil(blurPx * 1.25);
-    if (r.bottom + pd < 0 || r.top - pd > vh) return; // off screen
+    if (bottom + pd < 0 || top - pd > vh) return; // off screen
 
-    const s = `${W}x${vh}|${Math.round(r.width)}x${Math.round(r.height)}|${document.fonts?.status}|${fontsIn}`;
-    if (s !== sig) { sig = s; redraw(h2, lines, blurPx); }
+    const s = `${W}x${vh}|${Math.round(r.width)}x${Math.round(r.height)}|${stretch}|${document.fonts?.status}|${fontsIn}`;
+    if (s !== sig) { sig = s; redraw(h2, lines, blurPx, stretch); }
+
+    // Side by side, in the 3D scene (behind the head and the glass); in one column, in the pass after the glass.
+    const home = behind && mainScene ? mainScene : scene;
+    if (mesh.parent !== home) home.add(mesh);
+    const inScene = home !== scene;
+    mesh.material.depthTest = inScene;
+    uniforms.uUseDepth.value = inScene ? 0 : 1;
 
     // The bands start just beyond where the words rest (the section centred), so they rest sharp.
     const section = h2.closest('.content-section');
     const rest = docTop(section) + section.offsetHeight / 2 - vh / 2;
     const shift = getScroll() - rest; // the words at rest sit this much lower than now
-    const restTop = (r.top + shift) / vh, restBottom = (r.bottom + shift) / vh;
+    const restTop = (top + shift) / vh, restBottom = (bottom + shift) / vh;
     uniforms.uTopFrom.value = Math.min(1 - BAND_MIN, Math.max(BAND_MIN, restTop - 0.03));
     uniforms.uBotFrom.value = Math.max(uniforms.uTopFrom.value + 0.05, Math.min(1 - BAND_MIN, restBottom + 0.03));
     uniforms.uBlurMaxPx.value = blurPx;
@@ -224,28 +253,36 @@ export function createCraftWords({ camera, renderer, getDepthTarget, getScroll }
     uniforms.tDepth.value = depth.texture;
     uniforms.uDepthTexel.value.set(1 / Math.max(1, depth.width), 1 / Math.max(1, depth.height));
     uniforms.uNear.value = camera.near; uniforms.uFar.value = camera.far;
-    const z = sideBySide.matches ? TEXT_Z : TEXT_Z_OVER;
+    const z = inScene ? TEXT_Z_BEHIND : TEXT_Z_OVER;
     uniforms.uTextDist.value = camera.position.z - z;
 
     // Mapped into the canvas's own box, not the window: on portrait phones the canvas is taller than the screen
     // (main.js handleResize) and keeps its size as the browser's toolbars come and go (the window's height doesn't).
     const box = renderer.domElement.getBoundingClientRect();
-    if (!(box.width > 0 && box.height > 0)) { pass.enabled = false; return; }
+    if (!(box.width > 0 && box.height > 0)) return;
     uniforms.uYToScreen.value.set(box.height / vh, box.top / vh);
-    const w = r.width + 2 * pad, h = r.height + 2 * pad;
+    const w = r.width + 2 * pad, h = hs + 2 * pad;
     const worldW = (camera.right - camera.left) / camera.zoom, worldH = (camera.top - camera.bottom) / camera.zoom;
-    const cx = (r.left - pad + w / 2 - box.left) / box.width, cy = (r.top - pad + h / 2 - box.top) / box.height;
+    const cx = (r.left + r.width / 2 - box.left) / box.width, cy = (midY - box.top) / box.height;
     v.set(cx * 2 - 1, 1 - cy * 2, 0).unproject(camera);
     mesh.position.set(v.x, v.y, z);
     mesh.scale.set((w / box.width) * worldW, (h / box.height) * worldH, 1);
-    pass.enabled = true;
+    mesh.visible = true;
+    pass.enabled = !inScene;
+  }
+
+  /** Around the scene's depth pre-pass (main.js): the words stay out of it. Returns the restore. */
+  function hideForDepth() {
+    const was = mesh.visible;
+    mesh.visible = false;
+    return () => { mesh.visible = was; };
   }
 
   /** Perf triage: off, the page shows its own copy and nothing is drawn here. */
   function setEnabled(on) {
     enabled = !!on;
-    if (!enabled) { pass.enabled = false; document.documentElement.classList.remove('craft-scene'); }
+    if (!enabled) { pass.enabled = false; mesh.visible = false; document.documentElement.classList.remove('craft-scene'); }
   }
 
-  return { pass, update, setEnabled };
+  return { pass, update, setEnabled, hideForDepth };
 }
