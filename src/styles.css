@@ -3797,19 +3797,19 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .site-rail__dots {
     position: fixed;
     top: 50%;
-    right: calc(var(--frame-x) - 11px);
+    right: calc(var(--frame-x) - 12px);
     transform: translateY(-50%);
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 0; /* 24px targets, same 24px pitch as before */
     padding: 4px 0;
     margin: 0;
     pointer-events: auto;
 }
 .site-rail__item {
     position: relative;
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border: 0;
     background: none;
@@ -4815,6 +4815,7 @@ html:not(.debug) .performance-hud { display: none !important; }
     position: fixed;
     top: 16px;
     left: 50%;
+    translate: -50% -200%;
     z-index: 100000;
     padding: 12px 18px;
     background: var(--primary-main);
@@ -4823,10 +4824,9 @@ html:not(.debug) .performance-hud { display: none !important; }
     letter-spacing: 0.15em;
     text-transform: uppercase;
     text-decoration: none;
-    transform: translate(-50%, -160%);
-    transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+    transition: translate 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.skip-link:focus-visible { transform: translate(-50%, 0); outline: 2px solid #fff; outline-offset: 3px; }
+.skip-link:focus-visible { translate: -50% 0; outline: 2px solid #fff; outline-offset: 3px; }
 #content:focus { outline: none; }
 
 :where(a, button, input, textarea, select, [tabindex]:not([tabindex="-1"])):focus-visible {
@@ -4986,3 +4986,36 @@ html:not(.debug) .performance-hud { display: none !important; }
 
 /* Colophon: room between the last row and the voice line */
 .colophon__thanks { margin-top: 44px; }
+
+/* ------------------------------------------------------------------------------------------------
+   Project pages: section headings speak in the site's display voice (condensed caps, as the
+   titles and the home page do), left-aligned to the text column, numbered in order.
+   ------------------------------------------------------------------------------------------------ */
+.project-details-content { counter-reset: pd-section; }
+.project-details-content .pd-type-h2 {
+    counter-increment: pd-section;
+    align-self: stretch;
+    margin: 2.4em 0 0.75em;
+    font-family: 'Anton', sans-serif;
+    font-weight: 400;
+    font-size: clamp(34px, 3.3vw, 52px);
+    line-height: 1.02;
+    letter-spacing: 0.004em;
+    text-transform: uppercase;
+    text-align: left;
+    text-wrap: balance;
+    color: #fff;
+}
+.project-details-content .pd-type-h2::before {
+    content: counter(pd-section, decimal-leading-zero);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    font: 700 12px/1 var(--font-body);
+    letter-spacing: 0.15em;
+    color: var(--primary-main);
+}
+@media (width <= 768px) {
+    .project-details-content .pd-type-h2 { font-size: clamp(28px, 8vw, 36px); margin-top: 2em; }
+}
