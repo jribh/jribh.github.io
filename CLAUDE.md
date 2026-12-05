@@ -40,6 +40,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
 | `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
 | `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs). Side by side only: at ≤768px the page's own SVGs show, stacked |
+| `src/enterVeil.js` | Phones: section 2's words rise through a grainy progressive blur at the screen's bottom edge (side by side, `sceneText.js` does it in its shader, `ENTER_*`) |
 | `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
 | `src/faceRig.js` | Eye poses on the model's face rig: iris contract/squash (vertex shader), lid narrowing (lid bones, max 0.4), glow |
 | `src/eyeMoments.js` | What the eyes do over the page, machine-like, no blinks: recalibration, focus while lasers fire, sleep/boot behind Work, standby at CURTAINS DOWN |

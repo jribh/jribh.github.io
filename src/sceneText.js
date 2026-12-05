@@ -30,6 +30,12 @@ let textZ = -0.5;
 // band starts just above them instead (so they rest sharp), and is never shorter than BLUR_MIN_SPAN.
 const BLUR_FROM = 0.36, BLUR_TO = 0.0, BLUR_MIN_SPAN = 0.14;
 const BLUR_MAX_VH = 0.045; // ≈40px on a 900px screen
+// Entering from the bottom: while the words are still on their way up (their section's top below ENTER_DONE of the
+// screen), a grainy progressive blur rises from the bottom edge: none above ENTER_FROM, growing to ENTER_MAX_VH
+// at the edge, scaled by how far they still have to go, so it dissolves as they arrive and returns on the way
+// back. Its samples are scattered over the sharp picture and reshuffled about 24 times a second, so the blur
+// itself reads as moving film grain, and the lowest part breaks up into grain.
+const ENTER_FROM = 0.55, ENTER_MAX_VH = 0.06, ENTER_DONE = 0.04, ENTER_FULL = 0.5;
 // The planes reach past their element by this much (a share of BLUR_MAX), so a blurred edge isn't cut off.
 const PAD_OF_BLUR = 1.25;
 
@@ -54,6 +60,7 @@ const frag = /* glsl */`
   uniform vec2 uTexSize;
   uniform vec2 uPadUv;           // share of the plane, on each side, that is padding around the element
   uniform float uOpacity;
+  uniform float uEnterFrom, uEnterMaxPx, uEnter, uGrainSeed;
   uniform float uBottomH;        // the scene's bottom blur band (OverlayEffects.js BOTTOM_BLUR)
   uniform sampler2D tDepth;      // the scene's depth (RGBADepthPacking)
   uniform vec2 uDepthTexel;      // 1 / its size
@@ -71,15 +78,20 @@ const frag = /* glsl */`
   vec4 textSample() {
     vec2 tuv = (vUv - uPadUv) / (1.0 - 2.0 * uPadUv); // the element's own 0..1
     float t = 1.0 - smoothstep(uBlurTo, uBlurFrom, vYTop);
-    float rPx = uBlurMaxPx * pow(t, 1.6);
+    float rTop = uBlurMaxPx * pow(t, 1.6);
+    float tEnter = uEnter * smoothstep(uEnterFrom, 1.0, vYTop);
+    float rEnter = uEnterMaxPx * pow(tEnter, 1.4);
+    float rPx = max(rTop, rEnter);
+    // 1 where the entering blur is the one at work: grainy (sharp level, reshuffled each grain frame).
+    float grainy = rEnter > rTop ? 1.0 : 0.0;
     vec4 sharp = texture2D(map, tuv) * inside(tuv);
     vec4 result = sharp;
     // Below a pixel or so of blur the sharp image is used, handing over to the blurred one smoothly: a hard
     // switch from one to the other showed as a thin line across the words.
     if (rPx > 0.2) {
       float rTex = rPx * uTexPx;
-      float lod = log2(max(rTex * 0.3, 1.0));
-      float rot = hash12(gl_FragCoord.xy) * 6.2831853;
+      float lod = log2(max(rTex * 0.3, 1.0)) * (1.0 - grainy);
+      float rot = hash12(gl_FragCoord.xy + grainy * uGrainSeed * vec2(37.0, 17.0)) * 6.2831853;
       vec4 acc = vec4(0.0);
       for (int i = 0; i < 20; i++) {
         float fi = float(i);
@@ -113,6 +125,10 @@ const frag = /* glsl */`
   void main() {
     vec4 t = textSample();
     if (t.a < 0.004) discard;
+    // The entering edge breaks up into grain: each pixel loses some of its cover, more toward the bottom.
+    float tEnter = uEnter * smoothstep(uEnterFrom, 1.0, vYTop);
+    float n = hash12(gl_FragCoord.xy * 0.5 + uGrainSeed * vec2(13.0, 7.0));
+    t.a *= 1.0 - pow(tEnter, 1.5) * 0.85 * n;
     float a = t.a * uOpacity * (1.0 - covered());
     if (a < 0.004) discard;
     gl_FragColor = vec4(t.rgb, a);
@@ -279,6 +295,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
   pass.clear = false;
   const shared = {
     uBlurFrom: { value: BLUR_FROM }, uBlurTo: { value: BLUR_TO }, uBlurMaxPx: { value: 0 },
+    uEnterFrom: { value: ENTER_FROM }, uEnterMaxPx: { value: 0 }, uEnter: { value: 0 }, uGrainSeed: { value: 0 },
     tDepth: { value: null }, uDepthTexel: { value: new THREE.Vector2(1, 1) },
     uNear: { value: camera.near }, uFar: { value: camera.far }, uTextDist: { value: camera.position.z - textZ },
     uBottomH: { value: BOTTOM_BLUR.height },
@@ -341,6 +358,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
   // a style and layout pass whenever the page's animations had just changed something.
   // (Also once a second, in case the layout shifted.)
   let bandKey = '', bandAt = 0;
+  let restTop = NaN; // the heading's place in its section, in screen heights: where it rests on screen
   const updateBand = () => {
     const key = `${window.innerWidth}x${window.innerHeight}|${document.fonts?.status}|${reduceMotion()}`;
     const now = performance.now();
@@ -349,11 +367,13 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     const heading = document.querySelector('.content-section[data-section="2"] .section-heading-eyecandy');
     const section = heading?.closest('.content-section');
     if (!heading || !section) return;
-    const restTop = (topOf(heading) - topOf(section)) / window.innerHeight;
-    const from = Math.min(BLUR_FROM, restTop - 0.02);
+    const restTopVh = (topOf(heading) - topOf(section)) / window.innerHeight;
+    const from = Math.min(BLUR_FROM, restTopVh - 0.02);
     shared.uBlurFrom.value = from;
     shared.uBlurTo.value = Math.min(BLUR_TO, from - BLUR_MIN_SPAN);
     shared.uBlurMaxPx.value = reduceMotion() ? 0 : BLUR_MAX_VH * window.innerHeight;
+    shared.uEnterMaxPx.value = reduceMotion() ? 0 : ENTER_MAX_VH * window.innerHeight;
+    restTop = restTopVh;
     bandKey = key;
   };
 
@@ -373,6 +393,12 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uYToScreen.value.set(box.height / H, box.top / H);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false;
+    // How far section 2 still has to rise: its heading's distance below where it rests, in screens.
+    const heading = items[0].el && items[0].el.isConnected ? items[0].el : null;
+    const left = heading && Number.isFinite(restTop) ? heading.getBoundingClientRect().top / H - restTop : 0;
+    const enter = Math.min(1, Math.max(0, (left - ENTER_DONE) / (ENTER_FULL - ENTER_DONE)));
+    shared.uEnter.value = enter * enter * (3 - 2 * enter);
+    shared.uGrainSeed.value = Math.floor(performance.now() / 42) % 997; // ~24 grain frames a second
     for (const it of items) {
       if (!it.el || !it.el.isConnected) it.el = it.find();
       const el = it.el;
@@ -385,7 +411,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
       if (!onScreen && !near) continue;
       if (onScreen) any = true;
-      place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR), box);
+      place(it, r, Math.ceil(Math.max(shared.uBlurMaxPx.value, shared.uEnterMaxPx.value * shared.uEnter.value) * PAD_OF_BLUR), box);
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
       // The animations set opacity inline; reading that avoids a style recalculation per frame.
       const op = src ? parseFloat(src.style.opacity !== '' ? src.style.opacity : getComputedStyle(src).opacity) : 1;
