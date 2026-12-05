@@ -4933,3 +4933,7 @@ html:not(.debug) .performance-hud { display: none !important; }
 }
 
 #about:focus { outline: none; }
+
+/* Cards: the ring sits inside the card in white, so it reads on the red, orange and violet art alike */
+.work-card-link:focus-visible { outline: none; }
+.work-card-link:focus-visible .work-card { outline: 2px solid #fff; outline-offset: -10px; }
