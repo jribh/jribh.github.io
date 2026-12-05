@@ -211,7 +211,7 @@ function updateNavbarOnScroll(scrollY = null) {
 	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
 	// under the blur). "What I craft": on phones, where its words stand over the head; side by side they flank it
-	// (page text, craftCopy.js), so leaving Work racks the head back into focus. Contact: on phones, for the form.
+	// (page text), so leaving Work racks the head back into focus. Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;
