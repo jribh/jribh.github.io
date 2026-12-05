@@ -1159,6 +1159,11 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     animation: rocketFloat 3s ease-in-out infinite;
 }
 
+/* Off screen (workCardsAnimation.js), the loops wait. */
+#work-card-spacetime.is-offscreen :is(.spacetime-wave-track, .spacetime-stars-track, .spacetime-rocket) {
+    animation-play-state: paused;
+}
+
 @keyframes rocketFloat {
     0%, 100% {
         transform: translateY(-50%);
@@ -3653,6 +3658,10 @@ body.standalone-open .custom-cursor {
     z-index: 3;
     pointer-events: none;
     background: radial-gradient(120% 110% at 100% 0%, rgb(0 0 0 / 0.62) 0%, rgb(0 0 0 / 0.28) 32%, transparent 58%);
+    /* Its own layer, drawn once. Otherwise, while a card's reveal zooms it over its neighbour, the browser squashed
+       the row's shades into one layer above it and re-rasterised that every frame. (A soft gradient: drawn at
+       a slightly different scale, it looks the same.) */
+    will-change: transform;
 }
 
 /* Phones: one column, the title over the bottom of the picture. */
@@ -3770,6 +3779,8 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     background: rgb(255 255 255 / 0.62);
     transform-origin: top;
     transform: scaleY(0);
+    /* Its own layer: sideRail.js scales it every scroll frame, which otherwise repainted the whole rail. */
+    will-change: transform;
 }
 .site-rail__label {
     position: fixed;

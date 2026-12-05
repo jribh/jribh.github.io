@@ -19,6 +19,9 @@ const COLUMN_MARGIN = 36;
 const LETTER_DURATION = 0.34;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
+// The phone layout shows the heading already built (the page's own copy is what's seen there; side by side the
+// 3D scene's copy, sceneText.js, follows the build).
+const STATIC = matchMedia('(width <= 768px)');
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -144,6 +147,10 @@ function init() {
   const tick = () => {
     requestAnimationFrame(tick);
     if (window.__projectOverlayOpen) return;
+    if (STATIC.matches) {
+      if (lastP !== 1) { lastP = 1; lastY = -1; render(1); }
+      return;
+    }
     const y = getY(), vh = window.innerHeight;
     if (y === lastY && vh === lastH) return;
     lastY = y; lastH = vh;
@@ -154,7 +161,7 @@ function init() {
     lastP = p;
     render(p);
   };
-  render(0);
+  if (STATIC.matches) { lastP = 1; render(1); } else render(0);
   requestAnimationFrame(tick);
 
   window.eyeCandyAnimationControls = { render, wipes };

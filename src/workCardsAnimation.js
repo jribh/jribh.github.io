@@ -25,9 +25,20 @@ function revealCards() {
       // its own trigger: the row's top says nothing about where the lower card is.
       const row = conditions.stacked ? null : card.closest('.work-card-row');
       const second = !!row && !!row.lastElementChild && row.lastElementChild.contains(card);
-      gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%' });
-      gsap.timeline({
-        defaults: { ease: 'power3.out' },
+      gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%', force3D: false });
+      // While the reveal is part-way, the card is its own compositor layer, so its zoom is applied by the
+      // compositor rather than repainted into the Work section's layer every frame. Hidden or whole, it goes
+      // back to being painted with the page, rasterised once, crisply, at its final size (a layer would keep the
+      // slightly larger scale it was first drawn at). The layer follows the reveal's progress, not GSAP's
+      // per-tween 3D switch (force3D: false), which created and dropped the layer each time the scrub paused.
+      let layered = false;
+      const tl = gsap.timeline({
+        onUpdate() {
+          const p = tl.progress();
+          const mid = p > 0 && p < 1;
+          if (mid !== layered) { layered = mid; card.style.willChange = mid ? 'transform' : ''; }
+        },
+        defaults: { ease: 'power3.out', force3D: false },
         scrollTrigger: {
           trigger: row || card,
           scroller: getScroller(),
@@ -40,6 +51,8 @@ function revealCards() {
         .to(card, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
         .to(card, { scale: 1, duration: 1.1, ease: 'power2.out' }, 0);
     });
+    // gsap.matchMedia reverts the tweens on a layout change; the layer hints go with them.
+    return () => cards.forEach((card) => { card.style.willChange = ''; });
   });
 }
 
@@ -68,7 +81,17 @@ function revealHeadings() {
   });
 }
 
+// The Spacetime card's waves, stars and rocket loop for ever (styles.css), on tracks two to four times the card's
+// width. Paused while the card is well off screen, so they don't keep the compositor and its memory busy all the
+// way down the page; they start again a little before it arrives.
+function pauseOffscreenLoops() {
+  const card = document.getElementById('work-card-spacetime');
+  if (!card || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver(([e]) => card.classList.toggle('is-offscreen', !e.isIntersecting), { rootMargin: '50% 0px' }).observe(card);
+}
+
 function initWorkCardsAnimation() {
+  pauseOffscreenLoops();
   revealCards();
   revealHeadings();
   ScrollTrigger.refresh();
