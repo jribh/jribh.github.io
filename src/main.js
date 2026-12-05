@@ -10,6 +10,7 @@ import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createCraftWords } from './craftWords.js';
 import { createPerfTriage } from './perfTriage.js';
+import { createFaceRig, faceParams } from './faceRig.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -1041,6 +1042,8 @@ function loadGLTFHead(GLTFName) {
 loadGLTFHead(modelUrl);
 
 let chin, neck, head, leftShoulder, rightShoulder;
+let faceRig = null; // eye poses (faceRig.js)
+window.faceParams = faceParams;
 
 function manipulateModel(model, animations) {
     
@@ -1198,6 +1201,8 @@ function manipulateModel(model, animations) {
     });
 
     scene.add(model);
+    faceRig = createFaceRig(model);
+    if (!faceRig.ok) console.warn('faceRig: eye or lid parts not found');
     // model.rotation.y -= 0.2;
     // Chin pose: slight up during startup, default otherwise
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
@@ -2782,7 +2787,8 @@ function animate() {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
-      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost);
+      if (faceRig) faceRig.update();
+      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost) * (faceRig ? faceRig.glow : 1);
       
       eyeMeshes.forEach(m => {
           if (m.material && m.material.emissiveIntensity !== undefined) {
