@@ -149,6 +149,32 @@ function sectionKey(section) {
 	return 'about';
 }
 
+// Where the sections and the work cards are. Read from layout at most every 500 ms, and at once on a resize:
+// on desktop this runs every frame, and reading offsetTop between other scripts' style writes made the browser
+// lay the page out again mid-frame.
+let navLayout = null;
+function navbarLayout() {
+	const now = performance.now();
+	const w = window.innerWidth, h = window.innerHeight;
+	if (navLayout && now - navLayout.at < 500 && navLayout.w === w && navLayout.h === h) return navLayout;
+	const sections = [...document.querySelectorAll('.content-section')];
+	const work = document.getElementById('work');
+	const firstCard = work && work.querySelector('.work-card-link');
+	navLayout = {
+		at: now, w, h, sections,
+		tops: sections.map((el) => el.offsetTop),
+		heights: sections.map((el) => el.offsetHeight),
+		cardTop: work && firstCard ? docTop(firstCard) : NaN,
+		workBottom: work && firstCard ? docTop(work) + work.offsetHeight : NaN,
+	};
+	return navLayout;
+}
+
+// Inline styles written only when they change.
+function setStyle(el, prop, value) {
+	if (el && el.style[prop] !== String(value)) el.style[prop] = value;
+}
+
 function updateNavbarOnScroll(scrollY = null) {
 	const navbar = document.querySelector('.navbar');
 	if (!navbar) return;
@@ -164,27 +190,28 @@ function updateNavbarOnScroll(scrollY = null) {
 	const vh = window.innerHeight;
 
 	// The section under the middle of the screen.
-	const sections = [...document.querySelectorAll('.content-section')];
+	const layout = navbarLayout();
+	const sections = layout.sections;
 	const mid = scrollY + vh / 2;
 	let current = sections[0];
-	for (const section of sections) {
-		const top = section.offsetTop;
-		if (mid >= top && mid < top + section.offsetHeight) current = section;
-	}
+	sections.forEach((section, i) => {
+		const top = layout.tops[i];
+		if (mid >= top && mid < top + layout.heights[i]) current = section;
+	});
 	const currentSection = sectionKey(current);
 	const isHome = current === sections[0];
 
 	// Primary navbar state only at the very top.
 	navbar.classList.toggle('navbar--secondary', !isHome);
-	if (heroLogo) { heroLogo.style.visibility = isHome ? 'visible' : 'hidden'; heroLogo.style.pointerEvents = isHome ? 'auto' : 'none'; }
-	if (smallLogo) { smallLogo.style.visibility = isHome ? 'hidden' : 'visible'; smallLogo.style.pointerEvents = isHome ? 'none' : 'auto'; }
+	setStyle(heroLogo, 'visibility', isHome ? 'visible' : 'hidden'); setStyle(heroLogo, 'pointerEvents', isHome ? 'auto' : 'none');
+	setStyle(smallLogo, 'visibility', isHome ? 'hidden' : 'visible'); setStyle(smallLogo, 'pointerEvents', isHome ? 'none' : 'auto');
 
 	// Where copy sits over the 3D scene, the scene steps back rather than being blacked out: it racks out of
 	// focus (calm, drawn in the scene: sceneCalm.js; phones also settle its highlights a little), and a light scrim,
 	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
 	// under the blur). "What I craft": on phones, where its words stand over the head; side by side they flank it
-	// (craftWords.js), so leaving Work racks the head back into focus. Contact: on phones, for the form.
+	// (page text, craftCopy.js), so leaving Work racks the head back into focus. Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;
@@ -196,18 +223,16 @@ function updateNavbarOnScroll(scrollY = null) {
 		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
 		darkOverlay.classList.toggle('is-visible', scrim > 0);
-		darkOverlay.style.opacity = scrim;
+		setStyle(darkOverlay, 'opacity', scrim);
 	}
 
 	// Progressive blur to black behind the work cards. It rises a quarter to a third of a screen ahead of the first
 	// card, so the scene falls away under "Case Studies" before the card arrives, and lifts again the same way as
 	// the end of the section (the big cats) leaves. It starts with the card still a fifth of a screen below the
 	// bottom edge, about when the last of About's copy is in view.
-	const work = document.getElementById('work');
-	const firstCard = work && work.querySelector('.work-card-link');
-	if (work && firstCard) {
-		const cardTop = docTop(firstCard) - scrollY;
-		const workBottom = docTop(work) + work.offsetHeight - scrollY;
+	if (Number.isFinite(layout.cardTop)) {
+		const cardTop = layout.cardTop - scrollY;
+		const workBottom = layout.workBottom - scrollY;
 		const enter = clamp01((vh * 1.2 - cardTop) / vh);
 		const exit = clamp01((vh - workBottom) / (vh * 0.9));
 		updateVeil(enter, exit);

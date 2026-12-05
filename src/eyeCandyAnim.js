@@ -19,8 +19,6 @@ const COLUMN_MARGIN = 36;
 const LETTER_DURATION = 0.34;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
-// Phones show the heading already built: the scroll-built version still cost them frames.
-const STATIC = matchMedia('(pointer: coarse)');
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -156,8 +154,8 @@ function init() {
     lastP = p;
     render(p);
   };
-  if (STATIC.matches) render(1);
-  else { render(0); requestAnimationFrame(tick); }
+  render(0);
+  requestAnimationFrame(tick);
 
   window.eyeCandyAnimationControls = { render, wipes };
 }

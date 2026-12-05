@@ -272,7 +272,7 @@ function drawText(el, canvas, scale) {
  * @param {() => (THREE.WebGLRenderTarget|null)} o.getDepthTarget  the scene's depth (main.js)
  * @returns {{ pass: RenderPass, setEnabled(on: boolean): void, update(): void, setDepth(z: number): void }}
  */
-export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) {
+export function createSceneText({ camera, renderer, getDepthTarget }) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const textScene = new THREE.Scene();
   const pass = new RenderPass(textScene, camera);
@@ -308,7 +308,6 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
   });
 
   let enabled = false;
-  let redrawFrozen = false; // perf triage (perfTriage.js): keep the canvases as they are
   const v = new THREE.Vector3();
 
   /**
@@ -403,9 +402,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
         if (it.mipsStale && nearBand) { it.tex.generateMipmaps = true; it.tex.needsUpdate = true; it.mipsStale = false; }
         continue;
       }
-      if (redrawFrozen && it.sig) continue;
       it.sig = sig;
-      if (onRedraw) onRedraw();
       const size = `${cw}x${ch}`;
       let fresh = false;
       if (size !== it.size) {
@@ -444,8 +441,5 @@ export function createSceneText({ camera, renderer, getDepthTarget, onRedraw }) 
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  /** Perf triage: true stops redrawing (and re-uploading) the canvases once each has been drawn. */
-  function setRedrawFrozen(on) { redrawFrozen = !!on; }
-
-  return { pass, setEnabled, update, setDepth, prewarm, setRedrawFrozen };
+  return { pass, setEnabled, update, setDepth, prewarm };
 }

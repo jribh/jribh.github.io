@@ -64,14 +64,21 @@ class StickyColumn {
 
     const scrollY = typeof y === 'number' ? y : Math.round(window.smoothScroll.scrollCurrent * 100) / 100;
     
-    // Get section boundaries
-    const sectionTop = this.stickyParent.offsetTop;
-    const sectionBottom = sectionTop + this.stickyParent.offsetHeight;
-    const stickyHeight = this.stickyElement.offsetHeight;
-    
-    // Calculate the sticky position
-    const viewportTop = scrollY;
-    const viewportBottom = scrollY + window.innerHeight;
+    // Section boundaries, read from layout at most every 500 ms (and at once on a resize): this runs twice a
+    // frame, and reading offsetTop after the frame's style writes made the browser lay the page out again.
+    const now = performance.now();
+    const m = this._m;
+    if (!m || now - m.at > 500 || m.w !== window.innerWidth || m.h !== window.innerHeight) {
+      this._m = {
+        at: now, w: window.innerWidth, h: window.innerHeight,
+        top: this.stickyParent.offsetTop,
+        height: this.stickyParent.offsetHeight,
+        sticky: this.stickyElement.offsetHeight,
+      };
+    }
+    const sectionTop = this._m.top;
+    const sectionBottom = sectionTop + this._m.height;
+    const stickyHeight = this._m.sticky;
     
     // When to start sticking (section enters viewport)
     const stickStart = sectionTop - this.topOffset;
@@ -79,21 +86,25 @@ class StickyColumn {
     // When to stop sticking (bottom of sticky element reaches bottom of section)
     const stickEnd = sectionBottom - stickyHeight - this.topOffset;
     
+    let transform, willChange;
     if (scrollY >= stickStart && scrollY <= stickEnd) {
       // Stick to viewport
       const translateY = scrollY - sectionTop + this.topOffset;
-      this.stickyElement.style.transform = `translate3d(0, ${translateY}px, 0)`;
-      this.stickyElement.style.willChange = 'transform';
+      transform = `translate3d(0, ${translateY}px, 0)`;
+      willChange = 'transform';
     } else if (scrollY > stickEnd) {
       // Pin to bottom of section
       const translateY = sectionBottom - sectionTop - stickyHeight;
-      this.stickyElement.style.transform = `translate3d(0, ${translateY}px, 0)`;
-      this.stickyElement.style.willChange = 'transform';
+      transform = `translate3d(0, ${translateY}px, 0)`;
+      willChange = 'transform';
     } else {
       // Reset to natural position
-      this.stickyElement.style.transform = 'translate3d(0, 0, 0)';
-      this.stickyElement.style.willChange = 'auto';
+      transform = 'translate3d(0, 0, 0)';
+      willChange = 'auto';
     }
+    // Written only when they change.
+    if (transform !== this._transform) { this._transform = transform; this.stickyElement.style.transform = transform; }
+    if (willChange !== this._willChange) { this._willChange = willChange; this.stickyElement.style.willChange = willChange; }
   }
 
   start() {
@@ -119,6 +130,7 @@ class StickyColumn {
       this.stickyElement.style.top = '';
       this.stickyElement.style.transform = '';
       this.stickyElement.style.willChange = '';
+      this._transform = this._willChange = undefined;
     }
   }
 }

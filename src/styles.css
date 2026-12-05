@@ -1008,19 +1008,19 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 #work-card-tata-neu .work-card-background {
-    background: url('./assets/tata_neu_image.png') center / cover no-repeat;
+    background: url('./assets/tata_neu_image.jpg') center / cover no-repeat;
 }
 
 #work-card-song-lyrics .work-card-background {
-    background: url('./assets/song-lyrics-image.png') center / cover no-repeat;
+    background: url('./assets/song-lyrics-image.jpg') center / cover no-repeat;
 }
 
 #work-card-remote-touch .work-card-background {
-    background: url('./assets/remote-touch-image.png') center / cover no-repeat;
+    background: url('./assets/remote-touch-image.jpg') center / cover no-repeat;
 }
 
 #work-card-guardian .work-card-background {
-    background: url('./assets/guardian-image.png') center / cover no-repeat;
+    background: url('./assets/guardian-image.jpg') center / cover no-repeat;
 }
 
 .work-card-background {
@@ -3441,7 +3441,7 @@ body.standalone-open .custom-cursor {
     }
 
     #work-card-song-lyrics .work-card-mobile-banner {
-        background-image: url('./assets/song-lyrics-image.png');
+        background-image: url('./assets/song-lyrics-image.jpg');
         background-size: cover;
         background-repeat: no-repeat;
         background-position: center;
@@ -3452,7 +3452,7 @@ body.standalone-open .custom-cursor {
     }
 
     #work-card-remote-touch .work-card-mobile-banner {
-        background-image: url('./assets/remote-touch-image.png');
+        background-image: url('./assets/remote-touch-image.jpg');
         background-size: cover;
         background-repeat: no-repeat;
         background-position: center;
@@ -3463,7 +3463,7 @@ body.standalone-open .custom-cursor {
     }
 
     #work-card-guardian .work-card-mobile-banner {
-        background-image: url('./assets/guardian-image-mobile.png');
+        background-image: url('./assets/guardian-image-mobile.jpg');
         background-size: cover;
         background-repeat: no-repeat;
         background-position: center;
@@ -4578,6 +4578,26 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
     gap: inherit;
     width: 100%;
 }
+/* Phone layout: the page's own words show (in front of the scene, not drawn in it), BEYOND over PRETTY, centred
+   and much larger. Height sets each word's size: the smaller of a width that keeps BEYOND (the wider, 631:500)
+   inside the screen and a share of its height that leaves room for EYE CANDY above. */
+@media (width <= 768px) {
+    #beyond-pretty-container > .bp-layer {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.4em;
+    }
+    .content-section[data-section="2"] .beyond-svg,
+    .content-section[data-section="2"] .pretty-svg {
+        height: min(62vw, 27svh, 26em);
+    }
+    /* Centred on the screen, so EYE CANDY clears the frosted band along the top (.top-edge-fade). */
+    .content-section[data-section="2"] > .section-content {
+        flex-direction: column;
+        justify-content: center;
+        padding-top: 0;
+    }
+}
 
 
 /* Section 2's words are drawn in the 3D scene (sceneText.js); the page's own copies keep their layout and
@@ -4590,15 +4610,23 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
 html.is-firing, html.is-firing * { -webkit-user-select: none !important; user-select: none !important; }
 html.is-firing .custom-cursor { mix-blend-mode: normal; }
 
-/* "What I craft": the scene draws its words (craftWords.js) where the page lays them out, so the page's copy keeps
-   its place, for screen readers and search, but isn't shown. (Only once the scene runs; without WebGL the copy
-   shows.) */
-html.craft-scene .content-section[data-section="4"] .work-wrapper { opacity: 0 !important; pointer-events: none; }
+/* "What I craft": the five lines are the whole message, page text in front of the scene, coloured as BEYOND PRETTY
+   is (craftCopy.js gives each letter its line's gradient). The script ("Crafting", "and", "for people") isn't
+   shown. */
+.content-section[data-section="4"] .work-line--painted,
+.content-section[data-section="4"] .work-line--painted .char {
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+    -webkit-background-clip: text;
+    background-clip: text;
+    background-repeat: no-repeat;
+}
+.content-section[data-section="4"] .work-wrapper .work-overlay { display: none; }
 
 /* ---------- What I craft: one lock-up, scaled as a whole ----------
-   The wrapper sets the size and everything in it follows in em. In the scene (craftWords.js) the five lines are
-   the whole message (the script isn't drawn): they stand about 58% of the screen's height, and the widest, about
-   6.4 times the size, stays inside 80% of the width on narrow screens (portrait tablets). A line never wraps. */
+   The wrapper sets the size and everything in it follows in em. The five lines are the whole message (the script
+   isn't shown), and the widest, about 6.4 times the size, stays inside 80% of the width on narrow screens
+   (portrait tablets). A line never wraps. */
 .content-section[data-section="4"] .work-wrapper { font-size: max(44px, min(11.6vh, 12.2vw)); }
 .content-section[data-section="4"] .work-line { white-space: nowrap; }
 @media (width > 768px) and (min-aspect-ratio: 6/5) {
@@ -4615,7 +4643,9 @@ html.craft-scene .content-section[data-section="4"] .work-wrapper { opacity: 0 !
     .content-section[data-section="4"] .work-line { width: calc(50% - 26vh); }
     .content-section[data-section="4"] .work-line:nth-child(odd) { text-align: right; margin-right: auto; }
     .content-section[data-section="4"] .work-line:nth-child(even) { text-align: left; margin-left: auto; }
-    .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.2em; }
+    /* Close together: each line a little over half a line below the last (they alternate sides, so a side's
+       lines sit about a quarter of a line apart). */
+    .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.4em; }
 }
 .content-section[data-section="4"] .work-wrapper .heading-h2 { font-size: 1em; }
 .content-section[data-section="4"] .work-wrapper .work-overlay { font-size: 1.228em; }
@@ -4623,6 +4653,7 @@ html.craft-scene .content-section[data-section="4"] .work-wrapper { opacity: 0 !
     /* One column: the block lines fill the width. There's no room beside them for the script, so "Crafting" rides
        above MOBILE-FIRST and "for people" hangs below BRANDS, each just touching its line. */
     .content-section[data-section="4"] .work-wrapper { font-size: min(13.6vw, 9.4vh); }
+    .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.06em; }
     .content-section[data-section="4"] .work-wrapper .work-overlay { font-size: 1.074em; }
     .work-overlay--crafting { top: -0.15em; left: -0.1em; }
     .work-overlay--and { left: 0.3em; }

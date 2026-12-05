@@ -8,8 +8,6 @@ import { reededParams, createReededPass, setReededResolution, tickReededTime, up
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
-import { createCraftWords } from './craftWords.js';
-import { createPerfTriage } from './perfTriage.js';
 import { createFaceRig, faceParams } from './faceRig.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
@@ -18,9 +16,6 @@ import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
 import bgAudioUrl from './assets/bg_audio.mp3';
-
-// Perf triage switches and frame timings (perfTriage.js): hidden unless the page is opened with ?perf.
-const triage = createPerfTriage();
 
 let headContainer = document.querySelector("#head-container");
 headContainer.style.overflow = "default";
@@ -234,7 +229,6 @@ function tryStartStartupSequence() {
   // first frames run smooth.
   // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
   sceneText.prewarm();
-  craftWords.prewarm();
   requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
 }
 
@@ -591,24 +585,46 @@ const WASH_EXIT_LEAD_VH = 0.55;  // the exit starts this far before the column's
 const WASH_EXIT_TAIL_VH = 0.45;  // ...and ends this far after it
 const _offsetTop = (node) => { let t = 0; for (let n = node; n; n = n.offsetParent) t += n.offsetTop || 0; return t; };
 const _smooth = (e0, e1, x) => { const t = _clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+
+// Where the sections are, for everything the scroll drives here. Read from layout at most every 500 ms, and at
+// once on a resize: other scripts write styles every frame, and reading offsetTop after them made the browser lay
+// the page out again in the middle of each frame. The page's height only changes as images and fonts arrive,
+// which half a second covers.
+const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], enterpriseRight: 0 };
+function pageLayout() {
+  const now = performance.now();
+  if (_layout.n && now - _layout.at < 500 && _layout.w === window.innerWidth && _layout.h === window.innerHeight) return _layout;
+  _layout.at = now; _layout.w = window.innerWidth; _layout.h = window.innerHeight;
+  const sections = document.querySelectorAll('.content-section');
+  _layout.n = sections.length;
+  _layout.top = []; _layout.height = []; _layout.pageTop = [];
+  sections.forEach((el) => {
+    _layout.top.push(el.offsetTop);
+    _layout.height.push(el.offsetHeight);
+    _layout.pageTop.push(_offsetTop(el));
+  });
+  const right = sections[2] && sections[2].querySelector('.enterprise-right');
+  _layout.enterpriseRight = right ? _offsetTop(right) : NaN;
+  return _layout;
+}
+
 function updateSection2Wash() {
   if (!_bgGrad || !_bgGrad.material || !_bgGrad.material.uniforms) return;
-  const sections = document.querySelectorAll('.content-section');
-  if (sections.length < 3) return;
+  const L = pageLayout();
+  if (L.n < 3) return;
   const y = getCurrentScrollPosition(), vh = window.innerHeight || 1;
-  const right = sections[2].querySelector('.enterprise-right');
-  const revealAt = right ? _offsetTop(right) - (window.innerWidth < 1024 ? 0.7 : 0.36) * vh : sections[2].offsetTop;
-  const exitStart = Math.max(sections[1].offsetTop + 0.2 * vh, revealAt - WASH_EXIT_LEAD_VH * vh);
+  const revealAt = Number.isFinite(L.enterpriseRight) ? L.enterpriseRight - (window.innerWidth < 1024 ? 0.7 : 0.36) * vh : L.top[2];
+  const exitStart = Math.max(L.top[1] + 0.2 * vh, revealAt - WASH_EXIT_LEAD_VH * vh);
   const exitEnd = revealAt + WASH_EXIT_TAIL_VH * vh;
   const k = _smooth(exitStart, Math.max(exitStart + 1, exitEnd), y);
-  const from = (sections[1].offsetTop - y) / vh;
+  const from = (L.top[1] - y) / vh;
   const to = (1 + WASH_SOFT) - k * (1 + 2 * WASH_SOFT);
   const U = _bgGrad.material.uniforms;
   U.uWashFrom.value = from;
   U.uWashTo.value = to;
   // Its warm heart comes up as screen 2 arrives and sinks back as the wash leaves.
-  const halo = _smooth(sections[1].offsetTop - 0.85 * vh, sections[1].offsetTop - 0.05 * vh, y) * (1 - k);
-  const craft = updateCraftWash(y, vh);
+  const halo = _smooth(L.top[1] - 0.85 * vh, L.top[1] - 0.05 * vh, y) * (1 - k);
+  const craft = updateCraftWash(y, vh, L);
   updateWashHalo(halo, craft.halo);
   updateWashLighting(washAmount(from, to), craft.amount);
 }
@@ -642,13 +658,13 @@ function washAmount(from, to) {
 // follows, rising from the bottom of the screen from when the section's top is most of a screen down until the
 // copy is centred, and its warm heart with it. It leaves as section 2's does, darkness rising from the bottom,
 // between the copy starting to scroll off and contact taking over the screen, the heart sinking back.
-function updateCraftWash(y, vh) {
-  const craft = document.querySelector('.content-section[data-section="4"]');
-  const contact = document.getElementById('contact');
-  if (!craft || !contact) return { amount: 0, halo: 0 };
-  const rest = craft.offsetTop + craft.offsetHeight / 2 - vh / 2; // the copy centred
-  const kIn = _smooth(craft.offsetTop - 0.85 * vh, Math.max(craft.offsetTop - 0.85 * vh + 1, rest), y);
-  const k = _smooth(rest + 0.15 * vh, contact.offsetTop + 0.05 * vh, y);
+function updateCraftWash(y, vh, L) {
+  // "What I craft" is the fifth section in page order, contact the sixth.
+  if (L.n < 6) return { amount: 0, halo: 0 };
+  const craftTop = L.top[4], contactTop = L.top[5];
+  const rest = craftTop + L.height[4] / 2 - vh / 2; // the copy centred
+  const kIn = _smooth(craftTop - 0.85 * vh, Math.max(craftTop - 0.85 * vh + 1, rest), y);
+  const k = _smooth(rest + 0.15 * vh, contactTop + 0.05 * vh, y);
   const from = (1 + WASH_SOFT) - kIn * (1 + 2 * WASH_SOFT);
   const to = (1 + WASH_SOFT) - k * (1 + 2 * WASH_SOFT);
   const U = _bgGrad.material.uniforms;
@@ -1289,20 +1305,13 @@ const _scrollLook = { x: 0, y: 0, z: 0 };            // offset added to the bone
 const _cursorLook = { x: Math.PI / 2, y: 0, z: 0 };   // the cursor look's own (damped) rotation
 
 // [right, up] in degrees, per .content-section in page order (home, eye candy, about, work, what I craft,
-// contact). Small, alternating turns, as the first one (screen 1 → 2) has always been; the cursor look reaches
-// 25° at the screen's edge. It holds while a section rests and turns over the screen before the next one. "What
-// I craft" faces straight on, lifted a little, so its hair falls evenly between the words either side.
-const SCROLL_LOOK_POSES = [[0, 0], [10, 5], [-7, -2], [5, 2], [0, 4], [5, -4]];
-let _poseTops = null;
-let _poseTopsAt = -1e9;
+// contact); the cursor look reaches 25° at the screen's edge. It holds while a section rests and turns over the
+// screen before the next one. Screen 2 turns up and right, as it always has; ENTERPRISE faces straight on; the
+// head lifts a little as the projects come and settles straight again once they've gone; contact turns a touch
+// right, level (it used to dip on the way there).
+const SCROLL_LOOK_POSES = [[0, 0], [10, 5], [0, 0], [0, 5], [0, 0], [5, 0]];
 function sectionScrollLook() {
-  const now = performance.now();
-  if (now - _poseTopsAt > 500) { // section positions (layout can change after load)
-    _poseTopsAt = now;
-    _poseTops = [...document.querySelectorAll('.content-section')].map((el) => {
-      let t = 0; for (let n = el; n; n = n.offsetParent) t += n.offsetTop || 0; return t;
-    });
-  }
+  const _poseTops = pageLayout().pageTop;
   const y = getCurrentScrollPosition() || 0, vh = window.innerHeight;
   const P = SCROLL_LOOK_POSES;
   let pose = P[0];
@@ -1686,8 +1695,7 @@ function applyEffectQuality(){
 function currentTargetPixelRatio(){
   const base = __deviceProfile.baseCapCurrent;
   const bucketMul = DPR_BUCKETS[_dprBucketIndex] || 1.0;
-  // triage.flags.res: the perf panel's render resolution (1 unless it's in use).
-  return Math.min(base * bucketMul, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1) * (triage.flags.res || 1);
+  return Math.min(base * bucketMul, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1);
 }
 
 function _applyRendererPixelRatio(){
@@ -1712,7 +1720,6 @@ function _effectiveDebounceMs(now){
 }
 
 function attemptDegrade(now){
-  if (!triage.flags.autoq) return; // perf panel: resolution held
   if (now < _resumeGuardUntil) return; // downscales forbidden during guard
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
   // Straight to resolution. (The effect tiers only change a uniform the glass sizes its reeds by, not what a frame
@@ -1760,7 +1767,6 @@ function enforcePixelBudget(){
 }
 
 function attemptUpgrade(now){
-  if (!triage.flags.autoq) return; // perf panel: resolution held
   if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
   // Prefer restoring DPR first (visual crispness) if we've lowered it
   if (_dprBucketIndex > 0){
@@ -2140,8 +2146,6 @@ function getCurrentScrollPosition() {
 // deeper behind BEYOND PRETTY, so the words stand off the background; deepest where the glass covers the face
 // behind screen 3's copy, so it reads calm. Each stretch eases in and out, so the frost holds while a screen rests.
 const FROST_KEYS = [[0, 0.16], [1 / 3, 0.4], [2 / 3, 0.58], [1, 0.62]];
-// The frost while "what I craft"'s words rest behind the glass (side by side): light, so they stay readable.
-const CRAFT_FROST = 0.1;
 function frostForScroll(p) {
   for (let i = 1; i < FROST_KEYS.length; i++) {
     const [p0, f0] = FROST_KEYS[i - 1], [p1, f1] = FROST_KEYS[i];
@@ -2162,10 +2166,10 @@ const _craftSideBySide = window.matchMedia('(min-width: 769px) and (min-aspect-r
 // words are cut out of the glass, and back for contact. It holds while a section rests and changes over the
 // scroll between two (eased), so the glass seems to settle into each screen rather than switch.
 const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92, 1.32, 1.0];
-function fluteScaleForScroll(y, sections, vh) {
+function fluteScaleForScroll(y, L, vh) {
   let prev = null;
-  for (let i = 0; i < sections.length && i < FLUTE_SCALES.length; i++) {
-    const top = sections[i].offsetTop, last = top + Math.max(0, sections[i].offsetHeight - vh);
+  for (let i = 0; i < L.n && i < FLUTE_SCALES.length; i++) {
+    const top = L.top[i], last = top + Math.max(0, L.height[i] - vh);
     const v = FLUTE_SCALES[i];
     if (prev && y < top) {
       const t = _clamp01((y - prev.at) / Math.max(1, top - prev.at));
@@ -2258,21 +2262,18 @@ function updateReededGlassProgress(progress) {
 function handleScroll() {
   const scrollY = getCurrentScrollPosition();
   
-  // Get actual section elements and their positions
-  const sections = document.querySelectorAll('.content-section');
-  if (sections.length < 6) return;
+  // Section positions (cached: see pageLayout)
+  const L = pageLayout();
+  if (L.n < 6) return;
   
   // Calculate actual section boundaries (we now have 6 sections)
-  const section1End = sections[0].offsetTop + sections[0].offsetHeight;
-  const section2End = sections[1].offsetTop + sections[1].offsetHeight;
-  const section3Start = sections[2].offsetTop;
-  const section3End = sections[2].offsetTop + sections[2].offsetHeight;
-  const section4Start = sections[3].offsetTop;
-  const section4End = sections[3].offsetTop + sections[3].offsetHeight;
-  const section5Start = sections[4].offsetTop;
-  const section5End = sections[4].offsetTop + sections[4].offsetHeight;
-  const section6Start = sections[5].offsetTop;
-  const section6End = sections[5].offsetTop + sections[5].offsetHeight;
+  const section1End = L.top[0] + L.height[0];
+  const section2End = L.top[1] + L.height[1];
+  const section3Start = L.top[2];
+  const section3End = L.top[2] + L.height[2];
+  const section4End = L.top[3] + L.height[3];
+  const section5Start = L.top[4];
+  const section5End = L.top[4] + L.height[4];
   
   // Determine scroll progress based on actual section positions
   // We maintain the original 0-1 range for sections 1-4, then extend for sections 5-6
@@ -2366,12 +2367,12 @@ function handleScroll() {
   // Trigger effects once section 6 comes into view (binary on/off)
   const inSection6 = scrollY >= (section5End - window.innerHeight * 0.4);
   
-  // The glass stays whole through "what I craft" (its words stand over it: craftWords.js), and gives way to the
+  // The glass stays whole through "what I craft" (its words stand over it), and gives way to the
   // landing screen's light glass only once they've scrolled off, on the way to contact. Side by side, it stands
   // behind the face from the end of Work on, as on the contact screen; the change is made under Work's veil, where
   // the scene is out of focus and the glass covers it all alike, so the pane never sweeps through the face.
   const vh = window.innerHeight;
-  const craftRest = section5Start + sections[4].offsetHeight / 2 - vh / 2;
+  const craftRest = section5Start + L.height[4] / 2 - vh / 2;
   const glassRemovalStart = craftRest + 0.5 * vh;
   const glassRemovalProgress = _smooth(glassRemovalStart, Math.max(glassRemovalStart + 1, section5End + 0.3 * vh), scrollY);
   const paneBehind = _craftSideBySide.matches ? _smooth(section5Start - 1.5 * vh, section5Start - 1.1 * vh, scrollY) : 0;
@@ -2391,14 +2392,8 @@ function handleScroll() {
     
     setReededScrollRefractionMultiplier(_reedEffect, scrollRefractionMultiplier);
     setReededSplitScreenMode(_reedEffect, effectiveSplitScreen, glassModeConfig.boundary, effectiveRightProgress);
-    // Side by side, "what I craft"'s words stand behind the glass (craftWords.js): the frost eases off while they're
-    // on screen, so they read through the reeds, and comes back as the glass gives way on the way to contact.
-    const craftClear = _craftSideBySide.matches
-      ? _smooth(section5Start - 0.8 * vh, craftRest - 0.1 * vh, scrollY) * (1 - glassRemovalProgress)
-      : 0;
-    const frostHere = frostForScroll(scrollProgress);
-    setGlassFrost(_reedEffect, frostHere + (CRAFT_FROST - frostHere) * craftClear);
-    setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, sections, vh));
+    setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
+    setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, L, vh));
     setGlassPaneBehind(_reedEffect, paneBehind);
   }
   
@@ -2431,7 +2426,8 @@ function handleScroll() {
   updateMusicVolumeForSection(currentSection);
   
   // Update performance HUD opacity based on section and animation state (skip during startup)
-  const hudElement = document.querySelector('.performance-hud');
+  const hudElement = handleScroll._hud && handleScroll._hud.isConnected
+    ? handleScroll._hud : (handleScroll._hud = document.querySelector('.performance-hud'));
   if (hudElement && !startupActive) {
     // Base opacity from section context
     let targetOpacity = 1.0;
@@ -2448,8 +2444,12 @@ function handleScroll() {
       targetOpacity = 0.0;
     }
 
-    // CSS already has a smooth opacity transition
-    hudElement.style.opacity = targetOpacity;
+    // CSS already has a smooth opacity transition. Written only when it changes: a style write every frame
+    // would make the next layout read redo the page's style.
+    if (handleScroll._hudOpacity !== targetOpacity) {
+      handleScroll._hudOpacity = targetOpacity;
+      hudElement.style.opacity = targetOpacity;
+    }
   }
 }
 
@@ -2512,14 +2512,12 @@ handleResize();
 // add all render passes -------------------------------------------------
 
 composer.addPass(renderScene);
-const _gradePass = new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect);
-composer.addPass(_gradePass);
+composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect));
 
 // The bottom blur's effect: it also steps the scene back behind copy (sceneCalm.js).
 let _bottomBlurEffect = null;
 let _bottomBlurPass = null;
 let _bottomBandPass = null; // the same blur over its band only, when the scene isn't calmed (OverlayEffects.js)
-let _pyramidPass = null;
 
 // Fluted glass, between grading and grain so grain overlays it. Before it: blurred copies of the picture (for
 // the glass's frost and the bottom blur), and the bottom blur itself, so the scene's lower edge softens under
@@ -2531,7 +2529,6 @@ let _pyramidPass = null;
   setReededResolution(_reedEffect, window.innerWidth, window.innerHeight);
   _reedPass.enabled = !!reededParams.enabled;
   const pyramid = createBlurPyramidPass(_reedEffect);
-  _pyramidPass = pyramid;
   composer.addPass(pyramid);
   const bottomBlur = createBottomBlurPass(camera, pyramid);
   _bottomBlurEffect = bottomBlur.effect;
@@ -2543,34 +2540,26 @@ let _pyramidPass = null;
   composer.addPass(_reedPass);
 }
 
-// EYE CANDY, BEYOND PRETTY and the tagline: drawn after the glass, behind the head (sceneText.js).
+// EYE CANDY, BEYOND PRETTY and the tagline: drawn after the glass, behind the head (sceneText.js). Side by side
+// only: in the phone layout (≤768px) the page shows its own words, in front of the scene (animate() switches).
 const sceneText = createSceneText({
   camera, renderer,
   getDepthTarget: () => animate._depthRT || null,
-  onRedraw: () => triage.count('s2redraw'),
 });
 composer.addPass(sceneText.pass);
-sceneText.setEnabled(true);
+const sceneTextWanted = () => window.innerWidth > 768;
+sceneText.setEnabled(sceneTextWanted());
 
-// "What I craft": its words, flat, drawn after the glass, blurring toward the screen's edges (craftWords.js).
-const craftWords = createCraftWords({
-  camera, renderer,
-  getDepthTarget: () => animate._depthRT || null,
-  getScroll: getCurrentScrollPosition,
-  scene,
-});
-composer.addPass(craftWords.pass);
 
 
 // Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
 // over the 10vh before screen 3 is halfway up the screen.
-let _laserS3 = null;
 function laserWeight() {
-  if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen || !triage.flags.lasers) return 0;
-  const s3 = _laserS3 && _laserS3.isConnected ? _laserS3 : (_laserS3 = document.querySelectorAll('.content-section')[2]);
-  if (!s3) return 0;
+  if (startupActive || IS_TOUCH_DEVICE || window.__projectOverlayOpen) return 0;
+  const L = pageLayout();
+  if (L.n < 3) return 0;
   const vh = window.innerHeight;
-  return _clamp01((s3.offsetTop - 0.5 * vh - getCurrentScrollPosition()) / (0.1 * vh));
+  return _clamp01((L.top[2] - 0.5 * vh - getCurrentScrollPosition()) / (0.1 * vh));
 }
 const eyeLasers = createEyeLasers({
   renderer,
@@ -2582,29 +2571,6 @@ const eyeLasers = createEyeLasers({
 composer.addPass(eyeLasers.pass);
 
 composer.addPass(new EffectPass(camera, grainEffect));
-
-// Perf panel switches (perfTriage.js) → the passes they stand for.
-function applyTriageFlag(id, on) {
-  switch (id) {
-    case 'grade': _gradePass.enabled = on; break;
-    case 'pyramid': if (_pyramidPass) _pyramidPass.enabled = on; break; // the bottom blur follows, each frame
-    case 'glass': if (_reedPass) _reedPass.enabled = on && !!reededParams.enabled; break;
-    case 's2text': sceneText.setEnabled(on); break;
-    case 's2redraw': sceneText.setRedrawFrozen(!on); break;
-    case 'craft': craftWords.setEnabled(on); break;
-    case 'res': _applyRendererPixelRatio(); break;
-    default: break;
-  }
-}
-triage.onChange(applyTriageFlag);
-for (const [id, value] of Object.entries(triage.flags)) if (id !== 'res') applyTriageFlag(id, value);
-triage.setExtra(() => {
-  const size = renderer.getDrawingBufferSize(new THREE.Vector2());
-  return {
-    dpr: renderer.getPixelRatio(), bufW: size.x, bufH: size.y,
-    tier: EFFECT_QUALITY_LEVELS[_effectQualityLevel].name, bucket: DPR_BUCKETS[_dprBucketIndex],
-  };
-});
 
 // Create gradient background so it also refracts through the glass
 createGradientBackground();
@@ -2755,12 +2721,6 @@ function animate() {
   renderer.info.reset(); // a new frame for three.js (see autoReset above)
   // Adaptive performance update (hybrid DPR + effect tier)
   perfAdaptiveUpdate(delta);
-  // Perf panel: the scene switched off holds its last frame; nothing below runs.
-  if (!triage.flags.render) {
-    requestAnimationFrame(animate);
-    return;
-  }
-  const _frameStart = triage.active ? performance.now() : 0;
     
     // Update wind animation with scroll-based speed reduction
     if (mixer) {
@@ -2837,41 +2797,38 @@ function animate() {
     }
   }
 
-  // Render scene to depth RT using override material. (Perf panel: with the depth pass held, once per size.)
-  const _depthKey = `${animate._depthRT.width}x${animate._depthRT.height}`;
-  if (triage.flags.depth || animate._depthDrawnFor !== _depthKey) {
-  animate._depthDrawnFor = _depthKey;
+  // Render scene to depth RT using override material
   const oldTarget = renderer.getRenderTarget();
   const oldAutoClear = renderer.autoClear;
   renderer.autoClear = true;
   animate._depthOverrideOld = scene.overrideMaterial;
   scene.overrideMaterial = animate._depthMat;
-  const _restoreCraft = craftWords.hideForDepth(); // the words behind the head aren't part of the depth
   renderer.setRenderTarget(animate._depthRT);
   renderer.clear();
   renderer.render(scene, camera);
-  _restoreCraft();
   scene.overrideMaterial = animate._depthOverrideOld;
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
-  }
 
-  // Section 2's words: place and redraw them (they're drawn after the glass, against this depth).
+  // Section 2's words: place and redraw them (they're drawn after the glass, against this depth). In the phone
+  // layout the page's own words show instead.
+  {
+    const want = sceneTextWanted();
+    if (want !== animate._sceneTextOn) { animate._sceneTextOn = want; sceneText.setEnabled(want); }
+  }
   sceneText.update();
-  craftWords.update();
 
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   const _calm = stepSceneCalm(delta);
   setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
   // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
   {
-    const blurOn = triage.flags.pyramid;
     const band = _calm < 0.0005;
     // The full pass also runs for the first few frames (under the loading screen), so its shader is compiled
     // before the first calmed section rather than on arriving there.
     animate._frames = (animate._frames || 0) + 1;
-    if (_bottomBlurPass) _bottomBlurPass.enabled = blurOn && (!band || animate._frames <= 3);
-    if (_bottomBandPass) _bottomBandPass.enabled = blurOn && band;
+    if (_bottomBlurPass) _bottomBlurPass.enabled = !band || animate._frames <= 3;
+    if (_bottomBandPass) _bottomBandPass.enabled = band;
   }
   // Phones (single column, as index.js decides): a light settling of the tones, and no split in the glass.
   // Desktop: the focus pull alone, with no darkening.
@@ -2883,12 +2840,8 @@ function animate() {
     setReededDepth(_reedEffect, animate._depthRT.texture, camera.near, camera.far);
   }
 
-  // Perf panel: frost off (or its blur pyramid off) without losing the scroll's amount (reededParams.frost).
-  if (_reedEffect) _reedEffect.uniforms.get('frost').value = (triage.flags.frost && triage.flags.pyramid) ? reededParams.frost : 0;
-
   // Post stack
   composer.render();
-  if (triage.active) triage.recordCpu(performance.now() - _frameStart);
 
   // Glow blobs removed
 

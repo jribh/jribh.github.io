@@ -110,8 +110,6 @@ window.BEYOND_ANIMATION_CONFIG = BEYOND_ANIMATION_CONFIG;
 window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
-// Phones show the words already drawn: the scroll-built version still cost them frames.
-const STATIC = matchMedia('(pointer: coarse)');
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -253,8 +251,8 @@ async function initBeyondAnimation() {
     beyondBaseSvg.classList.add('beyond-svg');
     prettyBaseSvg.classList.add('pretty-svg');
 
-    // Append base SVGs to container. The words are shown in the 3D scene (sceneText.js), which copies them from
-    // here; on their own (no WebGL) these are what's seen.
+    // Append base SVGs to container. Side by side, the words are shown in the 3D scene (sceneText.js), which copies
+    // them from here; in the phone layout, or without WebGL, these are what's seen.
     const sharpLayer = document.createElement('div');
     sharpLayer.className = 'bp-layer bp-layer--sharp';
     sharpLayer.append(beyondBaseSvg, prettyBaseSvg);
@@ -357,8 +355,8 @@ async function initBeyondAnimation() {
       lastReveal = reveal >= 0.9;
       render(p, reveal);
     };
-    if (STATIC.matches) render(1, 1);
-    else { render(0); requestAnimationFrame(tick); }
+    render(0);
+    requestAnimationFrame(tick);
 
     window.beyondAnimationControls = { render };
 
