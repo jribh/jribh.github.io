@@ -1481,8 +1481,8 @@ function getMouseDegrees(x, y, degreeLimit) {
 }
 
 function doBreathing() {
-  // Hold breathing entirely during startup sequence
-  if (!allowBreathing) return;
+  // Hold breathing entirely during startup sequence, and always under reduced motion
+  if (!allowBreathing || _reduceMotionMQ?.matches) return;
 
   if (typeof leftShoulder !== 'undefined' && leftShoulder && _baseLeftShoulderY === null) {
     _baseLeftShoulderY = leftShoulder.position.y;
@@ -2753,7 +2753,8 @@ function animate() {
 
       const effectiveWindSpeed = WIND_BASE_TS * windSpeedMultiplier;
 
-      mixer.timeScale = effectiveWindSpeed;
+      // Reduced motion: the hair holds still in the wind's current pose
+      mixer.timeScale = _reduceMotionMQ?.matches ? 0 : effectiveWindSpeed;
       mixer.update(delta);   // breathing and wind
     }
     
