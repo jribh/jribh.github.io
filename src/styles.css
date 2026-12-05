@@ -4670,3 +4670,71 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .work-overlay--and { left: 0.3em; }
     .work-overlay--for-people { bottom: -0.42em; right: -0.1em; }
 }
+
+/* ---------- 2026-12 round 7: lighter card titles ----------
+   Long titles read as shouting in Anton caps. Each case study now has a short name in Anton, the sentence
+   under it in Outfit (sentence case) and the meta line. Exploratory cards keep their short Anton names. */
+.work-cards {
+    --wc-title: clamp(32px, 3vw, 56px);
+    --wc-sub: clamp(16px, 1.3vw, 23px);
+    --wc-gap: clamp(10px, 0.95vw, 18px);
+}
+.wc-copy--left .wc-sub,
+.wc-copy--right .wc-sub {
+    max-width: 30ch;
+    color: color-mix(in srgb, var(--ink, #fff) 80%, transparent);
+    text-wrap: balance;
+}
+.wc-copy--left .wc-meta,
+.wc-copy--right .wc-meta { margin-top: calc(var(--wc-gap) * 0.6); }
+
+.work-card-mobile-sub,
+.work-card-mobile-meta { display: none; }
+
+@media (width <= 768px) {
+    .work-card-mobile-footer {
+        padding: 64px 20px 18px;
+        background: linear-gradient(to bottom, transparent, rgb(0 0 0 / 0.38) 42%, rgb(0 0 0 / 0.74));
+    }
+    .work-card-mobile-title,
+    .work-card-axis .work-card-mobile-title,
+    .work-card-nexus .work-card-mobile-title,
+    .work-card-enterprise .work-card-mobile-title,
+    #work-card-spacetime .work-card-mobile-title,
+    #work-card-tata-neu .work-card-mobile-title,
+    #work-card-song-lyrics .work-card-mobile-title,
+    #work-card-remote-touch .work-card-mobile-title,
+    #work-card-guardian .work-card-mobile-title {
+        font-size: clamp(24px, 7.4vw, 30px);
+        line-height: 1;
+    }
+    .work-card-mobile-sub {
+        display: block;
+        margin: 6px 0 0;
+        max-width: 32ch;
+        font: 400 14.5px/1.38 var(--font-body);
+        color: rgb(255 255 255 / 0.84);
+        text-wrap: balance;
+    }
+    .work-card-mobile-meta {
+        display: block;
+        margin: 10px 0 0;
+        font: 600 10.5px/1.2 'Archivo', var(--font-body);
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: rgb(255 255 255 / 0.62);
+    }
+    .work-card-mobile-meta span { margin: 0 0.7em; }
+
+    /* Scroll-in (workCardTitles.js adds .wc-reveal, then .is-in per card): the name wipes up, the line and the
+       meta follow 60 ms apart. Without the script, or with reduced motion, the words are simply there. */
+    .wc-reveal .work-card-mobile-footer > * {
+        transition: opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), clip-path 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+    }
+    .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-title { clip-path: inset(0 0 100% 0); transform: translateY(35%); }
+    .wc-reveal .work-card-mobile.is-in .work-card-mobile-title { clip-path: inset(-0.2em -0.1em -0.2em -0.1em); }
+    .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-sub { opacity: 0; transform: translateY(8px); }
+    .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-meta { opacity: 0; }
+    .wc-reveal .work-card-mobile-sub { transition-delay: 60ms; }
+    .wc-reveal .work-card-mobile-meta { transition-delay: 120ms; }
+}

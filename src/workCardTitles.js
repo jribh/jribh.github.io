@@ -51,3 +51,19 @@ window.addEventListener('resize', () => {
 });
 
 (document.fonts ? document.fonts.ready : Promise.resolve()).then(fixAll);
+
+/* Phones: each card's words come in once as the card scrolls into view (styles.css, round 7). */
+const phone = window.matchMedia('(width <= 768px)');
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+const cards = document.querySelector('.work-cards');
+if (cards && phone.matches && !calm.matches && 'IntersectionObserver' in window) {
+  const seen = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add('is-in');
+      seen.unobserve(e.target);
+    });
+  }, { rootMargin: '0px 0px -18% 0px' });
+  document.querySelectorAll('.work-cards .work-card-mobile').forEach((m) => seen.observe(m));
+  document.querySelectorAll('.work-cards').forEach((c) => c.classList.add('wc-reveal'));
+}
