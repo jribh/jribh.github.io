@@ -229,6 +229,7 @@ function tryStartStartupSequence() {
   // first frames run smooth.
   // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
   sceneText.prewarm();
+  craftSpiral.prewarm();
   requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
 }
 
@@ -2178,8 +2179,8 @@ function frostForScroll(p) {
 
 // The reeds' width breathes with the page: × this, per .content-section in order (home, eye candy, about, work,
 // what I craft, contact). A little wider behind EYE CANDY and BEYOND PRETTY, back to the landing screen's for the
-// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft", where
-// the far side of its spiral turns behind them, and back for contact. It holds while a section rests and changes over the
+// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft" (its
+// spring of words is drawn over the glass), and back for contact. It holds while a section rests and changes over the
 // scroll between two (eased), so the glass seems to settle into each screen rather than switch.
 const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92, 1.32, 1.0];
 function fluteScaleForScroll(y, L, vh) {
@@ -2385,9 +2386,9 @@ function handleScroll() {
   
   // The glass stays whole through "what I craft", and gives way to the landing screen's light glass only once its
   // words have lifted off, on the way to contact. From the end of Work on it stands behind the face, as on the
-  // contact screen, so the near side of the spiral passes in front of it, crisp, and the far side behind it; the
-  // change is made under Work's veil, where the scene is out of focus and the glass covers it all alike, so the
-  // pane never sweeps through the face.
+  // contact screen, so the face is clear inside the spring of words (which is drawn over the glass); the change is
+  // made under Work's veil, where the scene is out of focus and the glass covers it all alike, so the pane never
+  // sweeps through the face.
   const vh = window.innerHeight;
   const craftRest = section5Start + L.height[4] / 2 - vh / 2;
   const glassRemovalStart = craftRest + 0.5 * vh;
@@ -2567,19 +2568,18 @@ composer.addPass(sceneText.pass);
 const sceneTextWanted = () => window.innerWidth > 768;
 sceneText.setEnabled(sceneTextWanted());
 
-// "What I craft": its words, solid, wound round the head (craftSpiral.js). They build as the section arrives (as
-// Work's veil lifts, from when its middle is most of a screen below where it rests until just before), turn on their
-// own, faster while the page scrolls, and lift off the head with the page on the way to contact.
-const craftSpiral = createCraftSpiral({ parent: scene, getHeadBone: () => chin || null });
+// "What I craft": its words on a spring wound round the head (craftSpiral.js), drawn after the glass in a pass of
+// their own, against the scene's depth (the head and hair hide what turns behind them). The spring fills from its
+// bottom end as the section arrives (as Work's veil lifts), its words flow up along it, faster while the page
+// scrolls, and it's drawn up and out of the top of the screen on the way to contact.
+const craftSpiral = createCraftSpiral({
+  camera, renderer, sceneRoot: scene,
+  getHeadBone: () => chin || null,
+  getDepthTarget: () => animate._depthRT || null,
+});
+composer.addPass(craftSpiral.pass);
 document.documentElement.classList.add('craft-spiral');
 let _craftLastY = null;
-// With music, how far the red light under the hair is over its rest (updateReactiveLighting), for the letters' own
-// red light to beat with it.
-function craftPulse() {
-  if (!isAudioPlaying) return 0;
-  const base = lightFinalIntensities.get(redUnderHairSpot) || 0;
-  return base > 0 ? Math.min(2, Math.max(0, redUnderHairSpot.intensity / (base * Math.max(0.05, currentSpotlightIntensity)) - 1)) : 0;
-}
 function updateCraftSpiral(dt) {
   dt = Math.min(Math.max(dt || 0, 0), 0.1);
   const L = pageLayout();
@@ -2587,22 +2587,15 @@ function updateCraftSpiral(dt) {
   const y = getCurrentScrollPosition() || 0;
   const vel = _craftLastY == null || dt <= 0 ? 0 : (y - _craftLastY) / vh / dt;
   _craftLastY = y;
-  if (L.n < 6) { craftSpiral.update({ visible: false, dt }); return; }
   // u: screens past where the section rests (its middle at the screen's middle).
-  const u = (y - (L.top[4] + L.height[4] / 2 - vh / 2)) / vh;
-  const still = PREFERS_REDUCED_MOTION;
-  const reveal = still ? 1 : _smooth(-0.85, -0.12, u);
+  const u = L.n < 6 ? -9 : (y - (L.top[4] + L.height[4] / 2 - vh / 2)) / vh;
   // One screen of scroll is this much of the scene's height (on portrait phones the canvas is taller than the screen).
   const perScreen = ((camera.top - camera.bottom) / camera.zoom) * (vh / Math.max(1, _lastCSSH || vh));
-  // It starts to rise gently just after resting, then a little faster than the page (it's nearer than the page),
-  // so it has cleared the top of the screen by the time contact is in place.
-  const t = Math.max(0, u - 0.05), ease = 0.25;
-  const lift = 1.3 * perScreen * (t < ease ? (t * t) / (2 * ease) : t - ease / 2);
   craftSpiral.update({
-    visible: !window.__projectOverlayOpen && u > -1 && u < 1.15 && reveal > 0,
-    dt, still, reveal, lift,
+    dt, u, perScreen,
     scrollVel: Math.max(-2.5, Math.min(2.5, vel)),
-    pulse: craftPulse(),
+    still: PREFERS_REDUCED_MOTION,
+    hidden: !!window.__projectOverlayOpen,
   });
 }
 
@@ -2828,7 +2821,7 @@ function animate() {
   // Apply smooth spotlight intensity transitions based on scroll section
   applySpotlightIntensitySmoothing();
 
-  // "What I craft"'s words, placed before the depth pass so the glass sees them where they are this frame.
+  // "What I craft"'s spring (drawn after the glass, against the depth drawn next).
   updateCraftSpiral(delta);
 
   // --- Depth pass for reeded effect ---
@@ -2878,6 +2871,7 @@ function animate() {
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   const _calm = stepSceneCalm(delta);
   setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
+  craftSpiral.setCalm(_calm);
   // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
   {
     const band = _calm < 0.0005;
