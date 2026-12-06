@@ -7,10 +7,8 @@ import logoMaskUrl from 'url:./assets/logo_mask.svg';
 // CONFIGURABLE ANIMATION PARAMETERS
 // Change these values to adjust letter animation timing (in seconds)
 // ============================================================================
+// It draws once and stays drawn; the bar under it (loadProgress.js) shows how far the loading has got.
 const LOGO_ANIMATION_CONFIG = {
-  // Overall loop interval during loading (every 4 seconds)
-  loopInterval: 4.0,
-  
   // Individual letter animation durations and start delays
   letters: {
     j: {
@@ -52,12 +50,6 @@ let logoAnimationCompleteResolve;
 export const logoAnimationComplete = new Promise(resolve => {
   logoAnimationCompleteResolve = resolve;
 });
-
-// Track whether we're still in loading phase
-let isLoadingPhase = true;
-export function markLoadingComplete() {
-  isLoadingPhase = false;
-}
 
 // Load the SVGs
 async function loadSVG(url) {
@@ -247,50 +239,15 @@ async function initLogoAnimation() {
       return tl;
     }
 
-    // First animation plays once, then repeats every 4 seconds during loading
-    let currentTimeline = createAnimationTimeline();
-    let loopInterval = null;
-    
-    currentTimeline.eventCallback('onComplete', () => {
-      // Wait 400ms after first animation completes before resolving
-      setTimeout(() => {
-        logoAnimationCompleteResolve();
-        
-        // Continue looping animation during loading if startup hasn't finished
-        if (isLoadingPhase) {
-          loopInterval = setInterval(() => {
-            if (isLoadingPhase) {
-              // Reset stroke-dashoffset for all paths
-              Object.values(paths).forEach(path => {
-                if (path) {
-                  path.style.strokeDashoffset = path.getTotalLength();
-                }
-              });
-              // Create and play a new timeline
-              createAnimationTimeline().play();
-            }
-          }, LOGO_ANIMATION_CONFIG.loopInterval * 1000);
-        }
-      }, 400);
+    // Plays once and holds; the scene may open 400ms after it's drawn.
+    createAnimationTimeline().eventCallback('onComplete', () => {
+      setTimeout(() => logoAnimationCompleteResolve(), 400);
     });
-
-    // Cleanup function to stop looping when loading finishes
-    window.stopLogoLooping = () => {
-      isLoadingPhase = false;
-      if (loopInterval) {
-        clearInterval(loopInterval);
-        loopInterval = null;
-      }
-    };
 
   } catch (error) {
     console.error('Error loading logo animation:', error);
     // If there's an error, resolve the promise anyway so the startup sequence can continue
-    setTimeout(() => {
-      logoAnimationCompleteResolve();
-      // Mark loading complete to stop any loops
-      markLoadingComplete();
-    }, 400);
+    setTimeout(() => logoAnimationCompleteResolve(), 400);
   }
 }
 

@@ -203,6 +203,12 @@ function updateNavbarOnScroll(scrollY = null) {
 
 	// Primary navbar state only at the very top.
 	navbar.classList.toggle('navbar--secondary', !isHome);
+	// Light mode (sceneTheme.js) darkens the nav and strips over the pale scene, but not over Work's black veil.
+	const veiled = current.id === 'work';
+	if (veiled !== updateNavbarOnScroll._veiled) {
+		updateNavbarOnScroll._veiled = veiled;
+		document.documentElement.classList.toggle('scene-veiled', veiled);
+	}
 	setStyle(heroLogo, 'visibility', isHome ? 'visible' : 'hidden'); setStyle(heroLogo, 'pointerEvents', isHome ? 'auto' : 'none');
 	setStyle(smallLogo, 'visibility', isHome ? 'hidden' : 'visible'); setStyle(smallLogo, 'pointerEvents', isHome ? 'none' : 'auto');
 
@@ -210,7 +216,7 @@ function updateNavbarOnScroll(scrollY = null) {
 	// focus (calm, drawn in the scene: sceneCalm.js; phones also settle its highlights a little), and a light scrim,
 	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
-	// under the blur). "What I craft": clear, as its words are in the scene, wound round the head (craftSpiral.js),
+	// under the blur). "What I craft": clear, as its words are in the scene, a wall of type behind the head (craftLines.js),
 	// so leaving Work racks the head back into focus. Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {

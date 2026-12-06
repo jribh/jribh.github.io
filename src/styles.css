@@ -1499,6 +1499,7 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 .loading-overlay__content {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1513,20 +1514,29 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.08));
 }
 
+/* The loading bar (loadProgress.js): a faint track, narrower than the logo, and a thin white bar that fills it.
+   The fill only scales, so it stays on the compositor while the page loads underneath. */
 .loading-overlay__bar {
-    width: 8.6em;
-    height: 0.25em;
-    border-radius: 0.125em;
-    background: var(--white-20);
+    /* Below the logo, out of the flow, so the logo stays where it was, centred on the screen. */
+    position: absolute;
+    top: calc(100% + 2.4em);
+    left: 50%;
+    width: 6.4em;
+    height: 2px;
+    margin-left: -3.2em;
+    border-radius: 1px;
+    background: rgb(255 255 255 / 0.12);
     overflow: hidden;
-    position: relative;
 }
 
 .loading-overlay__progress {
-    width: 0%;
-    height: 100%;
+    position: absolute;
+    inset: 0;
     border-radius: inherit;
     background: var(--white-100);
+    transform: scaleX(0);
+    transform-origin: left center;
+    will-change: transform;
 }
 
 /* Startup blinds overlay (curtain/blinds transition) */
@@ -4589,10 +4599,10 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
 html.is-firing, html.is-firing * { -webkit-user-select: none !important; user-select: none !important; }
 html.is-firing .custom-cursor { mix-blend-mode: normal; }
 
-/* "What I craft": its words are drawn in the 3D scene, wound round the head (craftSpiral.js, which adds the class).
-   The page's own lines stay for screen readers; without the scene (no WebGL) they show, as laid out below. The
-   section is a full screen on phones too, for the spiral. */
-.craft-spiral .content-section[data-section="4"] .work-wrapper {
+/* "What I craft": its words are drawn in the 3D scene, as a wall of type behind the head (craftLines.js, which adds
+   the class). The page's own lines stay for screen readers; without the scene (no WebGL) they show, as laid out
+   below. The section is a full screen on phones too, for the wall. */
+.craft-lines .content-section[data-section="4"] .work-wrapper {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -4632,7 +4642,7 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     /* One column: the block lines fill the width. */
     .content-section[data-section="4"] .work-wrapper { font-size: min(13.6vw, 9.4vh); }
     .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.06em; }
-    .craft-spiral .content-section[data-section="4"] { min-height: 100vh; padding: 0; }
+    .craft-lines .content-section[data-section="4"] { min-height: 100vh; padding: 0; }
 }
 
 /* ---------- 2026-12 round 7: lighter card titles ----------
@@ -4701,4 +4711,98 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-meta { opacity: 0; }
     .wc-reveal .work-card-mobile-sub { transition-delay: 60ms; }
     .wc-reveal .work-card-mobile-meta { transition-delay: 120ms; }
+}
+
+/* ---------- Light mode (temporary switch, sceneTheme.js) ---------- */
+/* The switch: top right, shown once the intro is done. */
+.theme-switch {
+    position: fixed;
+    top: 26px;
+    right: calc(clamp(16px, 2.6vw, 36px) + 22px);
+    z-index: 10600;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px 7px 9px;
+    border-radius: 999px;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    background: rgb(10 10 12 / 0.35);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    color: rgb(255 255 255 / 0.82);
+    font: 600 10px/1 'Archivo', var(--font-body);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.5s ease, transform 0.5s ease, color 1.2s ease, background-color 1.2s ease, border-color 1.2s ease;
+}
+.theme-switch.is-shown { opacity: 1; transform: none; }
+.theme-switch__icon {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+    transition: transform 1.2s cubic-bezier(0.65, 0, 0.35, 1);
+}
+html.theme-light .theme-switch__icon { transform: rotate(180deg); }
+.theme-switch.is-loading .theme-switch__icon { animation: themeSwitchWait 0.8s ease-in-out infinite alternate; }
+@keyframes themeSwitchWait { from { opacity: 0.35; } to { opacity: 1; } }
+body.project-overlay-open .theme-switch { display: none; }
+@media (width <= 768px) {
+    .theme-switch { top: calc(env(safe-area-inset-top, 0px) + 14px); right: 14px; }
+}
+/* Over the pale scene the nav, the strips and the switch turn to ink; over Work's black veil they stay light. */
+html.theme-light:not(.scene-veiled) .theme-switch { color: rgb(22 22 24 / 0.82); background: rgb(255 255 255 / 0.32); border-color: rgb(22 22 24 / 0.14); }
+html.theme-light:not(.scene-veiled) .navbar__link { color: rgb(22 22 24 / 0.52); }
+html.theme-light:not(.scene-veiled) .navbar__link:hover,
+html.theme-light:not(.scene-veiled) .navbar__link.is-active { color: #161618; }
+html.theme-light:not(.scene-veiled) .navbar__logo,
+html.theme-light:not(.scene-veiled) .navbar__logo-hero { filter: brightness(0) opacity(0.9); }
+html.theme-light:not(.scene-veiled) .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
+html.theme-light:not(.scene-veiled) .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
+html.theme-light:not(.scene-veiled) .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
+html.theme-light:not(.scene-veiled) .music-wave__a,
+html.theme-light:not(.scene-veiled) .music-wave__c { stroke: #161618; }
+html.theme-light:not(.scene-veiled) .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
+html.theme-light:not(.scene-veiled) .performance-hud__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light:not(.scene-veiled) .performance-hud__value { color: #161618; }
+html.theme-light:not(.scene-veiled) .site-rail__line--l { background: rgb(22 22 24 / 0.16); }
+html.theme-light:not(.scene-veiled) .site-rail__line--r { background: rgb(22 22 24 / 0.12); }
+html.theme-light:not(.scene-veiled) .site-rail__progress { background: rgb(22 22 24 / 0.55); }
+html.theme-light:not(.scene-veiled) .site-rail__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light:not(.scene-veiled) .site-rail__dot { background: rgb(22 22 24 / 0.42); }
+html.theme-light:not(.scene-veiled) .site-rail__item:hover .site-rail__dot { background: #161618; }
+html.theme-light:not(.scene-veiled) .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
+@media (width <= 768px) {
+    html.theme-light:not(.scene-veiled) .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
+}
+@media (width <= 768px) and (hover: none) and (pointer: coarse) {
+    html.theme-light .top-edge-fade::before { background-color: #EEE7DE; }
+    html.theme-light .top-edge-fade__tint {
+        background: linear-gradient(to bottom, #EEE7DE 0%, rgb(238 231 222 / 0.85) 18%, rgb(238 231 222 / 0.55) 40%, rgb(238 231 222 / 0.22) 65%, rgb(238 231 222 / 0.06) 85%, rgb(238 231 222 / 0) 100%);
+    }
+}
+/* While the theme changes, these follow it over the same time (sceneTheme.js adds .theme-anim). */
+html.theme-anim .theme-switch,
+html.theme-anim .navbar__link,
+html.theme-anim .navbar__logo,
+html.theme-anim .navbar__logo-hero,
+html.theme-anim .bottom-bar__icon,
+html.theme-anim .navbar,
+html.theme-anim .navbar::before,
+html.theme-anim .music-wave path,
+html.theme-anim .music-toggle,
+html.theme-anim .performance-hud__label,
+html.theme-anim .performance-hud__value,
+html.theme-anim .site-rail__line,
+html.theme-anim .site-rail__progress,
+html.theme-anim .site-rail__label,
+html.theme-anim .site-rail__dot,
+html.theme-anim .site-rail__halo,
+html.theme-anim .top-edge-fade::before,
+html.theme-anim .top-edge-fade__tint {
+    transition: color 1.2s ease, filter 1.2s ease, background 1.2s ease, background-color 1.2s ease, border-color 1.2s ease, stroke 1.2s ease, opacity 0.4s ease !important;
 }

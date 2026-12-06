@@ -8,13 +8,19 @@ import { reededParams, createReededPass, setReededResolution, tickReededTime, up
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
-import { createCraftSpiral } from './craftSpiral.js';
+import { createCraftLines } from './craftLines.js';
 import { gsap } from 'gsap';
-import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
+import { logoAnimationComplete } from './logoTestAnim.js';
+import { createLoadBar } from './loadProgress.js';
+import { createSceneTheme } from './sceneTheme.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
+// Light mode's head: the same head baked in a pale room (loaded on first use, sceneTheme.js).
+import faceLightUrl from './assets/head-light/face.jpg';
+import hairLightUrl from './assets/head-light/hair.jpg';
+import sweaterLightUrl from './assets/head-light/sweater.jpg';
 import bgAudioUrl from './assets/bg_audio.mp3';
 
 let headContainer = document.querySelector("#head-container");
@@ -35,6 +41,27 @@ let startupCameraZoomKilled = false; // Track if we've killed the startup camera
 let allowHeadLook = false;
 let allowBreathing = false; // both chin & shoulder breathing enabled together after startup
 const eyeMeshes = [];
+// The head's materials share these (patchHeadMaterial). uCool: how far its baked colour is drained toward a cool
+// grey ("what I craft", updateWashLighting). uLight: light mode (sceneTheme.js), where the head shows the light
+// bake (maps, by material: the same head baked in a pale room), shaded by the live scene's light so it keeps the
+// dark scene's planes as it turns: s, how lit a point is (its light over its own colour, times shadeK), takes it
+// from shadeLo (a cool blue-grey) to shadeHi (a little warm). The rest is per material: gain on the bake's colour,
+// sat its saturation (the hair's and sweater's peach is softer than the bake's), rough its surface's roughness,
+// which makes the mirror-like face's planes broader.
+const headLook = {
+  uCool: { value: 0 },
+  uLight: { value: 0 },
+  maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null } },
+  shadeK: { Face: { value: 0.26 }, Hair: { value: 0.3 }, Sweater: { value: 0.08 } },
+  gain: { Face: { value: new THREE.Color(1, 1, 1) }, Hair: { value: new THREE.Color(1.04, 1.0, 0.95) }, Sweater: { value: new THREE.Color(1.55, 1.7, 1.95) } },
+  sat: { Face: { value: 1 }, Hair: { value: 0.5 }, Sweater: { value: 0.55 } },
+  rough: { Face: { value: 0.5 }, Hair: { value: 0.75 }, Sweater: { value: 1 } },
+  shadeLo: { value: new THREE.Color(0.52, 0.56, 0.66) },
+  shadeHi: { value: new THREE.Color(1.15, 1.08, 0.98) },
+  eyeLight: { value: new THREE.Color(0xF6F0E6) },
+};
+// Light mode's progress, 0 dark .. 1 light: the room's and the head's shares (applySceneTheme).
+let _themeRoom = 0, _themeHead = 0;
 const initialChinLiftRad = -0.25; // slight look up during startup
 
 // Touch-device detection (phones/tablets)
@@ -107,6 +134,8 @@ const loadingContent = document.createElement('div');
 loadingContent.className = 'loading-overlay__content';
 
 loadingContent.appendChild(document.createElement('div')); // Placeholder that will be replaced by animated logo
+// The bar under the logo, filled as the scene loads (loadProgress.js).
+const loadBar = createLoadBar(loadingContent, { reducedMotion: PREFERS_REDUCED_MOTION });
 blackoutEl.appendChild(loadingContent);
 if (!bootOverlay) document.body.appendChild(blackoutEl);
 // Already covering the page: stays black, and only the logo fades in.
@@ -206,7 +235,7 @@ let modelReady = false;
 let startupTriggered = false;
 
 loadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
-  // Progress bar removed - no longer updating progress
+  loadBar.set('files', itemsTotal ? itemsLoaded / itemsTotal : 0);
 };
 
 loadingManager.onLoad = () => {
@@ -222,15 +251,18 @@ loadingManager.onError = (url) => {
 
 function tryStartStartupSequence() {
   if (startupTriggered) return;
+  if (assetsReady && modelReady) loadBar.set('ready', 1);
   if (!assetsReady || !modelReady || !logoAnimReady) return;
   startupTriggered = true;
-  // The scene starts rendering now (see animate). Its first frame compiles the shaders, which can hold a phone
-  // for a moment: let it happen while the logo rests, then start the reveal two frames later, so the reveal's
-  // first frames run smooth.
+  // Once the bar is full: the scene starts rendering (see animate). Its first frame compiles the shaders, which
+  // can hold a phone for a moment: let it happen while the logo and the full bar rest, then start the reveal two
+  // frames later, so the reveal's first frames run smooth.
   // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
-  sceneText.prewarm();
-  craftSpiral.prewarm();
-  requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
+  loadBar.whenFull.then(() => {
+    sceneText.prewarm();
+    craftLines.prewarm();
+    requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
+  });
 }
 
 
@@ -399,10 +431,11 @@ function createGradientBackground() {
   uWashFrom: { value: 9.0 },  // screen y (0 top, 1 bottom) of section 2's top edge
   uWashTo: { value: 9.0 },    // ... and of section 3's
   uWashSoft: { value: 0.45 }, // half-width of the soft edges, in screen heights
-  // "What I craft" gets section 2's colour the same way (updateCraftWash), much darker, so the words cut out of
-  // the glass hold their own against it.
-  uWash2Top: { value: new THREE.Color(0x5A1A2B) },
-  uWash2Bottom: { value: new THREE.Color(0x1C0710) },
+  // "What I craft" gets a colour the same way (updateCraftWash): a soft grey, lighter at the top, for its wall
+  // of white type (craftLines.js). The warm glows give way inside it (uWash2Cool), so the room reads cooler.
+  uWash2Top: { value: new THREE.Color(0x6A6C71) },
+  uWash2Bottom: { value: new THREE.Color(0x2C2D31) },
+  uWash2Cool: { value: 0.85 },
   uWash2From: { value: 9.0 },
   uWash2To: { value: 9.0 },
   // The washes' warm heart: a soft amber light behind the head, which grows out of the red glow at the bottom
@@ -410,7 +443,17 @@ function createGradientBackground() {
   uHaloColor: { value: new THREE.Color(0xF4A64A) },
   uHalo: { value: 0.0 },
   uHaloCenter: { value: new THREE.Vector2(0.5, 0.25) },
-  uHaloRadius: { value: 0.1 }
+  uHaloRadius: { value: 0.1 },
+  // Light mode (sceneTheme.js): a pale, warm room, which the dark one above turns into by uLight. Its washes come
+  // and go with the dark ones', in light tones: a faint blush for section 2, a cool pale grey for "what I craft".
+  uLight: { value: 0.0 },
+  uLightTop: { value: new THREE.Color(0xEEE7DE) },
+  uLightBottom: { value: new THREE.Color(0xE7DED3) },
+  uLightWashTop: { value: new THREE.Color(0xEFE2DD) },
+  uLightWashBottom: { value: new THREE.Color(0xE2CFCB) },
+  uLightWash2Top: { value: new THREE.Color(0xE2E3E5) },
+  uLightWash2Bottom: { value: new THREE.Color(0xCFD1D5) },
+  uLightGlow: { value: new THREE.Color(0xF3D2B8) }
     },
     vertexShader: `
       varying vec2 vUv;
@@ -450,10 +493,19 @@ function createGradientBackground() {
   uniform vec3 uWash2Bottom;
   uniform float uWash2From;
   uniform float uWash2To;
+  uniform float uWash2Cool;
   uniform vec3 uHaloColor;
   uniform float uHalo;
   uniform vec2 uHaloCenter;
   uniform float uHaloRadius;
+  uniform float uLight;
+  uniform vec3 uLightTop;
+  uniform vec3 uLightBottom;
+  uniform vec3 uLightWashTop;
+  uniform vec3 uLightWashBottom;
+  uniform vec3 uLightWash2Top;
+  uniform vec3 uLightWash2Bottom;
+  uniform vec3 uLightGlow;
   varying float vScreenY;
 
       // Colour mixes in OKLab, so navy to wine passes through clean, even tones rather than a grey-purple dip.
@@ -478,9 +530,13 @@ function createGradientBackground() {
                           -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s));
       }
 
-      // A wash of colour between two very soft edges (from, to: screen y, 0 top, 1 bottom).
+      // How much of a wash is at screen y ys (from, to: its edges, screen y, 0 top, 1 bottom).
+      float washAt(float from, float to, float ys) {
+        return smoothstep(from - uWashSoft, from + uWashSoft, ys) * (1.0 - smoothstep(to - uWashSoft, to + uWashSoft, ys));
+      }
+      // A wash of colour between two very soft edges.
       vec3 applyWash(vec3 col, vec3 top, vec3 bottom, float from, float to, float ys) {
-        float inWash = smoothstep(from - uWashSoft, from + uWashSoft, ys) * (1.0 - smoothstep(to - uWashSoft, to + uWashSoft, ys));
+        float inWash = washAt(from, to, ys);
         if (inWash < 0.001) return col;
         vec3 wash = mix(top, bottom, smoothstep(-0.05, 1.05, ys));
         return fromOklab(mix(toOklab(col), toOklab(wash), inWash));
@@ -518,7 +574,9 @@ function createGradientBackground() {
         float m = 1.0 - smoothstep(0.0, max(uGlowRadius, 1e-4), d); // 1 at center -> 0 at radius
         // Slight softening
         m = pow(m, 1.4);
-        vec3 glow = uGlowColor * (uGlowIntensity * uGlowScale * m);
+        // Inside "what I craft"'s grey the warm glows give way.
+        float cool = 1.0 - uWash2Cool * washAt(uWash2From, uWash2To, ys);
+        vec3 glow = uGlowColor * (uGlowIntensity * uGlowScale * m * cool);
         col = screenBlend(col, glow);
 
         // Large warm glow from top-left
@@ -527,8 +585,21 @@ function createGradientBackground() {
         float d2 = length(p2);
         float m2 = 1.0 - smoothstep(0.0, max(uGlow2Radius, 1e-4), d2);
         m2 = pow(m2, 1.6);
-        vec3 glow2 = uGlow2Color * (uGlow2Intensity * uGlow2Scale * m2);
+        vec3 glow2 = uGlow2Color * (uGlow2Intensity * uGlow2Scale * m2 * cool);
         col = screenBlend(col, glow2);
+
+        // Light mode: the pale room, with the same washes in light tones and a soft warm light low behind the
+        // shoulders, where the bake's peach light comes from. The dark room turns into it through OKLab.
+        if (uLight > 0.001) {
+          vec3 lc = mix(uLightTop, uLightBottom, smoothstep(0.0, 1.0, ys));
+          lc = applyWash(lc, uLightWashTop, uLightWashBottom, uWashFrom, uWashTo, ys);
+          lc = applyWash(lc, uLightWash2Top, uLightWash2Bottom, uWash2From, uWash2To, ys);
+          vec2 pl = vUv - vec2(0.56, 0.3);
+          pl.x *= aspect;
+          float ml = 1.0 - smoothstep(0.0, 0.6, length(pl));
+          lc = mix(lc, uLightGlow, 0.45 * ml * ml * cool);
+          col = fromOklab(mix(toOklab(col), toOklab(lc), uLight));
+        }
 
         // Fade to the page colour towards the top of the screen (phones)
         float screenY = (vUv.y - 0.5) * uBleed + 0.5; // 0 bottom .. 1 top of the frustum
@@ -630,12 +701,13 @@ function updateSection2Wash() {
   updateWashLighting(washAmount(from, to), craft.amount);
 }
 
-// The washes' warm heart (see the gradient shader): it grows out of the red glow at the bottom middle, rising to
-// sit behind the head and opening out, and on the way out shrinks back down into that glow, where the light was
-// all along, rather than sweeping off with the wash. a: section 2, b: "what I craft" (darker, as its wash is).
+// The washes' heart (see the gradient shader): it grows out of the red glow at the bottom middle, rising to sit
+// behind the head and opening out, and on the way out shrinks back down into that glow, where the light was all
+// along, rather than sweeping off with the wash. a: section 2 (amber), b: "what I craft" (a pale grey, a soft
+// light on the wall behind the head).
 const HALO = { from: [0.5, 0.25], to: [0.5, 0.57], r0: 0.08, r1: 0.42, strength: 0.58 };
 // Amber rather than orange, so it reads as a warmer light in the wine rather than more of the red.
-const _haloS2 = new THREE.Color(0xF4A64A), _haloCraft = new THREE.Color(0x8F6127);
+const _haloS2 = new THREE.Color(0xF4A64A), _haloCraft = new THREE.Color(0x8E9096);
 function updateWashHalo(a, b) {
   const U = _bgGrad.material.uniforms;
   const e = Math.max(a, b);
@@ -654,18 +726,19 @@ function washAmount(from, to) {
   return amount / 4;
 }
 
-// "What I craft", between the black of the Work section and the dark contact screen: section 2's colour, darker.
-// As the veil behind Work (backgroundVeil.js) lifts from below, the scene it uncovers is still dark; the colour
-// follows, rising from the bottom of the screen from when the section's top is most of a screen down until the
-// copy is centred, and its warm heart with it. It leaves as section 2's does, darkness rising from the bottom,
-// between the copy starting to scroll off and contact taking over the screen, the heart sinking back.
+// "What I craft", between the black of the Work section and the dark contact screen: a soft grey, for its wall of
+// type (craftLines.js, which shows where the grey is). As the veil behind Work (backgroundVeil.js) lifts from
+// below, the scene it uncovers is still dark; the grey follows, rising from the bottom of the screen from when the
+// section's top is most of a screen down until it's centred, and its pale heart with it. It leaves as section 2's
+// colour does, darkness rising from the bottom, from just past centre until a little under a screen on, so the
+// wall has gone before contact's copy has come far up the screen.
 function updateCraftWash(y, vh, L) {
   // "What I craft" is the fifth section in page order, contact the sixth.
   if (L.n < 6) return { amount: 0, halo: 0 };
   const craftTop = L.top[4], contactTop = L.top[5];
   const rest = craftTop + L.height[4] / 2 - vh / 2; // the copy centred
   const kIn = _smooth(craftTop - 0.85 * vh, Math.max(craftTop - 0.85 * vh + 1, rest), y);
-  const k = _smooth(rest + 0.15 * vh, contactTop + 0.05 * vh, y);
+  const k = _smooth(rest + 0.1 * vh, rest + 0.8 * vh, y);
   const from = (1 + WASH_SOFT) - kIn * (1 + 2 * WASH_SOFT);
   const to = (1 + WASH_SOFT) - k * (1 + 2 * WASH_SOFT);
   const U = _bgGrad.material.uniforms;
@@ -674,24 +747,33 @@ function updateCraftWash(y, vh, L) {
   return { amount: washAmount(from, to), halo: kIn * (1 - k) };
 }
 
-// The light in the room follows the washes: as the background turns rose-wine (a: section 2, b: "what I craft",
-// darker, so the light turns less), the soft fills that stand for the room's light (the sky of the hemisphere light, the two neutral
-// overhead spots) shift toward it and the hemisphere's ground picks up a little of its colour, so the face
-// reflects the room it's in. The cool top
-// spot and the red key lights stay as they are, so the face keeps its blue-against-red modelling.
+// The light in the room follows the washes. a: as section 2's background turns rose-wine, the soft fills that
+// stand for the room's light (the sky of the hemisphere light, the two neutral overhead spots) shift toward it and
+// the hemisphere's ground picks up a little of its colour, so the face reflects the room it's in; the cool top spot
+// and the red key lights stay as they are, so the face keeps its blue-against-red modelling. b: in "what I craft"'s
+// grey the room cools instead: the red key lights lose most of their colour (to a cool grey of about the same
+// brightness, so the face's modelling holds), the fills turn a cool white, and the head's own baked colour is
+// partly drained (headLook.uCool, in its materials' shaders).
 const _washTints = [];
 function updateWashLighting(a, b) {
   if (!_washTints.length) {
     if (typeof hemLight === 'undefined') return;
+    const t = (c, tint, amt, cool, coolAmt) => ({ c, base: c.clone(), tint: new THREE.Color(tint), amt, cool: new THREE.Color(cool), coolAmt });
     _washTints.push(
-      { c: hemLight.color, base: hemLight.color.clone(), tint: new THREE.Color(0xf0a2b6), amt: 0.75 },
-      { c: hemLight.groundColor, base: hemLight.groundColor.clone(), tint: new THREE.Color(0x5a1428), amt: 1.0 },
-      { c: topGrayLeftSpot.color, base: topGrayLeftSpot.color.clone(), tint: new THREE.Color(0xc27a8e), amt: 0.85 },
-      { c: overheadNeutralSpot.color, base: overheadNeutralSpot.color.clone(), tint: new THREE.Color(0xb87487), amt: 0.85 },
+      t(hemLight.color, 0xf0a2b6, 0.75, 0xd2dceb, 0.8),
+      t(hemLight.groundColor, 0x5a1428, 1.0, 0x24262b, 1.0),
+      t(topGrayLeftSpot.color, 0xc27a8e, 0.85, 0x9ea6b2, 0.8),
+      t(overheadNeutralSpot.color, 0xb87487, 0.85, 0x9ea6b2, 0.8),
+      t(underfacePointLight.color, 0xE60E00, 0, 0x2e3139, 0.86),
+      t(redUnderHairSpot.color, 0xE60E00, 0, 0x2e3139, 0.86),
+      t(redFrontRightSpot.color, 0xE60E00, 0, 0x2e3139, 0.86),
+      t(redUpperRightSpot.color, 0x880800, 0, 0x1c1e23, 0.86),
+      t(redLeftSpot.color, 0x880800, 0, 0x1c1e23, 0.86),
     );
   }
-  const w = _clamp01(Math.max(_clamp01(a), 0.5 * _clamp01(b)));
-  for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, w * t.amt);
+  const w = _clamp01(a), c = _clamp01(b);
+  for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, w * t.amt).lerp(t.cool, c * t.coolAmt);
+  headLook.uCool.value = 0.85 * c;
 }
 
 // Update gradient colors based on scroll progress
@@ -1017,7 +1099,7 @@ new RGBELoader(loadingManager)
         scene.background = envMap;
 
         pmremGenerator.dispose();
-});
+}, loadBar.bytes('hdri', 80e3));
 
 let blackMaterial = new THREE.MeshBasicMaterial({
   color: 0x000000,
@@ -1049,7 +1131,7 @@ function loadGLTFHead(GLTFName) {
     modelReady = true;
     tryStartStartupSequence();
 
-    }, undefined, function (error) {
+    }, loadBar.bytes('model'), function (error) {
         console.error(error);
     modelReady = true;
     tryStartStartupSequence();
@@ -1152,6 +1234,7 @@ function manipulateModel(model, animations) {
                 // Track eyes for startup sequence
                 child.userData.eyeOriginalEmissiveIntensity = child.material.emissiveIntensity;
                 child.userData.eyeOriginalColor = child.material.color; // Store original color
+                patchEyeMaterial(child.material);
                 eyeMeshes.push(child);
             }
 
@@ -1198,6 +1281,7 @@ function manipulateModel(model, animations) {
             };
 
             setMaterialMaxAnisotropy(mat);
+            patchHeadMaterial(mat, cfgKey);
             mat.needsUpdate = true;
         }
     });
@@ -1221,6 +1305,67 @@ function manipulateModel(model, animations) {
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
 
   // Glow blobs removed
+}
+
+// The head's look, shared by its materials (headLook). uCool works on the lit colour, before tone mapping: the face
+// and hair are near-mirrors, so most of their colour is the room they reflect (the HDRI) and the red key lights,
+// not their textures. Warm tones (the red and orange rims) are drained to a cool grey, and the rest, the blue and
+// violet that model the face, only a little. uLight blends in light mode's look (see headLook) after tone mapping,
+// so the bake's colours show as they were baked. Added on top of the material's own onBeforeCompile; each kind of
+// material gets its own program cache key, as the wrapped functions read the same.
+function patchHeadMaterial(mat, key) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    if (prev) prev.call(mat, shader, r);
+    shader.uniforms.uCool = headLook.uCool;
+    shader.uniforms.uLight = headLook.uLight;
+    shader.uniforms.uLightK = headLook.shadeK[key] || headLook.shadeK.Face;
+    shader.uniforms.uLightGain = headLook.gain[key] || headLook.gain.Face;
+    shader.uniforms.uLightSat = headLook.sat[key] || headLook.sat.Face;
+    shader.uniforms.uLightRough = headLook.rough[key] || headLook.rough.Face;
+    shader.uniforms.uShadeLo = headLook.shadeLo;
+    shader.uniforms.uShadeHi = headLook.shadeHi;
+    shader.uniforms.mapLight = headLook.maps[key] || headLook.maps.Face;
+    shader.fragmentShader = 'uniform float uCool;\nuniform float uLight;\nuniform float uLightK;\nuniform vec3 uShadeLo;\nuniform vec3 uShadeHi;\nuniform vec3 uLightGain;\nuniform float uLightSat;\nuniform float uLightRough;\nuniform sampler2D mapLight;\n' +
+      shader.fragmentShader.replace('#include <lights_physical_fragment>', `// Light mode: a softer surface, so the room's light falls across it in broad planes rather than mirror edges.
+      roughnessFactor = mix(roughnessFactor, uLightRough, uLight);
+      #include <lights_physical_fragment>`).replace('#include <tonemapping_fragment>', `
+      // How lit this point is, whatever its colour: the room's light over the surface's own colour.
+      float shadeIn = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.02);
+      {
+        vec3 c = gl_FragColor.rgb;
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float warm = clamp((c.r - max(c.g, c.b)) / max(c.r, 1e-4), 0.0, 1.0);
+        gl_FragColor.rgb = mix(c, lum * vec3(0.9, 0.97, 1.12), uCool * (0.3 + 0.7 * warm));
+      }
+      #include <tonemapping_fragment>
+      #ifdef USE_UV
+      if (uLight > 0.0005) {
+        // Light mode: the head as baked in the pale room (the texture's values shown as they are: the output is not
+        // encoded), shaded by how lit each point is, cool in the shade and a little warm in the light (headLook).
+        vec3 baked = texture2D(mapLight, vUv).rgb;
+        baked = mix(vec3(dot(baked, vec3(0.2126, 0.7152, 0.0722))), baked, uLightSat);
+        float s = smoothstep(0.0, 1.0, shadeIn * uLightK);
+        vec3 lit = baked * uLightGain * mix(uShadeLo, uShadeHi, s);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, lit, uLight);
+      }
+      #endif`);
+  };
+  mat.customProgramCacheKey = () => 'head-' + key;
+}
+
+// Light mode's eyes: a flat warm white, as in the light bake (where they're a plain white glow, without the dark
+// head's rings).
+function patchEyeMaterial(mat) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, r) => {
+    if (prev) prev.call(mat, shader, r);
+    shader.uniforms.uLight = headLook.uLight;
+    shader.uniforms.uEyeLight = headLook.eyeLight;
+    shader.fragmentShader = 'uniform float uLight;\nuniform vec3 uEyeLight;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>',
+      '#include <tonemapping_fragment>\n      gl_FragColor.rgb = mix(gl_FragColor.rgb, uEyeLight, uLight);');
+  };
+  mat.customProgramCacheKey = () => 'head-eye';
 }
 
 // --- Tunables ---
@@ -2145,7 +2290,7 @@ function updateSaturationForScroll(scrollProgress) {
   // Reduce saturation further when scrolled (more desaturated)
   // Base saturation: -0.25, Target when scrolled: -0.8 (much more desaturated)
   const targetSaturation = baseSaturation - (scrollProgress * 0.0); // Reduces saturation by 0.30 when fully scrolled
-  hueSatEffect.saturation = targetSaturation;
+  hueSatEffect.saturation = targetSaturation * (1 - _themeRoom); // none in light mode (applySceneTheme)
 }
 
 // Compute exposure as a smooth function across part 2 -> 3
@@ -2179,8 +2324,8 @@ function frostForScroll(p) {
 
 // The reeds' width breathes with the page: × this, per .content-section in order (home, eye candy, about, work,
 // what I craft, contact). A little wider behind EYE CANDY and BEYOND PRETTY, back to the landing screen's for the
-// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft" (its
-// spring of words is drawn over the glass), and back for contact. It holds while a section rests and changes over the
+// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft" (where
+// the glass fades out for its wall of type), and back for contact. It holds while a section rests and changes over the
 // scroll between two (eased), so the glass seems to settle into each screen rather than switch.
 const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92, 1.32, 1.0];
 function fluteScaleForScroll(y, L, vh) {
@@ -2384,15 +2529,16 @@ function handleScroll() {
   // Trigger effects once section 6 comes into view (binary on/off)
   const inSection6 = scrollY >= (section5End - window.innerHeight * 0.4);
   
-  // The glass stays whole through "what I craft", and gives way to the landing screen's light glass only once its
-  // words have lifted off, on the way to contact. From the end of Work on it stands behind the face, as on the
-  // contact screen, so the face is clear inside the spring of words (which is drawn over the glass); the change is
-  // made under Work's veil, where the scene is out of focus and the glass covers it all alike, so the pane never
-  // sweeps through the face.
+  // "What I craft": the glass fades out as the section's grey and its wall of words (drawn over the glass) come up
+  // from the bottom, so the wall reads as part of the room behind the head rather than as something on the pane.
+  // While it's out of sight it gives way to the landing screen's light glass, which fades back in as the grey
+  // leaves, on the way to contact. From the end of Work on it stands behind the face, as on the contact screen;
+  // the change is made under Work's veil, where the scene is out of focus and the glass covers it all alike, so
+  // the pane never sweeps through the face.
   const vh = window.innerHeight;
   const craftRest = section5Start + L.height[4] / 2 - vh / 2;
-  const glassRemovalStart = craftRest + 0.5 * vh;
-  const glassRemovalProgress = _smooth(glassRemovalStart, Math.max(glassRemovalStart + 1, section5End + 0.3 * vh), scrollY);
+  const glassRemovalProgress = _smooth(craftRest - 0.1 * vh, craftRest + 0.4 * vh, scrollY);
+  const glassFade = _smooth(craftRest - 0.75 * vh, craftRest - 0.25 * vh, scrollY) * (1 - _smooth(craftRest + 0.4 * vh, craftRest + 0.85 * vh, scrollY));
   const paneBehind = _smooth(section5Start - 1.5 * vh, section5Start - 1.1 * vh, scrollY);
   
   // Update reeded glass effects
@@ -2413,6 +2559,9 @@ function handleScroll() {
     setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
     setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, L, vh));
     setGlassPaneBehind(_reedEffect, paneBehind);
+    // Faded as a whole (the effect's blend), and not drawn at all while it's gone.
+    _reedEffect.blendMode.opacity.value = 1 - glassFade;
+    if (_reedPass) _reedPass.enabled = !!reededParams.enabled && glassFade < 0.999;
   }
   
   // Update gradient background colors
@@ -2568,19 +2717,16 @@ composer.addPass(sceneText.pass);
 const sceneTextWanted = () => window.innerWidth > 768;
 sceneText.setEnabled(sceneTextWanted());
 
-// "What I craft": its words on a spring wound round the head (craftSpiral.js), drawn after the glass in a pass of
-// their own, against the scene's depth (the head and hair hide what turns behind them). The spring fills from its
-// bottom end as the section arrives, the scroll winds its words along it, and it's drawn up and out of the top of
-// the screen on the way to contact.
-const craftSpiral = createCraftSpiral({
-  camera, renderer, sceneRoot: scene,
-  getHeadBone: () => chin || null,
+// "What I craft": its words as a wall of huge lines of type behind the head (craftLines.js), drawn after the glass
+// in a pass of their own, against the scene's depth (the head, hair and shoulders stand in front). The wall shows
+// where the section's grey is (updateCraftWash), and its rows slide opposite ways as the page scrolls.
+const craftLines = createCraftLines({
+  camera, renderer,
   getDepthTarget: () => animate._depthRT || null,
 });
-composer.addPass(craftSpiral.pass);
-document.documentElement.classList.add('craft-spiral');
-function updateCraftSpiral(dt) {
-  dt = Math.min(Math.max(dt || 0, 0), 0.1);
+composer.addPass(craftLines.pass);
+document.documentElement.classList.add('craft-lines');
+function updateCraftLines() {
   const L = pageLayout();
   const vh = window.innerHeight || 1;
   const y = getCurrentScrollPosition() || 0;
@@ -2588,7 +2734,87 @@ function updateCraftSpiral(dt) {
   const u = L.n < 6 ? -9 : (y - (L.top[4] + L.height[4] / 2 - vh / 2)) / vh;
   // One screen of scroll is this much of the scene's height (on portrait phones the canvas is taller than the screen).
   const perScreen = ((camera.top - camera.bottom) / camera.zoom) * (vh / Math.max(1, _lastCSSH || vh));
-  craftSpiral.update({ dt, u, perScreen, still: PREFERS_REDUCED_MOTION, hidden: !!window.__projectOverlayOpen });
+  const U = _bgGrad ? _bgGrad.material.uniforms : null;
+  craftLines.update({
+    u, perScreen,
+    from: U ? U.uWash2From.value : 9, to: U ? U.uWash2To.value : 9, soft: U ? U.uWashSoft.value : 0.45,
+    still: PREFERS_REDUCED_MOTION, hidden: !!window.__projectOverlayOpen,
+  });
+}
+
+// Light mode (temporary switch, sceneTheme.js). The head shows its bake in a pale room (headLook.uLight, in its
+// materials' shaders), the room turns pale (the background's uLight), the grade that warms and darkens the dark
+// scene steps aside, the eyes glow a warm white instead of blue, and the type in the scene turns to ink. The room
+// goes first and the head follows (sceneTheme.js), each from its own eased share of the change.
+function loadLightMaps() {
+  const loader = new THREE.TextureLoader();
+  const one = (url, key) => new Promise((resolve, reject) => loader.load(url, (tex) => {
+    tex.flipY = false; // glTF's UVs
+    tex.anisotropy = MAX_ANISOTROPY;
+    headLook.maps[key].value = tex;
+    try { renderer.initTexture(tex); } catch {} // uploaded now, not on the first frame of the change
+    resolve();
+  }, undefined, reject));
+  return Promise.all([one(faceLightUrl, 'Face'), one(hairLightUrl, 'Hair'), one(sweaterLightUrl, 'Sweater')]);
+}
+const sceneTheme = createSceneTheme({ prepare: loadLightMaps, reducedMotion: PREFERS_REDUCED_MOTION });
+const THEME = {
+  eyeDark: new THREE.Color(0x0053ED), eyeLight: new THREE.Color(0xF6EEE2),
+  blackDark: new THREE.Color(0x000000), blackLight: new THREE.Color(0x4B4D56),
+  fadeDark: new THREE.Color(0x060607), fadeLight: new THREE.Color(0xEEE7DE),
+  coverDark: new THREE.Color(0x000000), coverLight: new THREE.Color(0xE7DED3),
+  eyeGlow: 0.3, // the eyes' glow in light mode, as a share of the dark one's
+};
+// Light mode's floor: the room's pale colour rising over the bottom of the bust, as the bake fades out there (the
+// dark scene does the same into black, the sweater's own colour).
+let _lightFog = null;
+function placeLightFog() {
+  if (!_lightFog) {
+    _lightFog = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+      uniforms: { uColor: { value: new THREE.Color(0xE7DED3) }, uOpacity: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv;
+        void main() { float a = pow(1.0 - vUv.y, 1.7); gl_FragColor = vec4(uColor, a * uOpacity); }`,
+      transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
+    }));
+    _lightFog.name = 'LightModeFloor';
+    _lightFog.renderOrder = 998; // over the bust, under the phones' bottom cover
+    _lightFog.frustumCulled = false;
+    scene.add(_lightFog);
+  }
+  const fw = camera.right - camera.left, fh = camera.top - camera.bottom;
+  const h = fh * 0.34;
+  _lightFog.scale.set(fw * 1.4, h, 1);
+  _lightFog.position.set((camera.left + camera.right) * 0.5 - (scene.position?.x || 0), camera.bottom + h * 0.5 - (scene.position?.y || 0), 99);
+}
+
+function applySceneTheme(room, head) {
+  if (room > 0) placeLightFog(); // follows the frame (the scene moves in the last sections)
+  if (room === _themeRoom && head === _themeHead) return;
+  _themeRoom = room; _themeHead = head;
+  if (_lightFog) { _lightFog.material.uniforms.uOpacity.value = 0.9 * room; _lightFog.visible = room > 0; }
+  if (_reedEffect) {
+    // The glass's own shading reads as stripes on a pale room: much less of it.
+    const U = _reedEffect.uniforms;
+    U.get('matteStrength').value = reededParams.matteStrength * (1 - 0.8 * room);
+    U.get('spec').value = reededParams.spec * (1 - 0.5 * room);
+  }
+  updateGrain(grainEffect, { opacity: (IS_TOUCH_DEVICE && isPhoneWidth() ? 0.04 : 0.08) * (1 - 0.45 * room) });
+  if (_bgGrad) {
+    const U = _bgGrad.material.uniforms;
+    U.uLight.value = room;
+    U.uFadeColor.value.copy(THEME.fadeDark).lerp(THEME.fadeLight, room);
+  }
+  if (_bottomCover) _bottomCover.material.uniforms.uColor.value.copy(THEME.coverDark).lerp(THEME.coverLight, room);
+  hueSatEffect.hue = 0.09 * (1 - room);
+  updateSaturationForScroll(0);
+  brightnessContrastEffect.brightness = -0.07 * (1 - room);
+  brightnessContrastEffect.contrast = 0.07 * (1 - room);
+  headLook.uLight.value = head;
+  blackMaterial.color.copy(THEME.blackDark).lerp(THEME.blackLight, head);
+  for (const m of eyeMeshes) if (m.material && m.material.emissive) m.material.emissive.copy(THEME.eyeDark).lerp(THEME.eyeLight, head);
+  craftLines.setInk(room);
+  sceneText.setInk(room);
 }
 
 
@@ -2787,7 +3013,7 @@ function animate() {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
-      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost);
+      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost) * (1 - (1 - THEME.eyeGlow) * _themeHead);
       
       eyeMeshes.forEach(m => {
           if (m.material && m.material.emissiveIntensity !== undefined) {
@@ -2813,8 +3039,14 @@ function animate() {
   // Apply smooth spotlight intensity transitions based on scroll section
   applySpotlightIntensitySmoothing();
 
-  // "What I craft"'s spring (drawn after the glass, against the depth drawn next).
-  updateCraftSpiral(delta);
+  // Light mode's change, when it runs (sceneTheme.js).
+  {
+    const th = sceneTheme.step(delta);
+    applySceneTheme(th.room, th.head);
+  }
+
+  // "What I craft"'s wall of words (drawn after the glass, against the depth drawn next).
+  updateCraftLines();
 
   // --- Depth pass for reeded effect ---
   // Create depth RT lazily (once)
@@ -2863,7 +3095,7 @@ function animate() {
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   const _calm = stepSceneCalm(delta);
   setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
-  craftSpiral.setCalm(_calm);
+  craftLines.setCalm(_calm);
   // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
   {
     const band = _calm < 0.0005;
@@ -2876,7 +3108,8 @@ function animate() {
   // Phones (single column, as index.js decides): a light settling of the tones, and no split in the glass.
   // Desktop: the focus pull alone, with no darkening.
   const phoneLayout = window.innerWidth <= 768;
-  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 : 0, whole: phoneLayout ? 1 : 0 });
+  // (No settling in light mode: on a pale room it greyed the picture.)
+  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 * (1 - _themeRoom) : 0, whole: phoneLayout ? 1 : 0 });
 
   // Feed depth texture to reeded shader
   if (_reedEffect) {
@@ -3158,12 +3391,8 @@ async function startStartupSequence(){
   // Lets the router scroll back to a project card once the intro (which pins the page to the top) is over.
   window.__startupDone = true;
   window.dispatchEvent(new Event('portfolio:startup-done'));
+  sceneTheme.show(); // light mode's temporary switch
   
-  // Stop logo animation loop now that startup is complete
-  markLoadingComplete();
-  if (window.stopLogoLooping) {
-    window.stopLogoLooping();
-  }
 
   // Apply scroll-based wind speed if we're in the final section
   if (mixer && currentScrollProgress > 0.5) {

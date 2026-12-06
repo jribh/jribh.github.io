@@ -58,6 +58,8 @@ const frag = /* glsl */`
   uniform sampler2D tDepth;      // the scene's depth (RGBADepthPacking)
   uniform vec2 uDepthTexel;      // 1 / its size
   uniform float uNear, uFar, uTextDist;
+  uniform float uInk;
+  uniform vec3 uInkColor;
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -115,7 +117,9 @@ const frag = /* glsl */`
     if (t.a < 0.004) discard;
     float a = t.a * uOpacity * (1.0 - covered());
     if (a < 0.004) discard;
-    gl_FragColor = vec4(t.rgb, a);
+    // Light mode (main.js): the white words in a dark ink, their greys a little lighter than it.
+    vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45, uInk);
+    gl_FragColor = vec4(c, a);
   }
 `;
 
@@ -283,6 +287,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     uNear: { value: camera.near }, uFar: { value: camera.far }, uTextDist: { value: camera.position.z - textZ },
     uBottomH: { value: BOTTOM_BLUR.height },
     uYToScreen: { value: new THREE.Vector2(1, 0) },
+    uInk: { value: 0 }, uInkColor: { value: new THREE.Color(0x1C1D22) },
   };
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
@@ -441,5 +446,8 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  return { pass, setEnabled, update, setDepth, prewarm };
+  /** Light mode's share (0..1, main.js): the words turn from white to a dark ink. */
+  function setInk(k) { shared.uInk.value = k; }
+
+  return { pass, setEnabled, update, setDepth, prewarm, setInk };
 }

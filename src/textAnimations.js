@@ -44,7 +44,7 @@ class TextAnimations {
       // The tagline appears once BEYOND PRETTY is nearly drawn (beyondSvgAnim.js).
     }
 
-    // Section 4 ("what I craft"): its words are in the 3D scene (craftSpiral.js).
+    // Section 4 ("what I craft"): its words are in the 3D scene (craftLines.js).
 
     // ========== SECTION 3 ANIMATIONS ==========
     const section3 = document.querySelector('[data-section="3"]');
