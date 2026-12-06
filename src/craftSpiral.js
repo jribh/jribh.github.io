@@ -13,10 +13,14 @@
 //
 // It's drawn in a pass of its own after the glass (as section 2's words are, sceneText.js), so the reeds never
 // touch it. What covers it is decided per pixel against the scene's depth: the head and hair hide what turns
-// behind them. The far side of the spring is seen from behind: mirrored, deeper and see-through.
+// behind them. Below the neck the near side passes in front of the shoulders (the spring is narrower than they
+// are, and they cut the letters off as if the words came out of the sweater), and the spring fades into the dark
+// at the bottom of the screen. The far side of the spring is seen from behind: mirrored, deeper and see-through.
 //
 // The letters are Anton's outlines (craftGlyphs.js), drawn once into a small signed-distance atlas (under the
-// loading screen: prewarm): one instanced quad per letter, two draw calls (the far side, then the near side).
+// loading screen: prewarm): one instanced quad per letter. The near side's letters have a little thickness (a few
+// darker slices behind each face, seen where a letter turns away) and a soft bevel round their edges, lit from
+// the upper left. Three draw calls: the far side, the near side's thickness, the near side's faces.
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { ANTON, ANTON_KERN } from './craftGlyphs.js';
@@ -48,12 +52,16 @@ const P = {
   drift: 0.025,       // how fast the words run along it on their own, rad/s round the axis: barely
   wrap: 3.5,          // how far a screen of scroll winds them along it, radians round the axis
   edge: 5,            // world units of text over which letters grow in at the reveal's edge
+  thick: 0.09,        // the letters' thickness, × cap
+  bevel: 0.14,        // the width of their bevel, in distance-field units (0.5: the atlas's whole pad)
 };
+const SLICES = 5;     // slices that make up the thickness
 
 // Display colours (drawn after the grade, before the grain).
 const COLORS = {
   front: 0xffdad2, back: 0xe8a69e,        // near side: almost white, warmed with the scene's red; far side deeper
   accent: 0xff6b5a, accentBack: 0xe0645a, // the + between the words
+  side: 0xc07c74, accentSide: 0xb34a3f,    // the near side's thickness
 };
 const BACK_OPACITY = 0.38; // the far side, seen through the spring
 
@@ -229,27 +237,43 @@ const vert = /* glsl */`
   attribute vec4 aBox;    // the glyph's quad: x0, y0, x1, y1 about the letter's middle
   attribute vec4 aUv;     // its place in the atlas: u0, v (bottom), u1, v (top)
   attribute float aAccent;
+  #ifdef SIDE
+    attribute float aDepth;   // which slice: 0 at the face .. 1 at the back
+    uniform float uThick;
+    varying float vDepth;
+  #endif
   varying vec2 vUv;
   varying vec2 vScreen;
   varying float vDist;
   varying float vFacing;
   varying float vAccent;
+  varying float vWorldY;
   void main() {
     vec2 k = position.xy + 0.5;
     vec4 p = vec4(mix(aBox.xy, aBox.zw, k), 0.0, 1.0);
+    #ifdef SIDE
+      p.z = -uThick * aDepth;
+      vDepth = aDepth;
+    #endif
     vUv = mix(aUv.xy, aUv.zw, k);
     vec3 n = vec3(0.0, 0.0, 1.0);
     #ifdef USE_INSTANCING
       p = instanceMatrix * p;
       n = mat3(instanceMatrix) * n;
     #endif
-    vec4 v = viewMatrix * modelMatrix * p;
+    vec4 w = modelMatrix * p;
+    vec4 v = viewMatrix * w;
     vDist = -v.z;
+    vWorldY = w.y;
     vec3 nv = mat3(viewMatrix) * mat3(modelMatrix) * n;
     vFacing = abs(nv.z) / max(length(nv), 1e-6);
     vAccent = aAccent;
     gl_Position = projectionMatrix * v;
     vScreen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
+    #ifdef SIDE
+      // Only the near side has thickness: the far side's letters are left out.
+      if (nv.z <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+    #endif
   }
 `;
 const frag = /* glsl */`
@@ -262,11 +286,19 @@ const frag = /* glsl */`
   uniform vec3 uColor, uAccent;
   uniform float uOpacity;
   uniform float uCalm, uBlurPx;  // the scene's focus pull behind copy (sceneCalm.js), and its blur in device px
+  uniform float uIsNear;         // 1 for the near side (faces and thickness), 0 for the far side
+  uniform float uBodyY;          // world height of the neck, below which the near side passes over the shoulders
+  uniform float uEmboss, uBevel; // the bevel's strength (faces of the near side only) and width
+  uniform vec2 uAtlasTexel;
+  #ifdef SIDE
+    varying float vDepth;
+  #endif
   varying vec2 vUv;
   varying vec2 vScreen;
   varying float vDist;
   varying float vFacing;
   varying float vAccent;
+  varying float vWorldY;
   float coveredAt(vec2 p) {
     float d = -orthographicDepthToViewZ(unpackRGBAToDepth(texture2D(tDepth, p)), uNear, uFar);
     return step(d, vDist - 0.35);
@@ -288,11 +320,31 @@ const frag = /* glsl */`
     float soft = min(0.5, w * (0.7 + 7.0 * b + uBlurPx * uCalm));
     float a = smoothstep(0.5 - soft, 0.5 + soft, sd);
     if (a < 0.004) discard;
-    a *= 1.0 - covered(b);
+    // What covers it; below the neck nothing covers the near side, which wraps round in front of the shoulders.
+    float body = 1.0 - smoothstep(uBodyY - 1.5, uBodyY + 0.5, vWorldY);
+    a *= 1.0 - covered(b) * (1.0 - uIsNear * body);
+    // It fades into the dark at the bottom of the screen.
+    a *= 1.0 - 0.6 * b * b;
     if (a < 0.004) discard;
     vec3 col = mix(uColor, uAccent, vAccent);
-    // Turned edge-on, a letter dims a little.
-    col *= mix(0.8, 1.0, smoothstep(0.05, 0.6, vFacing));
+    #ifdef SIDE
+      col *= mix(1.0, 0.72, vDepth);
+    #else
+      // Turned edge-on, a letter dims a little.
+      col *= mix(0.8, 1.0, smoothstep(0.05, 0.6, vFacing));
+      // A soft bevel: the distance field's slope gives each edge's direction; edges facing the upper left catch
+      // the light, the others fall into shade.
+      if (uEmboss > 0.0) {
+        vec2 e = uAtlasTexel * 1.5;
+        vec2 g = vec2(texture2D(tAtlas, vUv + vec2(e.x, 0.0)).r - texture2D(tAtlas, vUv - vec2(e.x, 0.0)).r,
+                      texture2D(tAtlas, vUv - vec2(0.0, e.y)).r - texture2D(tAtlas, vUv + vec2(0.0, e.y)).r);
+        float gl = length(g);
+        vec2 out2 = gl > 1e-5 ? -g / gl : vec2(0.0);
+        float rim = 1.0 - smoothstep(0.5, 0.5 + uBevel, sd);
+        float lit = dot(out2, vec2(-0.55, 0.835));
+        col *= 1.0 + uEmboss * rim * (0.22 * lit - 0.07);
+      }
+    #endif
     // Stepped back with the scene behind Work's copy.
     col *= 1.0 - 0.3 * uCalm;
     gl_FragColor = vec4(col, a * uOpacity);
@@ -349,23 +401,41 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     uNear: { value: camera.near }, uFar: { value: camera.far },
     uBottomH: { value: BOTTOM_BLUR.height },
     uCalm: { value: 0 }, uBlurPx: { value: 10 },
+    uBodyY: { value: -1e3 }, uBevel: { value: P.bevel }, uAtlasTexel: { value: new THREE.Vector2(1, 1) },
+    uThick: { value: P.thick * P.cap },
   };
-  const material = (side, color, accent, opacity) => new THREE.ShaderMaterial({
+  const material = ({ side, color, accent, opacity = 1, near = 1, emboss = 0, slices = false }) => new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag,
+    defines: slices ? { SIDE: '' } : {},
     uniforms: {
-      ...shared, uOpacity: { value: opacity },
+      ...shared, uOpacity: { value: opacity }, uIsNear: { value: near }, uEmboss: { value: emboss },
       uColor: { value: new THREE.Color(color) }, uAccent: { value: new THREE.Color(accent) },
     },
     side, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     extensions: { derivatives: true },
   });
-  // The far side first (seen from behind), then the near side over it. One set of matrices for both.
-  const back = new THREE.InstancedMesh(geo, material(THREE.BackSide, COLORS.back, COLORS.accentBack, BACK_OPACITY), N);
-  const front = new THREE.InstancedMesh(geo, material(THREE.FrontSide, COLORS.front, COLORS.accent, 1), N);
-  front.instanceMatrix = back.instanceMatrix;
+  // The thickness: SLICES copies of the letter's quad, stepping back from its face (aDepth 1/SLICES .. 1).
+  const sliceGeo = new THREE.BufferGeometry();
+  {
+    const pos = [], depth = [], index = [];
+    for (let k = SLICES; k >= 1; k--) {
+      const base0 = pos.length / 3;
+      for (const [x, y] of [[-0.5, 0.5], [0.5, 0.5], [-0.5, -0.5], [0.5, -0.5]]) { pos.push(x, y, 0); depth.push(k / SLICES); }
+      index.push(base0, base0 + 2, base0 + 1, base0 + 2, base0 + 3, base0 + 1);
+    }
+    sliceGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    sliceGeo.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
+    sliceGeo.setIndex(index);
+    for (const k of ['aBox', 'aUv', 'aAccent']) sliceGeo.setAttribute(k, geo.attributes[k]);
+  }
+  // The far side first (seen from behind), then the near side's thickness, then its faces. One set of matrices.
+  const back = new THREE.InstancedMesh(geo, material({ side: THREE.BackSide, color: COLORS.back, accent: COLORS.accentBack, opacity: BACK_OPACITY, near: 0 }), N);
+  const sides = new THREE.InstancedMesh(sliceGeo, material({ side: THREE.FrontSide, color: COLORS.side, accent: COLORS.accentSide, slices: true }), N);
+  const front = new THREE.InstancedMesh(geo, material({ side: THREE.FrontSide, color: COLORS.front, accent: COLORS.accent, emboss: 1 }), N);
+  sides.instanceMatrix = front.instanceMatrix = back.instanceMatrix;
   back.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  back.renderOrder = 0; front.renderOrder = 1;
-  for (const m of [back, front]) { m.frustumCulled = false; spin.add(m); }
+  back.renderOrder = 0; sides.renderOrder = 1; front.renderOrder = 2;
+  for (const m of [back, sides, front]) { m.frustumCulled = false; spin.add(m); }
   const mats = back.instanceMatrix.array;
   mats.fill(0);
 
@@ -375,6 +445,7 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     built = true;
     const atlas = buildAtlas([...new Set(runs[0].letters.map((l) => l.ch))]);
     shared.tAtlas.value = atlas.tex;
+    shared.uAtlasTexel.value.set(1 / atlas.tex.image.width, 1 / atlas.tex.image.height);
     for (let c = 0, i = 0, start = 0; c < copies; start += runs[c].length, c++) {
       for (const l of runs[c].letters) {
         const g = atlas.glyphs.get(l.ch);
@@ -418,14 +489,15 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
    * @param {boolean} [s.hidden]    (a project is open over the page)
    */
   function update({ dt, u, perScreen, still = false, hidden = false }) {
-    // Targets, from the scroll. The reveal climbs the spring from when the section's top is about a third of the
-    // way down the screen (Work's last images leaving the top) until it rests, and empties it from the bottom as it
-    // leaves; the spring rises a little into place, and then is drawn up and away, a little faster than the page
-    // (it's nearer than the page). The words wind along it with the scroll.
-    const headT = clamp01((u + 0.36) / 0.38);
-    const tailT = clamp01((u - 0.12) / 0.8);
-    const t = Math.max(0, u - 0.05), ease = 0.25;
-    const liftT = perScreen * (-0.15 * (1 - smooth(-0.36, 0.02, u)) + 1.2 * (t < ease ? (t * t) / (2 * ease) : t - ease / 2));
+    // Targets, from the scroll. The reveal climbs the part of the spring on screen over six-tenths of a screen,
+    // from when the section's top is about a third of the way down the screen (Work's last images leaving the top)
+    // until a fifth of a screen past where it rests. Then it empties from the bottom, ahead of contact's copy
+    // coming up, and the spring is drawn up and away, faster than the page, gone before that copy is in place. The
+    // spring rises a little into place as it fills. The words wind along it with the scroll.
+    const headT = clamp01((u + 0.4) / 0.6);
+    const tailT = clamp01((u - 0.24) / 0.46);
+    const t = Math.max(0, u - 0.24), ease = 0.2;
+    const liftT = perScreen * (-0.15 * (1 - smooth(-0.4, 0.2, u)) + 1.5 * (t < ease ? (t * t) / (2 * ease) : t - ease / 2));
     const wrapT = still ? 0 : P.wrap * u;
     const far = u < -1.15 || u > 1.35;
     if (still || far) {
@@ -455,6 +527,7 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     const bone = getHeadBone();
     if (bone && bone.parent) {
       bone.getWorldPosition(pivot);
+      shared.uBodyY.value = pivot.y - 5; // the head's pivot (Chin) is about 5 above the base of the neck
       sceneRoot.worldToLocal(pivot);
       bone.getWorldQuaternion(qWorld);
       bone.parent.getWorldQuaternion(qRest).multiply(restLocal);
@@ -472,11 +545,11 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     let offset = ((drift + springs.wrap.x) * R) % S;
     if (offset < 0) offset += S;
 
-    // The reveal's edges, from the share of the spring on screen to angles along it.
+    // The reveal's edges, from the share of the spring on screen (and a little past it) to angles along it.
     const zoom = camera.zoom || 1;
     const mid = camera.position.y + (camera.top + camera.bottom) / 2, half = (camera.top - camera.bottom) / (2 * zoom);
     const lift0 = (springs.top.x + springs.bottom.x) / 2;
-    const reach = R * Math.sin(Math.abs(P.tilt)) + P.cap;
+    const reach = 2;
     const aLo = springA(mid - half - P.centerY - lift0 - reach), aHi = springA(mid + half - P.centerY - lift0 + reach);
     const margin = P.edge / R;
     const aHead = aLo - margin + (aHi - aLo + 2 * margin) * head;
