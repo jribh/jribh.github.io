@@ -2,9 +2,9 @@
 //
 // The text runs round a helix about the head, as flat letters set on the side of the cylinder: a ribbon of type,
 // in a pale, whitish red. The helix is a spring pulled out at both ends: round the middle its turns are evenly
-// apart, and towards the ends they open out sharply, trailing off past the top and bottom of the screen. The words
-// flow up along it on their own (leftward across the front, as a ticker runs), faster while the page scrolls, and
-// back down while it scrolls up.
+// apart, and towards the ends they open out sharply, trailing off past the top and bottom of the screen. The
+// scroll winds the words along it: scrolling down runs them up the spring (leftward across the front, as a ticker
+// runs), scrolling up runs them back, and when the page is still they barely drift.
 //
 // As the section arrives the spring fills from its bottom end, letter by letter up its length; on the way to
 // contact it is drawn up by its top and leaves through the top of the screen, emptying from the bottom. Its two
@@ -13,7 +13,7 @@
 //
 // It's drawn in a pass of its own after the glass (as section 2's words are, sceneText.js), so the reeds never
 // touch it. What covers it is decided per pixel against the scene's depth: the head and hair hide what turns
-// behind them. The far side of the spring is seen from behind, so it reads mirrored, a shade deeper.
+// behind them. The far side of the spring is seen from behind: mirrored, deeper and see-through.
 //
 // The letters are Anton's outlines (craftGlyphs.js), drawn once into a small signed-distance atlas (under the
 // loading screen: prewarm): one instanced quad per letter, two draw calls (the far side, then the near side).
@@ -24,34 +24,38 @@ import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
 
 const WORDS = ['MOBILE-FIRST', 'DESIGN SYSTEMS', 'DASHBOARDS', 'LANDING PAGES', 'BRANDS'];
 const SEPARATOR = '+';
+// The text is about two turns long, so repeating it as it is stacks the same words two rows apart. Its repeats take
+// these orders in turn (indices into WORDS), chosen for the sizes below so that rows one and two turns apart
+// hardly ever show the same phrase, and no phrase follows itself where one repeat runs into the next.
+const ORDERS = [[0, 1, 2, 3, 4], [3, 0, 1, 4, 2]];
 
 // Sizes in world units (the camera sees 32 units of height on desktop; the face is about 10 across, its front
 // at z ≈ 9.5, the chin at y ≈ 10, the eyes at y ≈ 20, the top of the hair at y ≈ 30).
 const P = {
-  text: WORDS.join(` ${SEPARATOR} `) + ` ${SEPARATOR} `,
-  cap: 3.0,           // cap height
+  cap: 4.5,           // cap height
   tracking: 0.02,     // extra space between letters, × cap
   radius: 12.8,       // the cylinder the letters stand on
-  pitch: 9.6,         // rise per turn round the middle (three times the first, close-wound spiral's)
-  coils: 3.2,         // turns, end to end
-  pull: 2.6,          // at the very ends the pitch is (1 + pull) × the middle's ...
+  pitch: 7.8,         // rise per turn round the middle: a gap of about three-quarters of a cap between rows
+  coils: 3.5,         // turns, end to end
+  pull: 3,            // at the very ends the pitch is (1 + pull) × the middle's ...
   pullPow: 2,         // ... opening out from the middle (higher: more suddenly, nearer the ends)
   centerY: 16.5,      // the spring's middle
-  phase: 3.465,       // where round the axis it starts: puts the rows across the face at the mouth and the forehead
+  phase: 6.043,       // where round the axis it starts: puts a row across the nose and mouth, clear of the eyes
   axisZ: 0.6,         // its axis, front to back (the head's is about 0..2)
   tilt: 0.2,          // forward tilt: its front dips, its back rises behind the head (radians)
   roll: -0.06,        // and a little to one side
   follow: 0.55,       // how much of the head's own turn it takes
-  flow: 0.16,         // how fast the words run along it at rest, rad/s round the axis
-  scrollFlow: 0.9,    // rad/s more per screen/s of scroll (main.js caps that at 2.5)
+  drift: 0.025,       // how fast the words run along it on their own, rad/s round the axis: barely
+  wrap: 3.5,          // how far a screen of scroll winds them along it, radians round the axis
   edge: 5,            // world units of text over which letters grow in at the reveal's edge
 };
 
 // Display colours (drawn after the grade, before the grain).
 const COLORS = {
-  front: 0xffdad2, back: 0xd8968e,        // near side: almost white, warmed with the scene's red; far side deeper
-  accent: 0xff6b5a, accentBack: 0xc4564a, // the + between the words
+  front: 0xffdad2, back: 0xe8a69e,        // near side: almost white, warmed with the scene's red; far side deeper
+  accent: 0xff6b5a, accentBack: 0xe0645a, // the + between the words
 };
+const BACK_OPACITY = 0.38; // the far side, seen through the spring
 
 const TAU = Math.PI * 2;
 const CALM_BLUR_PX = 9; // CSS px of blur at full calm (OverlayEffects.js CALM.levels: about 10)
@@ -62,7 +66,7 @@ const growIn = (t) => { if (t <= 0) return 0; if (t >= 1) return 1; const c = 1.
 
 // ---------------- Glyph atlas (signed distance) ----------------
 
-const ATLAS_CAP = 96, ATLAS_PAD = 12, ATLAS_W = 1024; // px cap height, px of distance round each glyph
+const ATLAS_CAP = 128, ATLAS_PAD = 14, ATLAS_W = 1024; // px cap height, px of distance round each glyph
 
 /** A glyph's outline commands (three.js typeface: y up) and their bounds. */
 function glyphOutline(g) {
@@ -178,9 +182,11 @@ function buildAtlas(chars) {
   return { tex, glyphs };
 }
 
-/** One run of the text: each letter's middle along it (world units) and the run's length. */
-function textRun() {
-  const cap = P.cap, s = Array.from(P.text);
+/** One run of the text, its phrases in the given order: each letter's middle along it (world units) and the run's
+ * length. */
+function textRun(order = ORDERS[0]) {
+  const words = order.map((i) => WORDS[i]);
+  const cap = P.cap, s = Array.from(words.join(` ${SEPARATOR} `) + ` ${SEPARATOR} `);
   const letters = [];
   let x = 0;
   for (let i = 0; i < s.length; i++) {
@@ -254,6 +260,7 @@ const frag = /* glsl */`
   uniform float uHasDepth, uNear, uFar;
   uniform float uBottomH;        // the scene's bottom blur band (OverlayEffects.js BOTTOM_BLUR)
   uniform vec3 uColor, uAccent;
+  uniform float uOpacity;
   uniform float uCalm, uBlurPx;  // the scene's focus pull behind copy (sceneCalm.js), and its blur in device px
   varying vec2 vUv;
   varying vec2 vScreen;
@@ -288,7 +295,7 @@ const frag = /* glsl */`
     col *= mix(0.8, 1.0, smoothstep(0.05, 0.6, vFacing));
     // Stepped back with the scene behind Work's copy.
     col *= 1.0 - 0.3 * uCalm;
-    gl_FragColor = vec4(col, a);
+    gl_FragColor = vec4(col, a * uOpacity);
   }
 `;
 
@@ -320,11 +327,13 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
   root.add(column);
   column.add(spin);
 
-  const run = textRun();
+  // The text, repeated to cover the spring (in the ORDERS in turn); it wraps round from its top end to its bottom.
   const R = P.radius;
-  const copies = Math.max(1, Math.ceil((A * R) / run.length));
-  const S = copies * run.length; // the text, repeated to cover the spring, wraps round from its top end to its bottom
-  const N = run.letters.length * copies;
+  const len0 = textRun().length;
+  const copies = Math.max(1, Math.ceil((A * R) / len0));
+  const runs = Array.from({ length: copies }, (_, c) => textRun(ORDERS[c % ORDERS.length]));
+  const S = runs.reduce((sum, r) => sum + r.length, 0);
+  const N = runs.reduce((sum, r) => sum + r.letters.length, 0);
   const T = new Float32Array(N);
   const geo = new THREE.PlaneGeometry(1, 1);
   geo.deleteAttribute('normal');
@@ -341,15 +350,18 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     uBottomH: { value: BOTTOM_BLUR.height },
     uCalm: { value: 0 }, uBlurPx: { value: 10 },
   };
-  const material = (side, color, accent) => new THREE.ShaderMaterial({
+  const material = (side, color, accent, opacity) => new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag,
-    uniforms: { ...shared, uColor: { value: new THREE.Color(color) }, uAccent: { value: new THREE.Color(accent) } },
+    uniforms: {
+      ...shared, uOpacity: { value: opacity },
+      uColor: { value: new THREE.Color(color) }, uAccent: { value: new THREE.Color(accent) },
+    },
     side, transparent: true, depthTest: false, depthWrite: false, toneMapped: false,
     extensions: { derivatives: true },
   });
   // The far side first (seen from behind), then the near side over it. One set of matrices for both.
-  const back = new THREE.InstancedMesh(geo, material(THREE.BackSide, COLORS.back, COLORS.accentBack), N);
-  const front = new THREE.InstancedMesh(geo, material(THREE.FrontSide, COLORS.front, COLORS.accent), N);
+  const back = new THREE.InstancedMesh(geo, material(THREE.BackSide, COLORS.back, COLORS.accentBack, BACK_OPACITY), N);
+  const front = new THREE.InstancedMesh(geo, material(THREE.FrontSide, COLORS.front, COLORS.accent, 1), N);
   front.instanceMatrix = back.instanceMatrix;
   back.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   back.renderOrder = 0; front.renderOrder = 1;
@@ -361,12 +373,12 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
   function build() {
     if (built) return;
     built = true;
-    const atlas = buildAtlas([...new Set(run.letters.map((l) => l.ch))]);
+    const atlas = buildAtlas([...new Set(runs[0].letters.map((l) => l.ch))]);
     shared.tAtlas.value = atlas.tex;
-    for (let c = 0, i = 0; c < copies; c++) {
-      for (const l of run.letters) {
+    for (let c = 0, i = 0, start = 0; c < copies; start += runs[c].length, c++) {
+      for (const l of runs[c].letters) {
         const g = atlas.glyphs.get(l.ch);
-        T[i] = c * run.length + l.t;
+        T[i] = start + l.t;
         if (g) { aBox.set(g.box, i * 4); aUv.set(g.uv, i * 4); }
         aAccent[i] = l.accent ? 1 : 0;
         i++;
@@ -382,16 +394,19 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
   const qFollow = new THREE.Quaternion(), ident = new THREE.Quaternion();
   const pivot = new THREE.Vector3();
 
-  // Sprung state: the reveal's leading edge (0..1 up the part of the spring on screen), its trailing edge, and
-  // the lift of the spring's two ends (world units).
-  const springs = { head: { x: 0, v: 0 }, tail: { x: 0, v: 0 }, top: { x: 0, v: 0 }, bottom: { x: 0, v: 0 } };
-  const TUNE = { head: [TAU * 1.1, 0.62], tail: [TAU * 1.1, 0.62], top: [TAU * 1.25, 0.5], bottom: [TAU * 0.75, 0.42] };
+  // Sprung state: the reveal's leading edge (0..1 up the part of the spring on screen), its trailing edge, the
+  // lift of the spring's two ends (world units), and how far the scroll has wound the words along it (radians).
+  const springs = { head: { x: 0, v: 0 }, tail: { x: 0, v: 0 }, top: { x: 0, v: 0 }, bottom: { x: 0, v: 0 }, wrap: { x: 0, v: 0 } };
+  const TUNE = {
+    head: [TAU * 1.1, 0.62], tail: [TAU * 1.1, 0.62], top: [TAU * 1.25, 0.5], bottom: [TAU * 0.75, 0.42],
+    wrap: [TAU * 1.5, 0.72], // close behind the scroll, with a little follow-through
+  };
   function step(s, target, dt, [w, zeta]) {
     const n = Math.max(1, Math.ceil(dt / (1 / 120)));
     const h = dt / n;
     for (let i = 0; i < n; i++) { s.v += (w * w * (target - s.x) - 2 * zeta * w * s.v) * h; s.x += s.v * h; }
   }
-  let offset = 0, omega = 0;
+  let drift = 0;
 
   /**
    * Per frame, before the scene's depth is drawn.
@@ -399,30 +414,30 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
    * @param {number} s.dt           seconds
    * @param {number} s.u            screens past where the section rests (its middle at the screen's middle)
    * @param {number} s.perScreen    world units the page moves per screen of scroll
-   * @param {number} [s.scrollVel]  screens per second, + down
-   * @param {boolean} [s.still]     reduced motion: no flow, no spring
+   * @param {boolean} [s.still]     reduced motion: no winding, no spring
    * @param {boolean} [s.hidden]    (a project is open over the page)
    */
-  function update({ dt, u, perScreen, scrollVel = 0, still = false, hidden = false }) {
-    // Targets, from the scroll: the reveal climbs the spring as the section arrives and empties it from the bottom
-    // as it leaves; the spring rises a little into place, and then is drawn up and away, a little faster than the
-    // page (it's nearer than the page).
-    const headT = clamp01((u + 0.9) / 0.8);
+  function update({ dt, u, perScreen, still = false, hidden = false }) {
+    // Targets, from the scroll. The reveal climbs the spring from when the section's top is about a third of the
+    // way down the screen (Work's last images leaving the top) until it rests, and empties it from the bottom as it
+    // leaves; the spring rises a little into place, and then is drawn up and away, a little faster than the page
+    // (it's nearer than the page). The words wind along it with the scroll.
+    const headT = clamp01((u + 0.36) / 0.38);
     const tailT = clamp01((u - 0.12) / 0.8);
     const t = Math.max(0, u - 0.05), ease = 0.25;
-    const liftT = perScreen * (-0.3 * (1 - smooth(-1, -0.05, u)) + 1.2 * (t < ease ? (t * t) / (2 * ease) : t - ease / 2));
+    const liftT = perScreen * (-0.15 * (1 - smooth(-0.36, 0.02, u)) + 1.2 * (t < ease ? (t * t) / (2 * ease) : t - ease / 2));
+    const wrapT = still ? 0 : P.wrap * u;
     const far = u < -1.15 || u > 1.35;
     if (still || far) {
-      springs.head.x = headT; springs.tail.x = tailT; springs.top.x = springs.bottom.x = liftT;
+      springs.head.x = headT; springs.tail.x = tailT; springs.top.x = springs.bottom.x = liftT; springs.wrap.x = wrapT;
       for (const k in springs) springs[k].v = 0;
     } else {
-      step(springs.head, headT, dt, TUNE.head);
-      step(springs.tail, tailT, dt, TUNE.tail);
-      step(springs.top, liftT, dt, TUNE.top);
-      step(springs.bottom, liftT, dt, TUNE.bottom);
+      for (const [k, target] of [['head', headT], ['tail', tailT], ['top', liftT], ['bottom', liftT], ['wrap', wrapT]]) {
+        step(springs[k], target, dt, TUNE[k]);
+      }
     }
     const head = still ? 1 : springs.head.x, tail = springs.tail.x;
-    const visible = !hidden && u > -1 && u < 1.3 && head > 0.001 && tail < 0.999;
+    const visible = !hidden && u > -1.1 && u < 1.3 && head > 0.001 && tail < 0.999;
     pass.enabled = visible;
     if (!visible) return;
     build();
@@ -452,11 +467,9 @@ export function createCraftSpiral({ camera, renderer, sceneRoot, getHeadBone, ge
     column.rotation.set(P.tilt, 0, P.roll);
     spin.rotation.y = P.phase;
 
-    // The flow: on its own, faster with the scroll (quick to pick up, slow to settle).
-    const target = still ? 0 : P.flow + P.scrollFlow * scrollVel;
-    const tau = Math.abs(target) > Math.abs(omega) ? 0.25 : 1.1;
-    omega += (target - omega) * (1 - Math.exp(-dt / tau));
-    offset = (offset + omega * R * dt) % S;
+    // Where the words are along it: wound by the scroll, plus the barest drift of their own.
+    if (!still) drift = (drift + P.drift * dt) % TAU;
+    let offset = ((drift + springs.wrap.x) * R) % S;
     if (offset < 0) offset += S;
 
     // The reveal's edges, from the share of the spring on screen to angles along it.

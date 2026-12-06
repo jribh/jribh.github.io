@@ -2570,8 +2570,8 @@ sceneText.setEnabled(sceneTextWanted());
 
 // "What I craft": its words on a spring wound round the head (craftSpiral.js), drawn after the glass in a pass of
 // their own, against the scene's depth (the head and hair hide what turns behind them). The spring fills from its
-// bottom end as the section arrives (as Work's veil lifts), its words flow up along it, faster while the page
-// scrolls, and it's drawn up and out of the top of the screen on the way to contact.
+// bottom end as the section arrives, the scroll winds its words along it, and it's drawn up and out of the top of
+// the screen on the way to contact.
 const craftSpiral = createCraftSpiral({
   camera, renderer, sceneRoot: scene,
   getHeadBone: () => chin || null,
@@ -2579,24 +2579,16 @@ const craftSpiral = createCraftSpiral({
 });
 composer.addPass(craftSpiral.pass);
 document.documentElement.classList.add('craft-spiral');
-let _craftLastY = null;
 function updateCraftSpiral(dt) {
   dt = Math.min(Math.max(dt || 0, 0), 0.1);
   const L = pageLayout();
   const vh = window.innerHeight || 1;
   const y = getCurrentScrollPosition() || 0;
-  const vel = _craftLastY == null || dt <= 0 ? 0 : (y - _craftLastY) / vh / dt;
-  _craftLastY = y;
   // u: screens past where the section rests (its middle at the screen's middle).
   const u = L.n < 6 ? -9 : (y - (L.top[4] + L.height[4] / 2 - vh / 2)) / vh;
   // One screen of scroll is this much of the scene's height (on portrait phones the canvas is taller than the screen).
   const perScreen = ((camera.top - camera.bottom) / camera.zoom) * (vh / Math.max(1, _lastCSSH || vh));
-  craftSpiral.update({
-    dt, u, perScreen,
-    scrollVel: Math.max(-2.5, Math.min(2.5, vel)),
-    still: PREFERS_REDUCED_MOTION,
-    hidden: !!window.__projectOverlayOpen,
-  });
+  craftSpiral.update({ dt, u, perScreen, still: PREFERS_REDUCED_MOTION, hidden: !!window.__projectOverlayOpen });
 }
 
 

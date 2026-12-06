@@ -40,7 +40,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
 | `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
 | `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs). Side by side only: at ≤768px the page's own SVGs show, stacked |
-| `src/craftSpiral.js` | "What I craft" (section 4): its words as flat letters on a spring round the head, pulled out at both ends. The words flow up along it, faster with the scroll; it fills from the bottom end as the section arrives and is drawn up out of the top toward contact. The page's own lines stay for screen readers (and show without WebGL) |
+| `src/craftSpiral.js` | "What I craft" (section 4): its words as flat letters on a spring round the head, pulled out at both ends. The scroll winds the words along it (on their own they barely drift); it fills from the bottom end as the section arrives and is drawn up out of the top toward contact. The page's own lines stay for screen readers (and show without WebGL) |
 | `src/craftGlyphs.js` | Anton's outlines for the spiral (three.js typeface format, A–Z, `-`, `+`), made from the TTF with opentype.js; `craftSpiral.js` draws them into a signed-distance atlas at start-up |
 | `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
 | `src/projects.js` | Project list: order, links, transition colours |
