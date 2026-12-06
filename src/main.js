@@ -8,6 +8,7 @@ import { reededParams, createReededPass, setReededResolution, tickReededTime, up
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
+import { createCraftSpiral } from './craftSpiral.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, markLoadingComplete } from './logoTestAnim.js';
 
@@ -2175,13 +2176,10 @@ function frostForScroll(p) {
   return FROST_KEYS[FROST_KEYS.length - 1][1];
 }
 
-// "What I craft" side by side: its words flank the face (styles.css, the same query).
-const _craftSideBySide = window.matchMedia('(min-width: 769px) and (min-aspect-ratio: 6/5)');
-
 // The reeds' width breathes with the page: × this, per .content-section in order (home, eye candy, about, work,
 // what I craft, contact). A little wider behind EYE CANDY and BEYOND PRETTY, back to the landing screen's for the
-// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft", whose
-// words are cut out of the glass, and back for contact. It holds while a section rests and changes over the
+// copy of screen 3, a touch finer on the way into Work (as its veil rises), wider again for "what I craft", where
+// the far side of its spiral turns behind them, and back for contact. It holds while a section rests and changes over the
 // scroll between two (eased), so the glass seems to settle into each screen rather than switch.
 const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92, 1.32, 1.0];
 function fluteScaleForScroll(y, L, vh) {
@@ -2385,15 +2383,16 @@ function handleScroll() {
   // Trigger effects once section 6 comes into view (binary on/off)
   const inSection6 = scrollY >= (section5End - window.innerHeight * 0.4);
   
-  // The glass stays whole through "what I craft" (its words stand over it), and gives way to the
-  // landing screen's light glass only once they've scrolled off, on the way to contact. Side by side, it stands
-  // behind the face from the end of Work on, as on the contact screen; the change is made under Work's veil, where
-  // the scene is out of focus and the glass covers it all alike, so the pane never sweeps through the face.
+  // The glass stays whole through "what I craft", and gives way to the landing screen's light glass only once its
+  // words have lifted off, on the way to contact. From the end of Work on it stands behind the face, as on the
+  // contact screen, so the near side of the spiral passes in front of it, crisp, and the far side behind it; the
+  // change is made under Work's veil, where the scene is out of focus and the glass covers it all alike, so the
+  // pane never sweeps through the face.
   const vh = window.innerHeight;
   const craftRest = section5Start + L.height[4] / 2 - vh / 2;
   const glassRemovalStart = craftRest + 0.5 * vh;
   const glassRemovalProgress = _smooth(glassRemovalStart, Math.max(glassRemovalStart + 1, section5End + 0.3 * vh), scrollY);
-  const paneBehind = _craftSideBySide.matches ? _smooth(section5Start - 1.5 * vh, section5Start - 1.1 * vh, scrollY) : 0;
+  const paneBehind = _smooth(section5Start - 1.5 * vh, section5Start - 1.1 * vh, scrollY);
   
   // Update reeded glass effects
   if (_reedEffect) {
@@ -2568,6 +2567,44 @@ composer.addPass(sceneText.pass);
 const sceneTextWanted = () => window.innerWidth > 768;
 sceneText.setEnabled(sceneTextWanted());
 
+// "What I craft": its words, solid, wound round the head (craftSpiral.js). They build as the section arrives (as
+// Work's veil lifts, from when its middle is most of a screen below where it rests until just before), turn on their
+// own, faster while the page scrolls, and lift off the head with the page on the way to contact.
+const craftSpiral = createCraftSpiral({ parent: scene, getHeadBone: () => chin || null });
+document.documentElement.classList.add('craft-spiral');
+let _craftLastY = null;
+// With music, how far the red light under the hair is over its rest (updateReactiveLighting), for the letters' own
+// red light to beat with it.
+function craftPulse() {
+  if (!isAudioPlaying) return 0;
+  const base = lightFinalIntensities.get(redUnderHairSpot) || 0;
+  return base > 0 ? Math.min(2, Math.max(0, redUnderHairSpot.intensity / (base * Math.max(0.05, currentSpotlightIntensity)) - 1)) : 0;
+}
+function updateCraftSpiral(dt) {
+  dt = Math.min(Math.max(dt || 0, 0), 0.1);
+  const L = pageLayout();
+  const vh = window.innerHeight || 1;
+  const y = getCurrentScrollPosition() || 0;
+  const vel = _craftLastY == null || dt <= 0 ? 0 : (y - _craftLastY) / vh / dt;
+  _craftLastY = y;
+  if (L.n < 6) { craftSpiral.update({ visible: false, dt }); return; }
+  // u: screens past where the section rests (its middle at the screen's middle).
+  const u = (y - (L.top[4] + L.height[4] / 2 - vh / 2)) / vh;
+  const still = PREFERS_REDUCED_MOTION;
+  const reveal = still ? 1 : _smooth(-0.85, -0.12, u);
+  // One screen of scroll is this much of the scene's height (on portrait phones the canvas is taller than the screen).
+  const perScreen = ((camera.top - camera.bottom) / camera.zoom) * (vh / Math.max(1, _lastCSSH || vh));
+  // It starts to rise gently just after resting, then a little faster than the page (it's nearer than the page),
+  // so it has cleared the top of the screen by the time contact is in place.
+  const t = Math.max(0, u - 0.05), ease = 0.25;
+  const lift = 1.3 * perScreen * (t < ease ? (t * t) / (2 * ease) : t - ease / 2);
+  craftSpiral.update({
+    visible: !window.__projectOverlayOpen && u > -1 && u < 1.15 && reveal > 0,
+    dt, still, reveal, lift,
+    scrollVel: Math.max(-2.5, Math.min(2.5, vel)),
+    pulse: craftPulse(),
+  });
+}
 
 
 // Eye lasers, drawn after the glass and before the grain (eyeLasers.js). Allowed on screens 1–2, dimming away
@@ -2790,6 +2827,9 @@ function animate() {
 
   // Apply smooth spotlight intensity transitions based on scroll section
   applySpotlightIntensitySmoothing();
+
+  // "What I craft"'s words, placed before the depth pass so the glass sees them where they are this frame.
+  updateCraftSpiral(delta);
 
   // --- Depth pass for reeded effect ---
   // Create depth RT lazily (once)

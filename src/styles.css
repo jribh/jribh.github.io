@@ -683,38 +683,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     overflow: hidden;
 }
 
-/* Character spans within work lines need inline-block for Y transforms */
-.work-line .char {
-    display: inline-block;
-    will-change: transform, opacity;
-}
-
-.work-line .char-space {
-    width: 0.15em; /* Space width for wrapped spaces */
-}
-
-.work-overlay {
-    position: absolute;
-    color: var(--primary-main);
-    white-space: nowrap;
-}
-
-/* Offsets in the script's own size, so the lock-up holds at any size (see "What I craft" below). */
-.work-overlay--crafting {
-    top: 0.7em;
-    left: -2.0em;
-}
-
-.work-overlay--and {
-    bottom: 0.9em;
-    left: 0.12em;
-}
-
-.work-overlay--for-people {
-    bottom: 0.6em;
-    right: -1.78em;
-}
-
 .heading-h3 {
     font-family: var(--font-heading-serif);
     font-style: italic;
@@ -4621,27 +4589,28 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
 html.is-firing, html.is-firing * { -webkit-user-select: none !important; user-select: none !important; }
 html.is-firing .custom-cursor { mix-blend-mode: normal; }
 
-/* "What I craft": the five lines are the whole message, page text in front of the scene, coloured as BEYOND PRETTY
-   is (craftCopy.js gives each letter its line's gradient). The script ("Crafting", "and", "for people") isn't
-   shown. */
-.content-section[data-section="4"] .work-line--painted,
-.content-section[data-section="4"] .work-line--painted .char {
-    color: transparent;
-    -webkit-text-fill-color: transparent;
-    -webkit-background-clip: text;
-    background-clip: text;
-    background-repeat: no-repeat;
+/* "What I craft": its words are drawn in the 3D scene, wound round the head (craftSpiral.js, which adds the class).
+   The page's own lines stay for screen readers; without the scene (no WebGL) they show, as laid out below. The
+   section is a full screen on phones too, for the spiral. */
+.craft-spiral .content-section[data-section="4"] .work-wrapper {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
 }
-.content-section[data-section="4"] .work-wrapper .work-overlay { display: none; }
 
-/* ---------- What I craft: one lock-up, scaled as a whole ----------
-   The wrapper sets the size and everything in it follows in em. The five lines are the whole message (the script
-   isn't shown), and the widest, about 6.4 times the size, stays inside 80% of the width on narrow screens
-   (portrait tablets). A line never wraps. */
+/* ---------- What I craft, without the scene: one lock-up, scaled as a whole ----------
+   The wrapper sets the size and everything in it follows in em. The widest line, about 6.4 times the size, stays
+   inside 80% of the width on narrow screens (portrait tablets). A line never wraps. */
 .content-section[data-section="4"] .work-wrapper { font-size: max(44px, min(11.6vh, 12.2vw)); }
 .content-section[data-section="4"] .work-line { white-space: nowrap; }
 @media (width > 768px) and (min-aspect-ratio: 6/5) {
-    /* Side by side, the glass stands behind the face (main.js) and the lines flank it: they alternate left and
+    /* Side by side, the lines flank the face: they alternate left and
        right, each a little under a line below the last, so they read in order and balance about the face's axis.
        Each side keeps clear of the face by a gap about half the screen's height across, so the hair crosses only
        their inner ends. They span the whole screen's width (out past the section's padding), and are sized up to
@@ -4659,16 +4628,11 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.4em; }
 }
 .content-section[data-section="4"] .work-wrapper .heading-h2 { font-size: 1em; }
-.content-section[data-section="4"] .work-wrapper .work-overlay { font-size: 1.228em; }
 @media (width <= 768px) {
-    /* One column: the block lines fill the width. There's no room beside them for the script, so "Crafting" rides
-       above MOBILE-FIRST and "for people" hangs below BRANDS, each just touching its line. */
+    /* One column: the block lines fill the width. */
     .content-section[data-section="4"] .work-wrapper { font-size: min(13.6vw, 9.4vh); }
     .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.06em; }
-    .content-section[data-section="4"] .work-wrapper .work-overlay { font-size: 1.074em; }
-    .work-overlay--crafting { top: -0.15em; left: -0.1em; }
-    .work-overlay--and { left: 0.3em; }
-    .work-overlay--for-people { bottom: -0.42em; right: -0.1em; }
+    .craft-spiral .content-section[data-section="4"] { min-height: 100vh; padding: 0; }
 }
 
 /* ---------- 2026-12 round 7: lighter card titles ----------

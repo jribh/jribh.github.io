@@ -40,7 +40,8 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
 | `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
 | `src/sceneText.js` | Section 2's words drawn over the 3D scene after the glass, set among the hair by the scene's depth (some strands in front, some behind; copied from the page's animated SVGs). Side by side only: at ≤768px the page's own SVGs show, stacked |
-| `src/craftCopy.js` | "What I craft" (section 4): colours its five page-text lines with BEYOND PRETTY's gradients, letter by letter |
+| `src/craftSpiral.js` | "What I craft" (section 4): its words as extruded 3D letters in the scene, a tilted spiral round the head that turns on its own and faster with the scroll, builds as the section arrives and lifts off toward contact. The page's own lines stay for screen readers (and show without WebGL) |
+| `src/craftGlyphs.js` | Anton's outlines for the spiral (three.js typeface format, A–Z, `-`, `+`), made from the TTF with opentype.js |
 | `src/eyeLasers.js` | Click-and-drag eye lasers on screens 1–2 (desktop) |
 | `src/projects.js` | Project list: order, links, transition colours |
 | `src/projectRouter.js`, `src/pageTransition.js` | Projects open in an overlay over the home page, with a blinds transition |
@@ -55,6 +56,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Postprocessing order matters: render, bloom and colour grading, blur pyramid (blurred copies of the picture, for the frost and the bottom blur), bottom blur, fluted glass, section 2's text (`sceneText.js`), eye lasers, grain. The bottom blur comes before the glass, so the reeds stay crisp over it, and grain stays on top. Custom effects are in `src/effects/OverlayEffects.js`.
 - Touch devices have no head follow, only breathing. `startupActive`, `allowHeadLook` and `allowBreathing` gate behaviour until the intro finishes.
 - Resolution and effect quality adapt to frame rate. Check performance changes against this rather than assuming a fixed quality.
+- Section 4's spiral (`craftSpiral.js`) is part of the scene, not a pass: one InstancedMesh per letter, with its own plaster shader (the scene's lights blow a matte surface out). It is updated before the depth render, so the glass, which stands behind the face from the end of Work on (all layouts), reeds its far side and leaves its near side crisp. It follows the `Chin` bone's turn in part.
 - Console helpers: `window.__perfDebug` (`status`, `forceBucket()`, `forceTier()`), `window.reededParams`, `window.updateReeded()`.
 - Code that runs every frame reads section positions from a cache (`pageLayout()` in `main.js`, `navbarLayout()` in `index.js`), refreshed every 500 ms or on resize, and writes inline styles only when they change. Reading `offsetTop` after other scripts' style writes forces a layout in the middle of the frame.
 - Card and Big Cats images are high-quality JPEGs (PNG decoding stalled the scroll as cards arrived). Keep new photo-like assets as JPEG, sized for their largest display.
