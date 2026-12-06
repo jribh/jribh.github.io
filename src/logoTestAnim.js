@@ -51,6 +51,13 @@ export const logoAnimationComplete = new Promise(resolve => {
   logoAnimationCompleteResolve = resolve;
 });
 
+// How far the logo's drawing has got, 0..1 (the loading bar keeps behind it: loadProgress.js).
+let logoTimeline = null, logoFailed = false;
+export function logoProgress() {
+  if (logoFailed) return 1;
+  return logoTimeline ? logoTimeline.progress() : 0;
+}
+
 // Load the SVGs
 async function loadSVG(url) {
   const response = await fetch(url);
@@ -240,12 +247,14 @@ async function initLogoAnimation() {
     }
 
     // Plays once and holds; the scene may open 400ms after it's drawn.
-    createAnimationTimeline().eventCallback('onComplete', () => {
+    logoTimeline = createAnimationTimeline();
+    logoTimeline.eventCallback('onComplete', () => {
       setTimeout(() => logoAnimationCompleteResolve(), 400);
     });
 
   } catch (error) {
     console.error('Error loading logo animation:', error);
+    logoFailed = true;
     // If there's an error, resolve the promise anyway so the startup sequence can continue
     setTimeout(() => logoAnimationCompleteResolve(), 400);
   }

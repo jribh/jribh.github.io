@@ -10,7 +10,7 @@ import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createCraftLines } from './craftLines.js';
 import { gsap } from 'gsap';
-import { logoAnimationComplete } from './logoTestAnim.js';
+import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { createSceneTheme } from './sceneTheme.js';
 
@@ -52,12 +52,13 @@ const headLook = {
   uCool: { value: 0 },
   uLight: { value: 0 },
   maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null } },
-  shadeK: { Face: { value: 0.26 }, Hair: { value: 0.3 }, Sweater: { value: 0.08 } },
-  gain: { Face: { value: new THREE.Color(1, 1, 1) }, Hair: { value: new THREE.Color(1.04, 1.0, 0.95) }, Sweater: { value: new THREE.Color(1.55, 1.7, 1.95) } },
+  shadeK: { Face: { value: 0.3 }, Hair: { value: 0.36 }, Sweater: { value: 0.08 } },
+  gain: { Face: { value: new THREE.Color(1, 1, 1) }, Hair: { value: new THREE.Color(1.04, 1.0, 0.95) }, Sweater: { value: new THREE.Color(2.15, 2.3, 2.55) } },
   sat: { Face: { value: 1 }, Hair: { value: 0.5 }, Sweater: { value: 0.55 } },
-  rough: { Face: { value: 0.5 }, Hair: { value: 0.75 }, Sweater: { value: 1 } },
-  shadeLo: { value: new THREE.Color(0.52, 0.56, 0.66) },
-  shadeHi: { value: new THREE.Color(1.15, 1.08, 0.98) },
+  rough: { Face: { value: 0.62 }, Hair: { value: 0.92 }, Sweater: { value: 1 } },
+  floor: { Face: { value: 0 }, Hair: { value: 1 }, Sweater: { value: 0 } },
+  shadeLo: { value: new THREE.Color(0.55, 0.59, 0.68) },
+  shadeHi: { value: new THREE.Color(1.08, 1.03, 0.95) },
   eyeLight: { value: new THREE.Color(0xF6F0E6) },
 };
 // Light mode's progress, 0 dark .. 1 light: the room's and the head's shares (applySceneTheme).
@@ -135,7 +136,7 @@ loadingContent.className = 'loading-overlay__content';
 
 loadingContent.appendChild(document.createElement('div')); // Placeholder that will be replaced by animated logo
 // The bar under the logo, filled as the scene loads (loadProgress.js).
-const loadBar = createLoadBar(loadingContent, { reducedMotion: PREFERS_REDUCED_MOTION });
+const loadBar = createLoadBar(loadingContent, { reducedMotion: PREFERS_REDUCED_MOTION, gate: logoProgress });
 blackoutEl.appendChild(loadingContent);
 if (!bootOverlay) document.body.appendChild(blackoutEl);
 // Already covering the page: stays black, and only the logo fades in.
@@ -431,11 +432,12 @@ function createGradientBackground() {
   uWashFrom: { value: 9.0 },  // screen y (0 top, 1 bottom) of section 2's top edge
   uWashTo: { value: 9.0 },    // ... and of section 3's
   uWashSoft: { value: 0.45 }, // half-width of the soft edges, in screen heights
-  // "What I craft" gets a colour the same way (updateCraftWash): a soft grey, lighter at the top, for its wall
-  // of white type (craftLines.js). The warm glows give way inside it (uWash2Cool), so the room reads cooler.
-  uWash2Top: { value: new THREE.Color(0x6A6C71) },
-  uWash2Bottom: { value: new THREE.Color(0x2C2D31) },
-  uWash2Cool: { value: 0.85 },
+  // "What I craft" gets a colour the same way (updateCraftWash): a dusky violet, the head's own blue-violet
+  // greyed, lighter at the top, for its wall of type (craftLines.js). The warm glows partly give way inside it
+  // (uWash2Cool), so the room reads cooler without going grey.
+  uWash2Top: { value: new THREE.Color(0x5F5A86) },
+  uWash2Bottom: { value: new THREE.Color(0x25213A) },
+  uWash2Cool: { value: 0.45 },
   uWash2From: { value: 9.0 },
   uWash2To: { value: 9.0 },
   // The washes' warm heart: a soft amber light behind the head, which grows out of the red glow at the bottom
@@ -703,11 +705,11 @@ function updateSection2Wash() {
 
 // The washes' heart (see the gradient shader): it grows out of the red glow at the bottom middle, rising to sit
 // behind the head and opening out, and on the way out shrinks back down into that glow, where the light was all
-// along, rather than sweeping off with the wash. a: section 2 (amber), b: "what I craft" (a pale grey, a soft
+// along, rather than sweeping off with the wash. a: section 2 (amber), b: "what I craft" (a soft lavender
 // light on the wall behind the head).
 const HALO = { from: [0.5, 0.25], to: [0.5, 0.57], r0: 0.08, r1: 0.42, strength: 0.58 };
 // Amber rather than orange, so it reads as a warmer light in the wine rather than more of the red.
-const _haloS2 = new THREE.Color(0xF4A64A), _haloCraft = new THREE.Color(0x8E9096);
+const _haloS2 = new THREE.Color(0xF4A64A), _haloCraft = new THREE.Color(0x9C8FD6);
 function updateWashHalo(a, b) {
   const U = _bgGrad.material.uniforms;
   const e = Math.max(a, b);
@@ -726,8 +728,8 @@ function washAmount(from, to) {
   return amount / 4;
 }
 
-// "What I craft", between the black of the Work section and the dark contact screen: a soft grey, for its wall of
-// type (craftLines.js, which shows where the grey is). As the veil behind Work (backgroundVeil.js) lifts from
+// "What I craft", between the black of the Work section and the dark contact screen: a dusky violet, for its wall
+// of type (craftLines.js, which shows where the wash is). As the veil behind Work (backgroundVeil.js) lifts from
 // below, the scene it uncovers is still dark; the grey follows, rising from the bottom of the screen from when the
 // section's top is most of a screen down until it's centred, and its pale heart with it. It leaves as section 2's
 // colour does, darkness rising from the bottom, from just past centre until a little under a screen on, so the
@@ -751,29 +753,29 @@ function updateCraftWash(y, vh, L) {
 // stand for the room's light (the sky of the hemisphere light, the two neutral overhead spots) shift toward it and
 // the hemisphere's ground picks up a little of its colour, so the face reflects the room it's in; the cool top spot
 // and the red key lights stay as they are, so the face keeps its blue-against-red modelling. b: in "what I craft"'s
-// grey the room cools instead: the red key lights lose most of their colour (to a cool grey of about the same
-// brightness, so the face's modelling holds), the fills turn a cool white, and the head's own baked colour is
-// partly drained (headLook.uCool, in its materials' shaders).
+// violet the room cools instead: the red key lights turn halfway to violet (about as bright, so the face's
+// modelling holds and the hair keeps a pink rim), the fills take a lavender tint, and the head's warmest tones are
+// drained a little (headLook.uCool, in its materials' shaders).
 const _washTints = [];
 function updateWashLighting(a, b) {
   if (!_washTints.length) {
     if (typeof hemLight === 'undefined') return;
     const t = (c, tint, amt, cool, coolAmt) => ({ c, base: c.clone(), tint: new THREE.Color(tint), amt, cool: new THREE.Color(cool), coolAmt });
     _washTints.push(
-      t(hemLight.color, 0xf0a2b6, 0.75, 0xd2dceb, 0.8),
-      t(hemLight.groundColor, 0x5a1428, 1.0, 0x24262b, 1.0),
-      t(topGrayLeftSpot.color, 0xc27a8e, 0.85, 0x9ea6b2, 0.8),
-      t(overheadNeutralSpot.color, 0xb87487, 0.85, 0x9ea6b2, 0.8),
-      t(underfacePointLight.color, 0xE60E00, 0, 0x2e3139, 0.86),
-      t(redUnderHairSpot.color, 0xE60E00, 0, 0x2e3139, 0.86),
-      t(redFrontRightSpot.color, 0xE60E00, 0, 0x2e3139, 0.86),
-      t(redUpperRightSpot.color, 0x880800, 0, 0x1c1e23, 0.86),
-      t(redLeftSpot.color, 0x880800, 0, 0x1c1e23, 0.86),
+      t(hemLight.color, 0xf0a2b6, 0.75, 0xcac2f2, 0.8),
+      t(hemLight.groundColor, 0x5a1428, 1.0, 0x2a1d4a, 1.0),
+      t(topGrayLeftSpot.color, 0xc27a8e, 0.85, 0xa59ccc, 0.8),
+      t(overheadNeutralSpot.color, 0xb87487, 0.85, 0xa59ccc, 0.8),
+      t(underfacePointLight.color, 0xE60E00, 0, 0x6a3fbf, 0.5),
+      t(redUnderHairSpot.color, 0xE60E00, 0, 0x6a3fbf, 0.5),
+      t(redFrontRightSpot.color, 0xE60E00, 0, 0x6a3fbf, 0.5),
+      t(redUpperRightSpot.color, 0x880800, 0, 0x3a2470, 0.5),
+      t(redLeftSpot.color, 0x880800, 0, 0x3a2470, 0.5),
     );
   }
   const w = _clamp01(a), c = _clamp01(b);
   for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, w * t.amt).lerp(t.cool, c * t.coolAmt);
-  headLook.uCool.value = 0.85 * c;
+  headLook.uCool.value = 0.4 * c;
 }
 
 // Update gradient colors based on scroll progress
@@ -1323,10 +1325,11 @@ function patchHeadMaterial(mat, key) {
     shader.uniforms.uLightGain = headLook.gain[key] || headLook.gain.Face;
     shader.uniforms.uLightSat = headLook.sat[key] || headLook.sat.Face;
     shader.uniforms.uLightRough = headLook.rough[key] || headLook.rough.Face;
+    shader.uniforms.uLightFloor = headLook.floor[key] || headLook.floor.Face;
     shader.uniforms.uShadeLo = headLook.shadeLo;
     shader.uniforms.uShadeHi = headLook.shadeHi;
     shader.uniforms.mapLight = headLook.maps[key] || headLook.maps.Face;
-    shader.fragmentShader = 'uniform float uCool;\nuniform float uLight;\nuniform float uLightK;\nuniform vec3 uShadeLo;\nuniform vec3 uShadeHi;\nuniform vec3 uLightGain;\nuniform float uLightSat;\nuniform float uLightRough;\nuniform sampler2D mapLight;\n' +
+    shader.fragmentShader = 'uniform float uCool;\nuniform float uLight;\nuniform float uLightK;\nuniform vec3 uShadeLo;\nuniform vec3 uShadeHi;\nuniform vec3 uLightGain;\nuniform float uLightSat;\nuniform float uLightRough;\nuniform float uLightFloor;\nuniform sampler2D mapLight;\n' +
       shader.fragmentShader.replace('#include <lights_physical_fragment>', `// Light mode: a softer surface, so the room's light falls across it in broad planes rather than mirror edges.
       roughnessFactor = mix(roughnessFactor, uLightRough, uLight);
       #include <lights_physical_fragment>`).replace('#include <tonemapping_fragment>', `
@@ -1344,8 +1347,13 @@ function patchHeadMaterial(mat, key) {
         // Light mode: the head as baked in the pale room (the texture's values shown as they are: the output is not
         // encoded), shaded by how lit each point is, cool in the shade and a little warm in the light (headLook).
         vec3 baked = texture2D(mapLight, vUv).rgb;
+        // The hair's bake was made on a slightly different mesh, so a few strands land on dark texels (the
+        // atlas's gaps, other strands' shadows): those take the hair's pale tone instead (uLightFloor).
+        float bl = dot(baked, vec3(0.2126, 0.7152, 0.0722));
+        baked = mix(baked, vec3(0.86, 0.82, 0.77), uLightFloor * (1.0 - smoothstep(0.16, 0.42, bl)));
         baked = mix(vec3(dot(baked, vec3(0.2126, 0.7152, 0.0722))), baked, uLightSat);
-        float s = smoothstep(0.0, 1.0, shadeIn * uLightK);
+        // Compressed at both ends: no deep holes, and no mirror-bright glints (the bake's matte look).
+        float s = 0.12 + 0.76 * smoothstep(0.0, 1.0, shadeIn * uLightK);
         vec3 lit = baked * uLightGain * mix(uShadeLo, uShadeHi, s);
         gl_FragColor.rgb = mix(gl_FragColor.rgb, lit, uLight);
       }
@@ -2760,7 +2768,7 @@ function loadLightMaps() {
 const sceneTheme = createSceneTheme({ prepare: loadLightMaps, reducedMotion: PREFERS_REDUCED_MOTION });
 const THEME = {
   eyeDark: new THREE.Color(0x0053ED), eyeLight: new THREE.Color(0xF6EEE2),
-  blackDark: new THREE.Color(0x000000), blackLight: new THREE.Color(0x4B4D56),
+  blackDark: new THREE.Color(0x000000), blackLight: new THREE.Color(0x6E7180),
   fadeDark: new THREE.Color(0x060607), fadeLight: new THREE.Color(0xEEE7DE),
   coverDark: new THREE.Color(0x000000), coverLight: new THREE.Color(0xE7DED3),
   eyeGlow: 0.3, // the eyes' glow in light mode, as a share of the dark one's

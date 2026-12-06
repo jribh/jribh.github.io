@@ -21,18 +21,19 @@ const WORDS = ['MOBILE-FIRST', 'DESIGN SYSTEMS', 'DASHBOARDS', 'LANDING PAGES', 
 
 // The rows, top to bottom, in world units (the camera sees 32 units of height on desktop, 48 on phones). cap: cap
 // height; kind: filled or outlined; alpha: opacity; words: which phrases, repeated in this order; slide: how far
-// the row runs along its length per screen of scroll, × the slide below (rows beside each other run opposite ways).
+// the row runs along its length per screen of scroll, × the slide below (rows beside each other run opposite ways);
+// tint: 0 white, 1 the coral accent, 2 a soft violet (the head's own blue-violet, lighter).
 const ROWS = [
-  { cap: 2.1, kind: 'fill', alpha: 0.24, words: [0, 1, 2, 3, 4], slide: 1.35 },
-  { cap: 9.6, kind: 'line', alpha: 0.72, words: [3, 4], slide: -0.8 },
-  { cap: 2.1, kind: 'fill', alpha: 0.24, words: [2, 4, 0, 3, 1], slide: 1.35 },
-  { cap: 9.6, kind: 'fill', alpha: 0.96, words: [1], slide: -0.8 },
-  { cap: 2.1, kind: 'fill', alpha: 0.24, words: [3, 1, 4, 2, 0], slide: 1.35 },
-  { cap: 5.4, kind: 'line', alpha: 0.6, words: [0, 2], slide: -1.05 },
-  { cap: 2.1, kind: 'fill', alpha: 0.24, words: [4, 0, 2, 1, 3], slide: 1.35 },
-  { cap: 9.6, kind: 'fill', alpha: 0.96, words: [2], slide: -0.8 },
-  { cap: 2.1, kind: 'fill', alpha: 0.24, words: [1, 3, 0, 4, 2], slide: 1.35 },
-  { cap: 9.6, kind: 'line', alpha: 0.72, words: [4, 0], slide: -0.8 },
+  { cap: 2.1, kind: 'fill', alpha: 0.42, tint: 2, words: [0, 1, 2, 3, 4], slide: 1.35 },
+  { cap: 9.6, kind: 'line', alpha: 0.85, tint: 1, words: [3, 4], slide: -0.8 },
+  { cap: 2.1, kind: 'fill', alpha: 0.42, tint: 2, words: [2, 4, 0, 3, 1], slide: 1.35 },
+  { cap: 9.6, kind: 'fill', alpha: 0.96, tint: 0, words: [1], slide: -0.8 },
+  { cap: 2.1, kind: 'fill', alpha: 0.42, tint: 2, words: [3, 1, 4, 2, 0], slide: 1.35 },
+  { cap: 5.4, kind: 'line', alpha: 0.75, tint: 1, words: [0, 2], slide: -1.05 },
+  { cap: 2.1, kind: 'fill', alpha: 0.42, tint: 2, words: [4, 0, 2, 1, 3], slide: 1.35 },
+  { cap: 9.6, kind: 'fill', alpha: 0.96, tint: 0, words: [2], slide: -0.8 },
+  { cap: 2.1, kind: 'fill', alpha: 0.42, tint: 2, words: [1, 3, 0, 4, 2], slide: 1.35 },
+  { cap: 9.6, kind: 'line', alpha: 0.85, tint: 1, words: [4, 0], slide: -0.8 },
 ];
 const P = {
   tilt: 0.19,         // radians: the rows rise to the right
@@ -47,8 +48,8 @@ const P = {
   minSpan: 64,        // ... and of rows top to bottom
 };
 const MAX_CAP = Math.max(...ROWS.map((r) => r.cap));
-const COLOR = 0xffffff;
-const INK = 0x1C1D22; // light mode's (setInk)
+const COLOR = 0xffffff, ACCENT = 0xFA5242, ACCENT2 = 0xB4AEFF; // white, --primary-main, violet
+const INK = 0x1C1D22, INK_ACCENT = 0xE2412F, INK_ACCENT2 = 0x4A4870; // light mode's (setInk)
 const CALM_BLUR_PX = 9; // CSS px of blur at full calm (OverlayEffects.js CALM.levels: about 10)
 
 // ---------------- Glyph atlas (signed distance) ----------------
@@ -197,7 +198,7 @@ const vert = /* glsl */`
   attribute vec4 aBox;    // the glyph's quad, cap units about the letter's middle: x0, y0, x1, y1
   attribute vec4 aUv;     // its place in the atlas: u0, v (bottom), u1, v (top)
   attribute vec4 aRow;    // its row: y (world, the wall's frame), the run's length, slide (world per screen), cap
-  attribute vec3 aLook;   // the letter's middle along its run; opacity; outline half-width (0: filled)
+  attribute vec4 aLook;   // the letter's middle along its run; opacity; outline half-width (0: filled); tint
   uniform float uScroll;  // screens past where the section rests
   uniform float uLift;    // world units the wall has risen
   uniform float uSpan;    // the rows' height, top to bottom, after which they repeat
@@ -207,6 +208,7 @@ const vert = /* glsl */`
   varying vec2 vScreen;
   varying float vAlpha;
   varying float vStroke;
+  varying float vTint;
   void main() {
     vec2 k = position.xy + 0.5;
     vec2 q = mix(aBox.xy, aBox.zw, k) * aRow.w;
@@ -220,6 +222,7 @@ const vert = /* glsl */`
     vUv = mix(aUv.xy, aUv.zw, k);
     vAlpha = aLook.y;
     vStroke = aLook.z;
+    vTint = aLook.w;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, uZ, 1.0);
     vScreen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
   }
@@ -231,7 +234,7 @@ const frag = /* glsl */`
   uniform vec2 uDepthTexel;
   uniform float uHasDepth, uNear, uFar, uDist;
   uniform float uBottomH;        // the scene's bottom blur band (OverlayEffects.js BOTTOM_BLUR)
-  uniform vec3 uColor;
+  uniform vec3 uColor, uAccent, uAccent2;
   uniform float uOpacity;
   uniform float uCalm, uBlurPx;  // the scene's focus pull behind copy (sceneCalm.js), and its blur in device px
   uniform float uFrom, uTo, uSoft; // the section's grey (main.js): screen y of its leading and trailing edges
@@ -239,6 +242,7 @@ const frag = /* glsl */`
   varying vec2 vScreen;
   varying float vAlpha;
   varying float vStroke;
+  varying float vTint;
   float coveredAt(vec2 p) {
     float d = -orthographicDepthToViewZ(unpackRGBAToDepth(texture2D(tDepth, p)), uNear, uFar);
     return step(d, uDist - 1.0);
@@ -267,7 +271,8 @@ const frag = /* glsl */`
     a *= vAlpha * uOpacity;
     if (a < 0.003) discard;
     a *= 1.0 - covered(b);
-    gl_FragColor = vec4(uColor * (1.0 - 0.25 * uCalm), a);
+    vec3 col = vTint < 0.5 ? uColor : vTint < 1.5 ? uAccent : uAccent2;
+    gl_FragColor = vec4(col * (1.0 - 0.25 * uCalm), a);
   }
 `;
 
@@ -308,7 +313,7 @@ export function createCraftLines({ camera, renderer, getDepthTarget }) {
     tDepth: { value: null }, uDepthTexel: { value: new THREE.Vector2(1, 1) }, uHasDepth: { value: 0 },
     uNear: { value: camera.near }, uFar: { value: camera.far }, uDist: { value: 240 },
     uBottomH: { value: BOTTOM_BLUR.height },
-    uColor: { value: new THREE.Color(COLOR) }, uOpacity: { value: 1 },
+    uColor: { value: new THREE.Color(COLOR) }, uAccent: { value: new THREE.Color(ACCENT) }, uAccent2: { value: new THREE.Color(ACCENT2) }, uOpacity: { value: 1 },
     uCalm: { value: 0 }, uBlurPx: { value: 10 },
     uFrom: { value: 9 }, uTo: { value: 9 }, uSoft: { value: 0.45 },
     uScroll: { value: 0 }, uLift: { value: 0 }, uSpan: { value: height },
@@ -343,7 +348,7 @@ export function createCraftLines({ camera, renderer, getDepthTarget }) {
     const span = height * reps;
     const top = span / 2 - first / 2 - (P.gap * Math.max(first, last)) / 2;
     const N = reps * runs.reduce((n, r) => n + r.letters.length, 0);
-    const aBox = new Float32Array(N * 4), aUv = new Float32Array(N * 4), aRow = new Float32Array(N * 4), aLook = new Float32Array(N * 3);
+    const aBox = new Float32Array(N * 4), aUv = new Float32Array(N * 4), aRow = new Float32Array(N * 4), aLook = new Float32Array(N * 4);
     let i = 0;
     for (let rep = 0; rep < reps; rep++) {
       ROWS.forEach((row, ri) => {
@@ -353,7 +358,7 @@ export function createCraftLines({ camera, renderer, getDepthTarget }) {
           const g = atlas.glyphs.get(l.ch);
           if (g) { aBox.set(g.box, i * 4); aUv.set(g.uv, i * 4); }
           aRow.set([yRow, runs[ri].length, row.slide * P.slide, row.cap], i * 4);
-          aLook.set([l.t, row.alpha, stroke], i * 3);
+          aLook.set([l.t, row.alpha, stroke, row.tint || 0], i * 4);
           i++;
         }
       });
@@ -361,7 +366,7 @@ export function createCraftLines({ camera, renderer, getDepthTarget }) {
     geo.setAttribute('aBox', new THREE.InstancedBufferAttribute(aBox, 4));
     geo.setAttribute('aUv', new THREE.InstancedBufferAttribute(aUv, 4));
     geo.setAttribute('aRow', new THREE.InstancedBufferAttribute(aRow, 4));
-    geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(aLook, 3));
+    geo.setAttribute('aLook', new THREE.InstancedBufferAttribute(aLook, 4));
     geo.instanceCount = N;
     uniforms.uSpan.value = span;
     built = { run: needRun, span: needSpan };
@@ -416,8 +421,9 @@ export function createCraftLines({ camera, renderer, getDepthTarget }) {
   }
 
   /** Light mode's share (0..1, main.js): the type turns from white to a dark ink. */
-  const white = new THREE.Color(COLOR), ink = new THREE.Color(INK);
-  function setInk(k) { uniforms.uColor.value.copy(white).lerp(ink, k); }
+  const pairs = [[uniforms.uColor, COLOR, INK], [uniforms.uAccent, ACCENT, INK_ACCENT], [uniforms.uAccent2, ACCENT2, INK_ACCENT2]]
+    .map(([u, a, b]) => [u, new THREE.Color(a), new THREE.Color(b)]);
+  function setInk(k) { for (const [u, a, b] of pairs) u.value.copy(a).lerp(b, k); }
 
   return { pass, update, prewarm, setCalm, setInk };
 }
