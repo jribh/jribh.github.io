@@ -258,7 +258,7 @@ for coll in bpy.data.collections:
     key = label.lower()
     folder = os.path.join(MASTERS, key)
     maps = {}
-    for obj in ('Face', 'Hair', 'Sweater'):
+    for obj in ('Face', 'Hair', 'Sweater', 'Eyes'):
         master = os.path.join(folder, obj + '.png')
         if not os.path.exists(master):
             raise SystemExit('theme %s has no bake for %s: run tools/head/themes.py bake %s' % (key, obj, key))

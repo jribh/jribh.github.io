@@ -3,7 +3,8 @@
 import lightFace from './light/Face.webp';
 import lightHair from './light/Hair.webp';
 import lightSweater from './light/Sweater.webp';
+import lightEyes from './light/Eyes.webp';
 
 export default {
-  light: { maps: { Face: lightFace, Hair: lightHair, Sweater: lightSweater }, eye: "#fffcf6", black: "#595965" },
+  light: { maps: { Face: lightFace, Hair: lightHair, Sweater: lightSweater, Eyes: lightEyes }, eye: "#fffcf6", black: "#595965" },
 };

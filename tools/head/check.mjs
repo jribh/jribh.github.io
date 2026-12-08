@@ -4,8 +4,8 @@
 //   node tools/head/check.mjs NEW.glb [BASELINE.glb]
 //
 // Budget (bytes): the whole file must stay under 2.0 MB so the site still loads on slow connections,
-// textures under 1.2 MB with no side over 2048 px, and no mesh may gain vertices or triangles over the
-// baseline. Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under 0.5 MB,
+// textures under 1.2 MB with no side over 2048 px, and no mesh may gain more than 5% vertices (what the GPU
+// skins each frame) or 60% triangles over the baseline. Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under 0.5 MB,
 // which needs the planned mesh cleanup (the shipped meshes alone are about 0.6 MB).
 import fs from 'node:fs';
 
@@ -14,6 +14,8 @@ const BUDGET = { total: 2_000_000, totalTarget: 1_500_000, images: 1_200_000, im
 const REQUIRED_NODES = ['Chin', 'Neck', 'Head', 'Left shoulder', 'Right shoulder', 'Face', 'Hair', 'Sweater', 'Sweater_Black', 'Eyes'];
 const REQUIRED_CLIPS = ['Wind'];
 const FORBIDDEN_EXPR_TARGETS = ['Chin', 'Neck', 'Head']; // main.js drives these every frame
+const LIMITS = { verts: 1.05, tris: 1.6 }; // per mesh, against the baseline
+const EXPORTER_NODES = ['neutral_bone']; // the glTF exporter's stand-in joint for unweighted vertices
 
 function readGlb(path) {
   const buf = fs.readFileSync(path);
@@ -134,8 +136,10 @@ if (base) {
   for (const [key, m] of Object.entries(cur.meshes)) {
     const b = base.meshes[key];
     if (!b) { fail(`mesh "${key}" is not in the baseline`); continue; }
+    // Vertices are what the GPU skins every frame: they may not grow (5% slack for the exporter's splits).
+    // Triangles (thin bevel strips) cost little more: a growth cap keeps them in check.
     const d = `verts ${b.verts} -> ${m.verts}, tris ${b.tris} -> ${m.tris}`;
-    if (m.verts > b.verts || m.tris > b.tris) fail(`mesh "${key}" grew: ${d}`);
+    if (m.verts > b.verts * LIMITS.verts || m.tris > b.tris * LIMITS.tris) fail(`mesh "${key}" grew too much: ${d}`);
     else if (m.verts !== b.verts || m.tris !== b.tris) console.log(`  mesh ${key}: ${d}`);
     if (m.attrs !== b.attrs) console.log(`  mesh ${key}: attributes ${b.attrs} -> ${m.attrs}`);
   }
@@ -147,9 +151,9 @@ if (base) {
   // clip relies on may not.
   const usedOutsideExpr = new Set(Object.entries(base.clips).filter(([n]) => !n.startsWith('Expr_')).flatMap(([, c]) => c.channels.map((x) => x.node)));
   const exprOnly = new Set(Object.entries(base.clips).filter(([n]) => n.startsWith('Expr_')).flatMap(([, c]) => c.channels.map((x) => x.node)));
-  const okGone = removed.filter((n) => exprOnly.has(n) && !usedOutsideExpr.has(n) && !REQUIRED_NODES.includes(n));
+  const okGone = removed.filter((n) => EXPORTER_NODES.includes(n) || (exprOnly.has(n) && !usedOutsideExpr.has(n) && !REQUIRED_NODES.includes(n)));
   const badGone = removed.filter((n) => !okGone.includes(n));
-  if (okGone.length) warn(`expression bones removed: ${okGone.join(', ')}`);
+  if (okGone.length) warn(`removed (expression bones or the exporter's stand-in): ${okGone.join(', ')}`);
   if (badGone.length) fail(`nodes removed: ${badGone.join(', ')}`);
   for (const [name, clip] of Object.entries(base.clips)) {
     const c = cur.clips[name];

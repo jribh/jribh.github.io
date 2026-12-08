@@ -49,10 +49,11 @@ const eyeMeshes = [];
 const headLook = {
   uCool: { value: 0 },
   uTheme: { value: 0 },
-  maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null } },
+  maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null }, Eyes: { value: null } },
   eyeTheme: { value: new THREE.Color(0xF6F0E6) },
 };
-// The meshes a theme re-dresses: { mesh, key (Face, Hair or Sweater), lit (its own material), baked (unlit) }.
+// The meshes a theme re-dresses: { mesh, key (Face, Hair, Sweater, or Eyes for the eyes' cups), lit (its own
+// material), baked (unlit) }.
 const headThemeMeshes = [];
 // Light mode's progress, 0 dark .. 1 light: the room's and the head's shares (applySceneTheme).
 let _themeRoom = 0, _themeHead = 0;
@@ -1231,7 +1232,10 @@ function manipulateModel(model, animations) {
                 // Track eyes for startup sequence
                 child.userData.eyeOriginalEmissiveIntensity = child.material.emissiveIntensity;
                 child.userData.eyeOriginalColor = child.material.color; // Store original color
-                patchEyeMaterial(child.material);
+                // The eyes' cups (their socket lining) take a theme's bake like the head; the glow takes its colour.
+                const cup = child.material.name === 'Eye outer';
+                patchEyeMaterial(child.material, cup ? 'Eyes' : null);
+                if (cup) headThemeMeshes.push({ mesh: child, key: 'Eyes', lit: child.material, baked: null });
                 eyeMeshes.push(child);
             }
 
@@ -1338,16 +1342,20 @@ function patchHeadMaterial(mat, key) {
 }
 
 // A baked theme's eyes: its eye colour, flat (headLook.eyeTheme).
-function patchEyeMaterial(mat) {
+// The cups (mapKey 'Eyes', the eyes' socket lining) take the theme's bake instead, like the head.
+function patchEyeMaterial(mat, mapKey) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uTheme = headLook.uTheme;
     shader.uniforms.uEyeTheme = headLook.eyeTheme;
-    shader.fragmentShader = 'uniform float uTheme;\nuniform vec3 uEyeTheme;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>',
-      '#include <tonemapping_fragment>\n      gl_FragColor.rgb = mix(gl_FragColor.rgb, uEyeTheme, uTheme);');
+    if (mapKey) shader.uniforms.mapTheme = headLook.maps[mapKey];
+    const target = mapKey ? 'texture2D(mapTheme, vUv).rgb' : 'uEyeTheme';
+    shader.fragmentShader = 'uniform float uTheme;\nuniform vec3 uEyeTheme;\n' + (mapKey ? 'uniform sampler2D mapTheme;\n' : '') +
+      shader.fragmentShader.replace('#include <tonemapping_fragment>',
+      `#include <tonemapping_fragment>\n      if (uTheme > 0.0005) gl_FragColor.rgb = mix(gl_FragColor.rgb, ${target}, uTheme);`);
   };
-  mat.customProgramCacheKey = () => 'head-eye';
+  mat.customProgramCacheKey = () => 'head-eye' + (mapKey ? '-cup' : '');
 }
 
 // --- Tunables ---
