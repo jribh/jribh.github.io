@@ -27,7 +27,10 @@ Clean the head's geometry in Blender so light mode bakes with believable shadows
   - **Results:** GLB 965.7 → 876.2 KB. Skinned vertices: Face 10,928 → 9,682, Hair 26,545 → 21,535.
   - **Renders:** Workbench renders at 4 Wind frames × 2 brow poses × 7 views match the original except 1–3 px edge ties at the mouth corners. Workbench's own stencil shadows and cavity do react to the hidden faces; the site doesn't use them.
 - Hair faces keep a `strand` face attribute (not exported), so `audit.py` counts whole strands.
-- Not done: the light rebake (step 4.3) and the plain-shadow bake test. The glowing hair undersides above the forehead are visible faces, so they are still the bake's job.
+- **Step 4 (2026-12-08), on the same branch:** light rebaked plain (`migrations/08`, `bake_visibility = False`, 384 samples).
+  - **Better:** the hair undersides above the forehead no longer glow, contact shadows show where strands meet, and the warm fallback streaks are gone. The theme is 645.9 → 464.6 KB.
+  - **Worse:** a thin dark, dashed outline round the brow plates (it was gold before), and a dark notch on one strand tip at the top left.
+  - Jribh to decide; the commit reverts on its own.
 
 ## The problem
 
@@ -98,4 +101,4 @@ The failed attempt: a scripted one-segment bevel on about 9,000 crease edges. Da
 
 ## To decide
 
-1. Next: the light rebake with plain shadows (step 4), now that enclosed faces are gone.
+1. Keep the plain light bake? If yes, the brow-plate outline is next. The plate sides are slivers with few texels, so the line comes out dashed.

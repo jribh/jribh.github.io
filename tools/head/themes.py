@@ -20,6 +20,9 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
   the brow plates into the forehead, strands into strands) take a bake of the same light with nothing shadowing
   anything, blended in by how little the camera sees them: a strand the wind lifts shows lit like its neighbours,
   and the line where two parts meet shows as the geometry's own edge, not a black seam.
+- Plain bakes: the collection's bake_visibility = False (or --plain) skips the camera weighting and the unshadowed
+  fallback above and simply averages the frames' full bakes. With the buried faces gone (migrations/07) this is what
+  the light theme uses: real contact shadows where strands meet, and no warm fallback streaks at the joints.
 - Opt-outs, if a theme wants them: the collection's bake_shadows_between_parts = False stops parts shadowing each
   other; a theme material's bake_self_shadow = False stops its part shadowing itself.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
@@ -30,7 +33,7 @@ Face_ShadowMask_legacy.png), rebuilt so it has no hard edges: carried onto the f
 smoothed over the surface and baked back. (A mask baked purely from occlusion was tried: the design isn't
 occlusion, and it lost the temples and the crease accents.)
 
-    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192]
+    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192] [--plain] [--out DIR]
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mask
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show light   (saves the file so)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show dark
@@ -256,14 +259,17 @@ class ViewProbe:
         bpy.data.objects.remove(self.sun); bpy.data.lights.remove(ld); bpy.data.worlds.remove(self.black)
 
 
-def bake(name, samples):
-    """Bake the theme onto each target's UVs: blender_head/textures/<name>/<Object>.png (see the top)."""
+def bake(name, samples, plain=False, out_dir=None):
+    """Bake the theme onto each target's UVs: blender_head/textures/<name>/<Object>.png (see the top).
+    plain: just the average of the frames' full bakes, no weighting by what the camera sees and no unshadowed
+    fallback (a test: with the buried faces gone, plain shadows may be enough). out_dir: write elsewhere."""
     sc = bpy.context.scene
-    out_dir = os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name)
+    out_dir = out_dir or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name)
     os.makedirs(out_dir, exist_ok=True)
     show(name)
     coll = theme_collection(name)
     between = bool(coll.get('bake_shadows_between_parts', True))
+    plain = plain or not coll.get('bake_visibility', True)
     frames = wind_frames(int(coll.get('bake_frames', 8)))
     probe = ViewProbe(coll, float(coll.get('bake_view_spread', 50.0)))
     prefix = 'Theme %s · ' % title(name)
@@ -287,24 +293,28 @@ def bake(name, samples):
                 col, cov = bake_pass(ob, 'COMBINED', size)
                 for o in meshes:  # the camera's view is blocked by everything
                     o.visible_shadow = cast[o.name]
-                sc.cycles.samples = max(16, samples // 8)
-                with probe:
-                    seen, _ = bake_pass(ob, 'DIFFUSE', size)
-                v = seen[..., 0] * cov
-                top = np.percentile(v[cov], 99) if cov.any() else 1.0
-                w = np.clip(v / max(top, 1e-6), 0, 1)
+                if plain:
+                    w = np.ones(cov.shape, np.float32)
+                else:
+                    sc.cycles.samples = max(16, samples // 8)
+                    with probe:
+                        seen, _ = bake_pass(ob, 'DIFFUSE', size)
+                    v = seen[..., 0] * cov
+                    top = np.percentile(v[cov], 99) if cov.any() else 1.0
+                    w = np.clip(v / max(top, 1e-6), 0, 1)
                 a = acc.setdefault(obj, dict(wc=np.zeros_like(col), w=np.zeros(cov.shape, np.float32), cov=np.zeros(cov.shape, bool)))
                 a['wc'] += col * w[..., None]; a['w'] += w; a['cov'] |= cov
             print('frame %d (%d of %d) baked' % (f, fi + 1, len(frames)), flush=True)
         # What the camera never sees takes the light it would have with nothing shadowing it: if the wind uncovers
         # it, it shows lit like the surfaces around it, not black.
-        sc.frame_set(frames[0])
-        sc.cycles.samples = samples
-        for o in meshes:
-            o.visible_shadow = False
-        for obj in targets:
-            acc[obj]['open'], _ = bake_pass(bpy.data.objects[obj], 'COMBINED', BAKE_SIZE[obj])
-        print('unshadowed fallback baked', flush=True)
+        if not plain:
+            sc.frame_set(frames[0])
+            sc.cycles.samples = samples
+            for o in meshes:
+                o.visible_shadow = False
+            for obj in targets:
+                acc[obj]['open'], _ = bake_pass(bpy.data.objects[obj], 'COMBINED', BAKE_SIZE[obj])
+            print('unshadowed fallback baked', flush=True)
     finally:
         for o in meshes:
             o.visible_shadow = cast[o.name]
@@ -313,13 +323,17 @@ def bake(name, samples):
         show('dark')
     K = 0.1  # how much of the fallback a fully seen texel keeps (a little, so the two never meet at a seam)
     for obj, a in acc.items():
-        col = (a['wc'] + K * a['open']) / (a['w'] + K)[..., None]
+        if plain:
+            col = a['wc'] / np.maximum(a['w'], 1e-6)[..., None]
+        else:
+            col = (a['wc'] + K * a['open']) / (a['w'] + K)[..., None]
         col = headlib.fill_unknown(col, a['cov'])  # the gutters between islands
         path = os.path.join(out_dir, obj + '.png')
         save_png(col, a['cov'], path)
         unseen = a['cov'] & (a['w'] < 0.1)
-        print('baked %s %s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
-            name, obj, len(frames), samples, s.gpu or 'CPU', 100 * unseen.sum() / max(1, a['cov'].sum()), path))
+        print('baked %s %s%s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
+            name, obj, ' (plain)' if plain else '', len(frames), samples, s.gpu or 'CPU',
+            0.0 if plain else 100 * unseen.sum() / max(1, a['cov'].sum()), path))
 
 
 def rebuild_mask(passes=1, mirror_x=-0.48):
@@ -400,7 +414,8 @@ if __name__ == '__main__' and '--' in sys.argv:
         bpy.ops.wm.save_mainfile()
         print('showing', args[1].lower(), '(saved)')
     elif cmd == 'bake':
-        bake(args[1].lower(), samples or 192)
+        bake(args[1].lower(), samples or 192, plain='--plain' in args,
+             out_dir=os.path.abspath(args[args.index('--out') + 1]) if '--out' in args else None)
     elif cmd == 'mask':
         rebuild_mask()
     else:
