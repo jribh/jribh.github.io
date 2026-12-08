@@ -23,6 +23,17 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
 - Plain bakes: the collection's bake_visibility = False (or --plain) skips the camera weighting and the unshadowed
   fallback above and simply averages the frames' full bakes. With the buried faces gone (migrations/07) this is what
   the light theme uses: real contact shadows where strands meet, and no warm fallback streaks at the joints.
+- Softer than physics, where the site needs it (each a property of the theme's collection; off by default). Each
+  takes some or all of an "open" bake: the same light with nothing shadowing anything (for the face, without the
+  sweater either).
+  - bake_shadow_strength (1): how much of the shadow and occlusion stays; 0.8 lightens every shadow by a fifth.
+  - bake_eye_clear (0): a radius round each eye. Within it the face takes the open bake, fading out from half the
+    radius: the eyes glow, so the lids and sockets around them shouldn't sit in shadow.
+  - bake_collar_clear (False): the neck where the collar hides it at rest takes the open bake (sweater out of the
+    way). The head looks up on the site and shows it; baked in place it was black.
+  - bake_sliver_texels (0): faces narrower than this many texels of the texture the site ships (strips where two
+    parts meet at a crease: the brow plates' sides, steps along a strand) get too few texels to bake cleanly and
+    showed as dashed dark lines. Their texels are filled from the faces around them instead.
 - Opt-outs, if a theme wants them: the collection's bake_shadows_between_parts = False stops parts shadowing each
   other; a theme material's bake_self_shadow = False stops its part shadowing itself.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
@@ -212,6 +223,20 @@ def save_png(rgb, covered, path, linear=True, grey=False):
     bpy.data.images.remove(img)
 
 
+def erode(m, r):
+    for _ in range(r):
+        p = np.pad(m, 1, constant_values=False)
+        m = p[1:-1, 1:-1] & p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:]
+    return m
+
+
+def dilate(m, r):
+    for _ in range(r):
+        p = np.pad(m, 1, constant_values=False)
+        m = p[1:-1, 1:-1] | p[:-2, 1:-1] | p[2:, 1:-1] | p[1:-1, :-2] | p[1:-1, 2:]
+    return m
+
+
 def smoothstep(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1)
     return t * t * (3 - 2 * t)
@@ -259,6 +284,101 @@ class ViewProbe:
         bpy.data.objects.remove(self.sun); bpy.data.lights.remove(ld); bpy.data.worlds.remove(self.black)
 
 
+def bake_corners(ob, values, size):
+    """Bake per-corner RGB values (an array of len(loops) x 3) onto ob's UVs, unlit and uninterpolated across
+    faces: returns (RGB, coverage)."""
+    me = ob.data
+    attr = me.color_attributes.new('bake values', 'FLOAT_COLOR', 'CORNER')
+    rgba = np.ones((len(me.loops), 4), np.float32); rgba[:, :3] = values
+    attr.data.foreach_set('color', rgba.ravel())
+    mat = bpy.data.materials.new('values bake'); mat.use_nodes = True
+    nt = mat.node_tree; nt.nodes.clear()
+    ca = nt.nodes.new('ShaderNodeAttribute'); ca.attribute_name = 'bake values'
+    em = nt.nodes.new('ShaderNodeEmission'); out = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(ca.outputs['Color'], em.inputs['Color']); nt.links.new(em.outputs[0], out.inputs[0])
+    saved = [(sl.link, sl.material) for sl in ob.material_slots]
+    for sl in ob.material_slots:
+        sl.link = 'OBJECT'; sl.material = mat
+    samples = bpy.context.scene.cycles.samples
+    bpy.context.scene.cycles.samples = 1
+    try:
+        return bake_pass(ob, 'EMIT', size)
+    finally:
+        bpy.context.scene.cycles.samples = samples
+        for sl, (l, m) in zip(ob.material_slots, saved):
+            sl.material = None; sl.link = l; sl.material = m
+        bpy.data.materials.remove(mat)
+        me.color_attributes.remove(me.color_attributes['bake values'])
+
+
+def clearing(ob, coll):
+    """Per corner of ob, at the current pose: (open, sliver). open, 0..1: how much of the open bake the surface
+    takes (round the eyes, under the collar); sliver: 1 on faces too narrow to bake (see the top)."""
+    import bmesh, math
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    me = ob.data
+    n = len(me.loops)
+    corner_vert = np.empty(n, np.int64); me.loops.foreach_get('vertex_index', corner_vert)
+    open_v = np.zeros(len(me.vertices))
+    dg = bpy.context.evaluated_depsgraph_get()
+
+    def posed(o):
+        ev = o.evaluated_get(dg); m = ev.to_mesh()
+        co = [o.matrix_world @ v.co for v in m.vertices]; polys = [list(p.vertices) for p in m.polygons]
+        ev.to_mesh_clear()
+        return co, polys
+
+    co, _ = posed(ob)
+    radius = float(coll.get('bake_eye_clear', 0.0))
+    if ob.name == 'Face' and radius > 0 and 'Eyes' in bpy.data.objects:
+        eyes, _ = posed(bpy.data.objects['Eyes'])
+        mid = sum((c.x for c in eyes), 0.0) / len(eyes)  # the eyes sit either side of the face's middle
+        for side in (True, False):
+            pts = [c for c in eyes if (c.x > mid) == side]
+            centre = sum(pts, Vector()) / len(pts)
+            d = np.array([(c - centre).length for c in co])
+            open_v = np.maximum(open_v, 1 - smoothstep(0.5 * radius, radius, d))
+    if ob.name == 'Face' and coll.get('bake_collar_clear', False):
+        # Hidden behind the collar: every view from the front (the head's look-around) meets the sweater first.
+        names = [o for o in ('Face', 'Hair', 'Eyes', 'Sweater', 'Sweater_Black') if o in bpy.data.objects]
+        V, P, owner = [], [], []
+        for o in names:
+            c, ps = posed(bpy.data.objects[o])
+            off = len(V); V += c; P += [[off + i for i in p] for p in ps]; owner += [o] * len(ps)
+        tree = BVHTree.FromPolygons(V, P)
+        dirs = []
+        for yaw in (-30, 0, 30):
+            for pitch in (-15, 0, 15):
+                y, p = math.radians(yaw), math.radians(pitch)
+                dirs.append(Vector((math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p))))
+        hidden = np.zeros(len(co))
+        for i, c in enumerate(co):
+            hits = [tree.ray_cast(c + d * 0.01, d) for d in dirs]
+            if all(h[0] is not None and owner[h[2]].startswith('Sweater') for h in hits):
+                hidden[i] = 1
+        # Softened over the surface, so the change from shadowed to open has no edge.
+        bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+        nbrs = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
+        bm.free()
+        for _ in range(3):
+            hidden = np.array([(hidden[i] + hidden[nb].sum()) / (1 + len(nb)) if nb else hidden[i] for i, nb in enumerate(nbrs)])
+        open_v = np.maximum(open_v, np.clip(hidden * 1.5, 0, 1))
+    out = np.zeros((n, 3), np.float32)
+    out[:, 0] = open_v[corner_vert]
+    texels = float(coll.get('bake_sliver_texels', 0.0))
+    if texels > 0:
+        size = headlib.SITE_SIZE.get(ob.name, BAKE_SIZE[ob.name])
+        uv = np.empty(n * 2, np.float32); me.uv_layers['UVMap'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2) * size
+        for p in me.polygons:
+            ls = list(p.loop_indices); u = uv[ls]
+            area = 0.5 * abs(np.dot(u[:, 0], np.roll(u[:, 1], -1)) - np.dot(u[:, 1], np.roll(u[:, 0], -1)))
+            longest = np.linalg.norm(u - np.roll(u, -1, 0), axis=1).max()
+            if 2 * area / max(longest, 1e-9) < texels:  # the face's width across its longest side
+                out[ls, 1] = 1
+    return out
+
+
 def bake(name, samples, plain=False, out_dir=None):
     """Bake the theme onto each target's UVs: blender_head/textures/<name>/<Object>.png (see the top).
     plain: just the average of the frames' full bakes, no weighting by what the camera sees and no unshadowed
@@ -271,6 +391,8 @@ def bake(name, samples, plain=False, out_dir=None):
     between = bool(coll.get('bake_shadows_between_parts', True))
     plain = plain or not coll.get('bake_visibility', True)
     frames = wind_frames(int(coll.get('bake_frames', 8)))
+    strength = float(coll.get('bake_shadow_strength', 1.0))
+    soften = strength < 1 or coll.get('bake_eye_clear', 0) or coll.get('bake_collar_clear', False) or coll.get('bake_sliver_texels', 0)
     probe = ViewProbe(coll, float(coll.get('bake_view_spread', 50.0)))
     prefix = 'Theme %s · ' % title(name)
     targets = [o for o in BAKE_SIZE
@@ -305,16 +427,27 @@ def bake(name, samples, plain=False, out_dir=None):
                 a = acc.setdefault(obj, dict(wc=np.zeros_like(col), w=np.zeros(cov.shape, np.float32), cov=np.zeros(cov.shape, bool)))
                 a['wc'] += col * w[..., None]; a['w'] += w; a['cov'] |= cov
             print('frame %d (%d of %d) baked' % (f, fi + 1, len(frames)), flush=True)
-        # What the camera never sees takes the light it would have with nothing shadowing it: if the wind uncovers
-        # it, it shows lit like the surfaces around it, not black.
-        if not plain:
+        # The open bake: the same light with nothing shadowing anything (the face without the sweater too). What the
+        # camera never sees takes it (not plain): if the wind uncovers it, it shows lit like the surfaces around
+        # it, not black. And it softens the shadows where the theme asks (see the top).
+        if not plain or soften:
             sc.frame_set(frames[0])
             sc.cycles.samples = samples
             for o in meshes:
                 o.visible_shadow = False
             for obj in targets:
-                acc[obj]['open'], _ = bake_pass(bpy.data.objects[obj], 'COMBINED', BAKE_SIZE[obj])
-            print('unshadowed fallback baked', flush=True)
+                ob = bpy.data.objects[obj]
+                aside = [o for o in meshes if obj == 'Face' and o.name.startswith('Sweater') and not o.hide_render]
+                for o in aside:
+                    o.hide_render = True
+                try:
+                    acc[obj]['open'], _ = bake_pass(ob, 'COMBINED', BAKE_SIZE[obj])
+                finally:
+                    for o in aside:
+                        o.hide_render = False
+                if soften and obj in ('Face', 'Hair'):
+                    acc[obj]['clear'], _ = bake_corners(ob, clearing(ob, coll), BAKE_SIZE[obj])
+            print('open bake done', flush=True)
     finally:
         for o in meshes:
             o.visible_shadow = cast[o.name]
@@ -327,7 +460,18 @@ def bake(name, samples, plain=False, out_dir=None):
             col = a['wc'] / np.maximum(a['w'], 1e-6)[..., None]
         else:
             col = (a['wc'] + K * a['open']) / (a['w'] + K)[..., None]
-        col = headlib.fill_unknown(col, a['cov'])  # the gutters between islands
+        known = a['cov']
+        if soften:
+            col = a['open'] + strength * (col - a['open'])
+            if 'clear' in a:
+                m = a['clear'][..., :1]
+                col = col * (1 - m) + a['open'] * m
+                # Slivers: filled from the faces around them. Only where they are thin in the texture too: a fan of
+                # thin faces (round the nostrils) together covers a solid patch, which keeps its own bake.
+                thin = a['clear'][..., 1] > 0.5
+                r = int(np.ceil(float(coll.get('bake_sliver_texels', 0)) * BAKE_SIZE[obj] / headlib.SITE_SIZE.get(obj, BAKE_SIZE[obj]) / 2))
+                known = known & ~(thin & ~dilate(erode(thin, r), r))
+        col = headlib.fill_unknown(col, known)  # the gutters between islands (and the slivers)
         path = os.path.join(out_dir, obj + '.png')
         save_png(col, a['cov'], path)
         unseen = a['cov'] & (a['w'] < 0.1)

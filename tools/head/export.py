@@ -115,7 +115,8 @@ for anim in g.get('animations', []):
 
 # ---------------------------------------------------------------- textures
 # Masters (blender_head/textures/<theme>/) are larger than what ships: each is shrunk to its size here.
-SIZE = {'Face': 1024, 'Hair': 2048, 'Sweater': 512, 'Eyes': 256}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from headlib import SITE_SIZE as SIZE
 QUALITY = 92  # WebP quality: these are smooth gradients, where 92 is indistinguishable from the master
 MASTERS = os.path.join(os.path.dirname(bpy.data.filepath), 'textures')
 

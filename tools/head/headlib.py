@@ -6,6 +6,7 @@ import numpy as np
 from mathutils import Vector
 
 HEAD_CENTRE = Vector((-0.45, -2.0, 18.0))  # world, roughly the middle of the skull
+SITE_SIZE = {'Face': 1024, 'Hair': 2048, 'Sweater': 512, 'Eyes': 256}  # each texture's side on the site (export.py)
 
 
 def components(bm):
