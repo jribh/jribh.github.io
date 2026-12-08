@@ -137,7 +137,7 @@ if (base) {
     const b = base.meshes[key];
     if (!b) { fail(`mesh "${key}" is not in the baseline`); continue; }
     // Vertices are what the GPU skins every frame: they may not grow (5% slack for the exporter's splits).
-    // Triangles (thin bevel strips) cost little more: a growth cap keeps them in check.
+    // Triangles cost little more: a growth cap keeps them in check.
     const d = `verts ${b.verts} -> ${m.verts}, tris ${b.tris} -> ${m.tris}`;
     if (m.verts > b.verts * LIMITS.verts || m.tris > b.tris * LIMITS.tris) fail(`mesh "${key}" grew too much: ${d}`);
     else if (m.verts !== b.verts || m.tris !== b.tris) console.log(`  mesh ${key}: ${d}`);
