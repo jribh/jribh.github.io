@@ -6,7 +6,7 @@ import numpy as np
 from mathutils import Vector
 
 HEAD_CENTRE = Vector((-0.45, -2.0, 18.0))  # world, roughly the middle of the skull
-SITE_SIZE = {'Face': 1024, 'Hair': 2048, 'Sweater': 512, 'Eyes': 256}  # each texture's side on the site (export.py)
+SITE_SIZE = {'Face': 1024, 'Face_Normal': 1024, 'Hair': 2048, 'Sweater': 512, 'Eyes': 256}  # each texture's side on the site (export.py)
 
 
 def components(bm):
@@ -218,6 +218,22 @@ def transfer(ob, src_img, size, out_path, old_layer='UV_old', data=False, sample
     tgt.filepath_raw = out_path; tgt.file_format = 'PNG'; tgt.save()
     sc.render.engine, sc.cycles.samples, sc.render.bake.margin, sc.render.bake.margin_type = keep
     return tgt
+
+
+def grow(rgb, known, passes=2):
+    """Each unknown texel next to known ones takes their mean, `passes` times: an island's own colour carried a few
+    texels past its edge before fill_unknown, which averages over blocks and, with islands two texels apart, pulled a
+    neighbouring island's colour into an edge (light and dark flecks along the hair's creases)."""
+    col = rgb.copy(); k = known.copy()
+    for _ in range(passes):
+        acc = np.zeros_like(col); n = np.zeros(k.shape, np.float32)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            ks = np.roll(k, (dy, dx), (0, 1)); cs = np.roll(col, (dy, dx), (0, 1))
+            acc += cs * ks[..., None]; n += ks
+        new = ~k & (n > 0)
+        col[new] = acc[new] / n[new][:, None]
+        k = k | new
+    return col, k
 
 
 def fill_unknown(rgb, known):

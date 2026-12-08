@@ -38,6 +38,12 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
   other; a theme material's bake_self_shadow = False stops its part shadowing itself.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
 
+The face's edges are rounded in the lighting, not the geometry (a geometry bevel added thin faces that baked and
+shaded badly): Face_material's bevel_radius (0.12 by default; about three texels of the face texture on the site).
+Light themes get a Bevel node on their face material's normal, so their bake carries it; dark mode gets it baked
+into a normal map (blender_head/textures/dark/Face_Normal.png, `themes.py bevel`), which ships in the GLB as the
+face's normal map. Rerun `bevel` (then rebake the themes) whenever the face's geometry or UVs change.
+
 Dark mode's shadow mask (blender_head/textures/dark/Face_ShadowMask.png, which darkens and dulls the face where
 the live lights would otherwise shine into places they can't reach) is the hand-made design (kept as
 Face_ShadowMask_legacy.png), rebuilt so it has no hard edges: carried onto the face's vertices, made symmetric,
@@ -46,6 +52,7 @@ occlusion, and it lost the temples and the crease accents.)
 
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192] [--plain] [--out DIR]
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mask
+    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bevel   (saves the file)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show light   (saves the file so)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show dark
 
@@ -471,9 +478,10 @@ def bake(name, samples, plain=False, out_dir=None):
                 thin = a['clear'][..., 1] > 0.5
                 r = int(np.ceil(float(coll.get('bake_sliver_texels', 0)) * BAKE_SIZE[obj] / headlib.SITE_SIZE.get(obj, BAKE_SIZE[obj]) / 2))
                 known = known & ~(thin & ~dilate(erode(thin, r), r))
-        col = headlib.fill_unknown(col, known)  # the gutters between islands (and the slivers)
+        col, edge = headlib.grow(col, known, 2)  # each island's own colour carried past its edge
+        col = headlib.fill_unknown(col, edge)  # the gutters between islands (and the slivers)
         path = os.path.join(out_dir, obj + '.png')
-        save_png(col, a['cov'], path)
+        save_png(col, a['cov'] | (edge & ~known), path)
         unseen = a['cov'] & (a['w'] < 0.1)
         print('baked %s %s%s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
             name, obj, ' (plain)' if plain else '', len(frames), samples, s.gpu or 'CPU',
@@ -549,6 +557,73 @@ def rebuild_mask(passes=1, mirror_x=-0.48):
         passes, float(mask[cov].mean()), float(old.mean()), path))
 
 
+BEVEL_NODE = 'Site bevel'
+
+
+def bevel_node(nt, radius, samples=16):
+    """The Bevel node feeding a material's Principled BSDF normal (made on first use)."""
+    n = nt.nodes.get(BEVEL_NODE)
+    if n is None:
+        n = nt.nodes.new('ShaderNodeBevel'); n.name = n.label = BEVEL_NODE
+    n.inputs['Radius'].default_value = radius
+    n.samples = samples
+    return n
+
+
+def bake_bevel():
+    """The face's rounded edges (see the top). Light themes: a Bevel node on their face material's normal, so the
+    bake carries it. Dark mode: the same rounding baked into a tangent-space normal map (Face_Normal.png), which the
+    face material reads through a Normal Map node, and the site as the face's normalMap."""
+    face = bpy.data.objects['Face']
+    mat = bpy.data.materials['Face_material']
+    r = float(mat.get('bevel_radius', 0.12))
+    sc = bpy.context.scene
+    # Bake: a diffuse surface whose normal is the Bevel node's.
+    tmp = bpy.data.materials.new('bevel bake'); tmp.use_nodes = True
+    nt = tmp.node_tree; nt.nodes.clear()
+    bv = bevel_node(nt, r, 32)
+    df = nt.nodes.new('ShaderNodeBsdfDiffuse'); out = nt.nodes.new('ShaderNodeOutputMaterial')
+    nt.links.new(bv.outputs['Normal'], df.inputs['Normal']); nt.links.new(df.outputs[0], out.inputs[0])
+    saved = [(sl.link, sl.material) for sl in face.material_slots]
+    for sl in face.material_slots:
+        sl.link = 'OBJECT'; sl.material = tmp
+    keep_space = sc.render.bake.normal_space
+    sc.render.bake.normal_space = 'TANGENT'
+    s = Settings(64)
+    try:
+        col, cov = bake_pass(face, 'NORMAL', BAKE_SIZE['Face'])
+    finally:
+        s.restore()
+        sc.render.bake.normal_space = keep_space
+        for sl, (l, m) in zip(face.material_slots, saved):
+            sl.material = None; sl.link = l; sl.material = m
+        bpy.data.materials.remove(tmp)
+    root = os.path.dirname(bpy.data.filepath)
+    path = os.path.join(root, 'textures', 'dark', 'Face_Normal.png')
+    save_png(col, cov, path, linear=False)
+    # Dark: the map through a Normal Map node.
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED' and n.outputs[0].is_linked)
+    tex = nt.nodes.get('Face_Normal') or nt.nodes.new('ShaderNodeTexImage')
+    tex.name = tex.label = 'Face_Normal'
+    img = bpy.data.images.get('Face_Normal') or bpy.data.images.load(path, check_existing=False)
+    img.name = 'Face_Normal'; img.filepath = bpy.path.relpath(path); img.colorspace_settings.name = 'Non-Color'; img.reload()
+    tex.image = img
+    nm = nt.nodes.get('Face normal map') or nt.nodes.new('ShaderNodeNormalMap')
+    nm.name = nm.label = 'Face normal map'; nm.space = 'TANGENT'; nm.uv_map = 'UVMap'
+    nt.links.new(tex.outputs['Color'], nm.inputs['Color'])
+    nt.links.new(nm.outputs['Normal'], bsdf.inputs['Normal'])
+    # Light themes: the Bevel node itself.
+    for name in theme_names():
+        m = bpy.data.materials.get('Theme %s · Face' % title(name))
+        if m is None:
+            continue
+        b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        m.node_tree.links.new(bevel_node(m.node_tree, r).outputs['Normal'], b.inputs['Normal'])
+    flat = np.abs(col[cov] - np.array([0.5, 0.5, 1.0])).max(-1) < 0.02
+    print('face bevel (radius %g): %.1f%% of the face rounded -> %s' % (r, 100 * (1 - flat.mean()), path))
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     cmd = args[0]
@@ -562,5 +637,8 @@ if __name__ == '__main__' and '--' in sys.argv:
              out_dir=os.path.abspath(args[args.index('--out') + 1]) if '--out' in args else None)
     elif cmd == 'mask':
         rebuild_mask()
+    elif cmd == 'bevel':
+        bake_bevel()
+        bpy.ops.wm.save_mainfile()
     else:
-        raise SystemExit('commands: show NAME, bake NAME, mask')
+        raise SystemExit('commands: show NAME, bake NAME, mask, bevel')

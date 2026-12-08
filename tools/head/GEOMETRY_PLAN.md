@@ -36,6 +36,12 @@ Clean the head's geometry in Blender so light mode bakes with believable shadows
   - `migrations/10` and `themes.py`: the light bake keeps 80% of its shadows, takes none round the eyes (they glow) or on the neck the collar hides at rest (black when the head looked up), and fills faces under 1.5 shipped texels (brow-plate sides, strand steps) from their neighbours. Fans of thin faces (nostril rims) keep their bake. Theme 464.6 → 380.1 KB.
   - Still there: a thin contact line where one strand's edge lies on another (the model's shape, lighter now), and the step's small end face at the triangle's place (light grey, no longer black).
   - Site fix, not geometry: light mode's floor plane was drawn into the depth pass, which cut the glass and the scene's type off over the bottom third of the screen.
+- **2026-12-09, later, same branch:**
+  - `migrations/11`: the stray triangle's real cause was a duplicate triangle lying on the strand, facing the same way, with UVs of its own (two such pairs; deleted, the step beside it welded shut). Crease lines along the strands that ran smooth for an edge or two were joined up (edges continuing a crease, bending 20 degrees or more: 579).
+  - `migrations/12`: hair UVs cut at the creases and straightened, U along each strand; face islands turned so U runs up the face. Own packer (outline skyline). Hair texel density on the visible front 107% of before; hair vertices +4.1%. Dark masters and the shadow mask moved onto the new UVs.
+  - `migrations/13`: face bevel in the lighting (radius 0.12): light theme Bevel node, dark mode normal map.
+  - Site: brushed-metal streaks on face and hair (desktop only), face normal map (desktop only).
+  - Still there: a faint dashed outline on the brow plates in light mode.
 
 ## The problem
 
@@ -100,10 +106,10 @@ The failed attempt: a scripted one-segment bevel on about 9,000 crease edges. Da
 ## Limits
 
 - **Performance first:** no added runtime cost. `check.mjs` fails a mesh whose vertices grow more than 5% or triangles more than 60% over the model it replaces.
-- Head GLB hard cap 2,000,000 bytes (now 965,740). Light theme cap 700 KB (now 380 KB).
+- Head GLB hard cap 2,000,000 bytes (now 1,065,972). Light theme cap 700 KB (now 417 KB).
 - Keep the names the site needs (CLAUDE.md). Expression clips must not animate `Neck`, `Chin` or `Head`.
 - Jribh's rule: if a fix is not straightforward, revert it rather than iterate.
 
 ## To decide
 
-1. Bevels, brushed metal, an iridescent theme: see the notes from 2026-12-09 in the chat; nothing started.
+1. Hair bevels (face done). An iridescent theme (parked by Jribh).

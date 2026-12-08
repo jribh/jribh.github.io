@@ -1212,8 +1212,10 @@ function manipulateModel(model, animations) {
     model.traverse((child) => {
         if (child.type === 'SkinnedMesh') {
             child.frustumCulled = false;
-            // No tangents: no material has a normal map. (Computed here they'd also be wrong: gltfpack quantizes
-            // the vertices, and three's computeTangents reads the raw integers.)
+            // No tangent attribute: the face's normal map (its rounded edges, tools/head/themes.py bevel) uses three's
+            // screen-space tangents. (Computed here they'd be wrong: gltfpack quantizes the vertices, and three's
+            // computeTangents reads the raw integers.) Phones go without it, as they do without brushed metal.
+            if (IS_TOUCH_DEVICE && child.material && child.material.normalMap) child.material.normalMap = null;
         }
     if (child.isMesh) {
             child.castShadow = true;
@@ -1320,13 +1322,30 @@ function manipulateModel(model, animations) {
 // material gets its own program cache key, as the wrapped functions read the same.
 function patchHeadMaterial(mat, key) {
   const prev = mat.onBeforeCompile;
+  const brush = BRUSH[key] && !IS_TOUCH_DEVICE ? BRUSH[key] : null;
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uCool = headLook.uCool;
     shader.uniforms.uTheme = headLook.uTheme;
     shader.uniforms.mapTheme = headLook.maps[key] || headLook.maps.Face;
+    let frag = shader.fragmentShader;
+    if (brush) {
+      // Brushed metal: fine streaks along U (the UVs run along each strand and up the face; tools/head/migrations/12),
+      // in the metal's colour (so in its reflections) and a little in its roughness. One mipmapped texture read.
+      shader.uniforms.brushMap = { value: brushTexture() };
+      shader.uniforms.uBrushScale = { value: new THREE.Vector2(brush.scale / 4, brush.scale) };
+      frag = 'uniform sampler2D brushMap;\nuniform vec2 uBrushScale;\n' + frag.replace('#include <lights_physical_fragment>', `
+      #ifdef USE_UV
+      {
+        float b = texture2D(brushMap, vUv * uBrushScale).r - 0.5;
+        diffuseColor.rgb *= 1.0 + ${BRUSH_COLOUR.toFixed(3)} * b;
+        roughnessFactor = clamp(roughnessFactor * (1.0 + ${BRUSH_ROUGHNESS.toFixed(3)} * b), 0.04, 1.0);
+      }
+      #endif
+      #include <lights_physical_fragment>`);
+    }
     shader.fragmentShader = 'uniform float uCool;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
-      shader.fragmentShader.replace('#include <tonemapping_fragment>', `
+      frag.replace('#include <tonemapping_fragment>', `
       {
         vec3 c = gl_FragColor.rgb;
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1338,7 +1357,55 @@ function patchHeadMaterial(mat, key) {
       if (uTheme > 0.0005) gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(mapTheme, vUv).rgb, uTheme);
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'head-' + key;
+  mat.customProgramCacheKey = () => 'head-' + key + (brush ? '-brush' : '');
+}
+
+// Brushed metal (patchHeadMaterial): streaks per UV unit, by material, and how strongly they move the metal's colour
+// and roughness. Each mesh's UVs have one texel density (tools/head/migrations/12), so the streaks keep one spacing
+// over it: about six to a unit of the model. Phones go without.
+const BRUSH = { Face: { scale: 3.0 }, Hair: { scale: 5.4 } };
+const BRUSH_COLOUR = 0.7;
+const BRUSH_ROUGHNESS = 0.3;
+let _brushTexture = null;
+// The streaks: 256 rows, each a random level softened over its neighbours; along a row the level drifts between two
+// such sets, so streaks fade in and out along their length. Tiles both ways. Made once, here, not downloaded.
+function brushTexture() {
+  if (_brushTexture) return _brushTexture;
+  const N = 256;
+  let seed = 0x9e3779b9;
+  const rand = () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const rows = () => {
+    const a = new Float32Array(N), b = new Float32Array(N);
+    for (let i = 0; i < N; i++) a[i] = (rand() + rand() + rand()) / 1.5 - 1;
+    for (let i = 0; i < N; i++) b[i] = 0.25 * a[(i + N - 1) % N] + 0.5 * a[i] + 0.25 * a[(i + 1) % N];
+    return b;
+  };
+  const A = rows(), B = rows();
+  const data = new Uint8Array(N * N * 4);
+  for (let v = 0; v < N; v++) {
+    const k = 1 + (v % 3), ph = rand() * Math.PI * 2;
+    for (let u = 0; u < N; u++) {
+      const w = 0.5 + 0.5 * Math.sin((u / N) * Math.PI * 2 * k + ph);
+      const x = Math.max(0, Math.min(255, Math.round(127.5 + 110 * (A[v] * (1 - w) + B[v] * w))));
+      const o = (v * N + u) * 4;
+      data[o] = data[o + 1] = data[o + 2] = x; data[o + 3] = 255;
+    }
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = MAX_ANISOTROPY;
+  t.needsUpdate = true;
+  _brushTexture = t;
+  return t;
 }
 
 // A baked theme's eyes: its eye colour, flat (headLook.eyeTheme).
