@@ -1,7 +1,7 @@
 // Light mode for the 3D scene (temporary switch, for review): a button at the top right turns the scene from its
-// dark, red-lit room to a light one, after the light-mode render of the head (src/assets/head-light: the same
-// head baked in a pale room, a peach light behind it). main.js reads the theme's progress each frame and blends
-// the scene by it; the nav and the side strips follow through the html class `theme-light` (styles.css).
+// dark, red-lit room to a light one, where the head is its light theme as baked in Blender (src/assets/head-themes,
+// made by npm run head:build). main.js reads the theme's progress each frame and blends the scene by it; the nav
+// and the side strips follow through the html class `theme-light` (styles.css).
 //
 // The change runs over a second and a half, eased, and in parts, the room leading both ways: turning light, the
 // light comes up in the room and then reaches the sculpture; turning dark, the room goes first and the head, lit a

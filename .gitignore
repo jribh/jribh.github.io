@@ -39,3 +39,10 @@ case-studies/nexus/.ssr/
 
 # Screenshots from the Nexus e2e scripts
 .e2e-out/
+
+# The head's Blender sources: only the working file and its texture masters are tracked (tools/head).
+blender_head/*
+!blender_head/head_v2.blend
+!blender_head/textures/
+*.blend1
+__pycache__/

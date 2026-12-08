@@ -6,6 +6,7 @@
     "*.glb": ["@parcel/transformer-raw"],
     "*.png": ["@parcel/transformer-raw"],
     "*.jpg": ["@parcel/transformer-raw"],
+    "*.webp": ["@parcel/transformer-raw"],
     "*.svg": ["@parcel/transformer-raw"],
     "*.mp3": ["@parcel/transformer-raw"],
     ".wasm": ["@parcel/transformer-raw"]

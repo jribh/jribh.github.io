@@ -13,14 +13,14 @@ import { gsap } from 'gsap';
 import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { createSceneTheme } from './sceneTheme.js';
+import { createHeadExpressions } from './headExpressions.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
 // Light mode's head: the same head baked in a pale room (loaded on first use, sceneTheme.js).
-import faceLightUrl from './assets/head-light/face.jpg';
-import hairLightUrl from './assets/head-light/hair.jpg';
-import sweaterLightUrl from './assets/head-light/sweater.jpg';
+// Baked themes (light mode): made in Blender by npm run head:build (tools/head/themes.py).
+import headThemes from './assets/head-themes/index.js';
 import bgAudioUrl from './assets/bg_audio.mp3';
 
 let headContainer = document.querySelector("#head-container");
@@ -41,26 +41,19 @@ let startupCameraZoomKilled = false; // Track if we've killed the startup camera
 let allowHeadLook = false;
 let allowBreathing = false; // both chin & shoulder breathing enabled together after startup
 const eyeMeshes = [];
-// The head's materials share these (patchHeadMaterial). uCool: how far its baked colour is drained toward a cool
-// grey ("what I craft", updateWashLighting). uLight: light mode (sceneTheme.js), where the head shows the light
-// bake (maps, by material: the same head baked in a pale room), shaded by the live scene's light so it keeps the
-// dark scene's planes as it turns: s, how lit a point is (its light over its own colour, times shadeK), takes it
-// from shadeLo (a cool blue-grey) to shadeHi (a little warm). The rest is per material: gain on the bake's colour,
-// sat its saturation (the hair's and sweater's peach is softer than the bake's), rough its surface's roughness,
-// which makes the mirror-like face's planes broader.
+// The head's materials share these (patchHeadMaterial). uCool: how far its colour is drained toward a cool grey
+// ("what I craft", updateWashLighting). uTheme: how far a baked theme (light mode) has replaced the dark, lit head:
+// its maps, by material, are the head as Blender baked it in that theme's room, shown as they are. Once the change
+// is complete the head draws with plain unlit materials of those maps instead (headThemeMeshes), which cost less
+// than the lit ones. eyeTheme: the theme's eye colour (its Blender material's).
 const headLook = {
   uCool: { value: 0 },
-  uLight: { value: 0 },
+  uTheme: { value: 0 },
   maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null } },
-  shadeK: { Face: { value: 0.3 }, Hair: { value: 0.36 }, Sweater: { value: 0.08 } },
-  gain: { Face: { value: new THREE.Color(1, 1, 1) }, Hair: { value: new THREE.Color(1.04, 1.0, 0.95) }, Sweater: { value: new THREE.Color(2.15, 2.3, 2.55) } },
-  sat: { Face: { value: 1 }, Hair: { value: 0.5 }, Sweater: { value: 0.55 } },
-  rough: { Face: { value: 0.62 }, Hair: { value: 0.92 }, Sweater: { value: 1 } },
-  floor: { Face: { value: 0 }, Hair: { value: 1 }, Sweater: { value: 0 } },
-  shadeLo: { value: new THREE.Color(0.55, 0.59, 0.68) },
-  shadeHi: { value: new THREE.Color(1.08, 1.03, 0.95) },
-  eyeLight: { value: new THREE.Color(0xF6F0E6) },
+  eyeTheme: { value: new THREE.Color(0xF6F0E6) },
 };
+// The meshes a theme re-dresses: { mesh, key (Face, Hair or Sweater), lit (its own material), baked (unlit) }.
+const headThemeMeshes = [];
 // Light mode's progress, 0 dark .. 1 light: the room's and the head's shares (applySceneTheme).
 let _themeRoom = 0, _themeHead = 0;
 const initialChinLiftRad = -0.25; // slight look up during startup
@@ -1143,6 +1136,7 @@ function loadGLTFHead(GLTFName) {
 loadGLTFHead(modelUrl);
 
 let chin, neck, head, leftShoulder, rightShoulder;
+let headExpressions = null;
 
 function manipulateModel(model, animations) {
     
@@ -1217,7 +1211,8 @@ function manipulateModel(model, animations) {
     model.traverse((child) => {
         if (child.type === 'SkinnedMesh') {
             child.frustumCulled = false;
-            child.geometry.computeTangents();
+            // No tangents: no material has a normal map. (Computed here they'd also be wrong: gltfpack quantizes
+            // the vertices, and three's computeTangents reads the raw integers.)
         }
     if (child.isMesh) {
             child.castShadow = true;
@@ -1285,6 +1280,7 @@ function manipulateModel(model, animations) {
             setMaterialMaxAnisotropy(mat);
             patchHeadMaterial(mat, cfgKey);
             mat.needsUpdate = true;
+            headThemeMeshes.push({ mesh: child, key: cfgKey, lit: mat, baked: null });
         }
     });
 
@@ -1306,35 +1302,27 @@ function manipulateModel(model, animations) {
     // Chin pose: slight up during startup, default otherwise
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
 
+    // Smiles, raised brows and blinks (the model's Expr_* clips); they begin when the intro ends.
+    headExpressions = createHeadExpressions(model, animations, { reducedMotion: PREFERS_REDUCED_MOTION });
+
   // Glow blobs removed
 }
 
 // The head's look, shared by its materials (headLook). uCool works on the lit colour, before tone mapping: the face
 // and hair are near-mirrors, so most of their colour is the room they reflect (the HDRI) and the red key lights,
 // not their textures. Warm tones (the red and orange rims) are drained to a cool grey, and the rest, the blue and
-// violet that model the face, only a little. uLight blends in light mode's look (see headLook) after tone mapping,
-// so the bake's colours show as they were baked. Added on top of the material's own onBeforeCompile; each kind of
+// violet that model the face, only a little. uTheme blends to a baked theme's texel (see headLook), after tone
+// mapping, so the bake shows as it was baked. Added on top of the material's own onBeforeCompile; each kind of
 // material gets its own program cache key, as the wrapped functions read the same.
 function patchHeadMaterial(mat, key) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uCool = headLook.uCool;
-    shader.uniforms.uLight = headLook.uLight;
-    shader.uniforms.uLightK = headLook.shadeK[key] || headLook.shadeK.Face;
-    shader.uniforms.uLightGain = headLook.gain[key] || headLook.gain.Face;
-    shader.uniforms.uLightSat = headLook.sat[key] || headLook.sat.Face;
-    shader.uniforms.uLightRough = headLook.rough[key] || headLook.rough.Face;
-    shader.uniforms.uLightFloor = headLook.floor[key] || headLook.floor.Face;
-    shader.uniforms.uShadeLo = headLook.shadeLo;
-    shader.uniforms.uShadeHi = headLook.shadeHi;
-    shader.uniforms.mapLight = headLook.maps[key] || headLook.maps.Face;
-    shader.fragmentShader = 'uniform float uCool;\nuniform float uLight;\nuniform float uLightK;\nuniform vec3 uShadeLo;\nuniform vec3 uShadeHi;\nuniform vec3 uLightGain;\nuniform float uLightSat;\nuniform float uLightRough;\nuniform float uLightFloor;\nuniform sampler2D mapLight;\n' +
-      shader.fragmentShader.replace('#include <lights_physical_fragment>', `// Light mode: a softer surface, so the room's light falls across it in broad planes rather than mirror edges.
-      roughnessFactor = mix(roughnessFactor, uLightRough, uLight);
-      #include <lights_physical_fragment>`).replace('#include <tonemapping_fragment>', `
-      // How lit this point is, whatever its colour: the room's light over the surface's own colour.
-      float shadeIn = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722)), 0.02);
+    shader.uniforms.uTheme = headLook.uTheme;
+    shader.uniforms.mapTheme = headLook.maps[key] || headLook.maps.Face;
+    shader.fragmentShader = 'uniform float uCool;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
+      shader.fragmentShader.replace('#include <tonemapping_fragment>', `
       {
         vec3 c = gl_FragColor.rgb;
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1343,35 +1331,21 @@ function patchHeadMaterial(mat, key) {
       }
       #include <tonemapping_fragment>
       #ifdef USE_UV
-      if (uLight > 0.0005) {
-        // Light mode: the head as baked in the pale room (the texture's values shown as they are: the output is not
-        // encoded), shaded by how lit each point is, cool in the shade and a little warm in the light (headLook).
-        vec3 baked = texture2D(mapLight, vUv).rgb;
-        // The hair's bake was made on a slightly different mesh, so a few strands land on dark texels (the
-        // atlas's gaps, other strands' shadows): those take the hair's pale tone instead (uLightFloor).
-        float bl = dot(baked, vec3(0.2126, 0.7152, 0.0722));
-        baked = mix(baked, vec3(0.86, 0.82, 0.77), uLightFloor * (1.0 - smoothstep(0.16, 0.42, bl)));
-        baked = mix(vec3(dot(baked, vec3(0.2126, 0.7152, 0.0722))), baked, uLightSat);
-        // Compressed at both ends: no deep holes, and no mirror-bright glints (the bake's matte look).
-        float s = 0.12 + 0.76 * smoothstep(0.0, 1.0, shadeIn * uLightK);
-        vec3 lit = baked * uLightGain * mix(uShadeLo, uShadeHi, s);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, lit, uLight);
-      }
+      if (uTheme > 0.0005) gl_FragColor.rgb = mix(gl_FragColor.rgb, texture2D(mapTheme, vUv).rgb, uTheme);
       #endif`);
   };
   mat.customProgramCacheKey = () => 'head-' + key;
 }
 
-// Light mode's eyes: a flat warm white, as in the light bake (where they're a plain white glow, without the dark
-// head's rings).
+// A baked theme's eyes: its eye colour, flat (headLook.eyeTheme).
 function patchEyeMaterial(mat) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
-    shader.uniforms.uLight = headLook.uLight;
-    shader.uniforms.uEyeLight = headLook.eyeLight;
-    shader.fragmentShader = 'uniform float uLight;\nuniform vec3 uEyeLight;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>',
-      '#include <tonemapping_fragment>\n      gl_FragColor.rgb = mix(gl_FragColor.rgb, uEyeLight, uLight);');
+    shader.uniforms.uTheme = headLook.uTheme;
+    shader.uniforms.uEyeTheme = headLook.eyeTheme;
+    shader.fragmentShader = 'uniform float uTheme;\nuniform vec3 uEyeTheme;\n' + shader.fragmentShader.replace('#include <tonemapping_fragment>',
+      '#include <tonemapping_fragment>\n      gl_FragColor.rgb = mix(gl_FragColor.rgb, uEyeTheme, uTheme);');
   };
   mat.customProgramCacheKey = () => 'head-eye';
 }
@@ -1493,6 +1467,26 @@ function updateScrollLook(dt) {
   _scrollLook.z += (-right - _scrollLook.z) * a;
 }
 
+// --- Idle drift ---
+// While the cursor rests (and always on touch devices, which have no cursor look), the head wanders a degree or
+// so on slow curves that never repeat (sines at unrelated periods), so it never stands frozen. A layer added to
+// the bone like the scroll look; it eases in and out over a couple of seconds, and reduced motion turns it off.
+const IDLE_DRIFT_DEG = { right: 1.4, up: 0.8 };
+const _idleDrift = { x: 0, y: 0, z: 0 };
+let _idleDriftT = 0, _idleDriftGain = 0;
+function updateIdleDrift(dt, wanted) {
+  dt = Math.min(Math.max(dt || 0, 0), 0.05);
+  _idleDriftT += dt;
+  const target = wanted && !_reduceMotionMQ?.matches ? 1 : 0;
+  _idleDriftGain += (target - _idleDriftGain) * (1 - Math.exp(-dt / 1.6));
+  const t = _idleDriftT, TAU = Math.PI * 2;
+  const right = IDLE_DRIFT_DEG.right * (0.6 * Math.sin(TAU * t / 11.3) + 0.4 * Math.sin(TAU * t / 17.9 + 1.3));
+  const up = IDLE_DRIFT_DEG.up * (0.6 * Math.sin(TAU * t / 13.7 + 0.4) + 0.4 * Math.sin(TAU * t / 7.9 + 2.1));
+  const r = THREE.MathUtils.degToRad(right) * _idleDriftGain, u = THREE.MathUtils.degToRad(up) * _idleDriftGain;
+  // Same mapping as the scroll look: right turns Y by -1/2.5 and Z by -1; up lowers X.
+  _idleDrift.x = -u; _idleDrift.y = -r / 2.5; _idleDrift.z = -r;
+}
+
 function startHeadLook() {
   // Take over from wherever the bone is (the intro leaves it at rest), minus the scroll layer.
   if (chin) {
@@ -1548,6 +1542,7 @@ function _headLookRAF() {
     }
 
     updateScrollLook(dt);
+    updateIdleDrift(dt, inactive);
     moveJoint(targetCoords, chin, DEGREE_LIMIT, dt, inactive, resizing, returnProgress);
   }
 
@@ -1563,6 +1558,7 @@ function startBreathingOnly(){
   let last = performance.now();
   const loop = (now = performance.now()) => {
     updateScrollLook((now - last) / 1000);
+    updateIdleDrift((now - last) / 1000, true);
     last = now;
     doBreathing();
     requestAnimationFrame(loop);
@@ -1616,8 +1612,8 @@ function moveJoint(mouse, joint, degreeLimit, dt, inactive, resizing, returnProg
     _cursorLook.z += dz * alpha;
   }
 
-  // The bone gets the cursor look plus the scroll look (updateScrollLook).
-  joint.rotation.set(_cursorLook.x + _scrollLook.x, _cursorLook.y + _scrollLook.y, _cursorLook.z + _scrollLook.z);
+  // The bone gets the cursor look plus the scroll look (updateScrollLook) and the idle drift.
+  joint.rotation.set(_cursorLook.x + _scrollLook.x + _idleDrift.x, _cursorLook.y + _scrollLook.y + _idleDrift.y, _cursorLook.z + _scrollLook.z + _idleDrift.z);
 }
 
 function getMouseDegrees(x, y, degreeLimit) {
@@ -1688,9 +1684,9 @@ function doBreathing() {
     // Keep Y/Z as-is; head-follow would normally manage those when enabled.
     // Touch: no cursor look, but the head still turns with the scroll (updateScrollLook).
     if (IS_TOUCH_DEVICE) {
-      chin.rotation.x += _scrollLook.x;
-      chin.rotation.y = _scrollLook.y;
-      chin.rotation.z = _scrollLook.z;
+      chin.rotation.x += _scrollLook.x + _idleDrift.x;
+      chin.rotation.y = _scrollLook.y + _idleDrift.y;
+      chin.rotation.z = _scrollLook.z + _idleDrift.z;
     }
   }
 }
@@ -2750,10 +2746,11 @@ function updateCraftLines() {
   });
 }
 
-// Light mode (temporary switch, sceneTheme.js). The head shows its bake in a pale room (headLook.uLight, in its
-// materials' shaders), the room turns pale (the background's uLight), the grade that warms and darkens the dark
-// scene steps aside, the eyes glow a warm white instead of blue, and the type in the scene turns to ink. The room
-// goes first and the head follows (sceneTheme.js), each from its own eased share of the change.
+// Light mode (temporary switch, sceneTheme.js). The head turns into its light theme as Blender baked it (headLook,
+// headThemeMeshes), the room turns pale (the background's uLight), the grade that warms and darkens the dark scene
+// steps aside, the eyes and collar take the theme's colours, and the type in the scene turns to ink. The room goes
+// first and the head follows (sceneTheme.js), each from its own eased share of the change.
+const LIGHT_THEME = headThemes.light;
 function loadLightMaps() {
   const loader = new THREE.TextureLoader();
   const one = (url, key) => new Promise((resolve, reject) => loader.load(url, (tex) => {
@@ -2763,7 +2760,31 @@ function loadLightMaps() {
     try { renderer.initTexture(tex); } catch {} // uploaded now, not on the first frame of the change
     resolve();
   }, undefined, reject));
-  return Promise.all([one(faceLightUrl, 'Face'), one(hairLightUrl, 'Hair'), one(sweaterLightUrl, 'Sweater')]);
+  if (LIGHT_THEME.eye) THEME.eyeLight.set(LIGHT_THEME.eye);
+  if (LIGHT_THEME.black) THEME.blackLight.set(LIGHT_THEME.black);
+  return Promise.all(Object.entries(LIGHT_THEME.maps).map(([key, url]) => one(url, key))).then(() => {
+    // The finished change draws the head unlit: the bake as it is (the texel, untouched, as in patchHeadMaterial).
+    for (const h of headThemeMeshes) {
+      if (h.baked || !headLook.maps[h.key]) continue;
+      // The GLB's UVs are quantized (gltfpack): its own textures carry the transform that undoes it, which a bake
+      // shown on its own needs too. (Blended in, the lit material's UVs already have it.)
+      const tex = headLook.maps[h.key].value.clone();
+      const own = h.lit.map;
+      if (own) {
+        tex.offset.copy(own.offset); tex.repeat.copy(own.repeat);
+        tex.rotation = own.rotation; tex.center.copy(own.center);
+      }
+      tex.needsUpdate = true;
+      h.baked = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, fog: h.lit.fog, side: h.lit.side });
+    }
+    // Compile the unlit programs now, so the swap at the end of the change doesn't stall a frame.
+    try {
+      for (const h of headThemeMeshes) if (h.baked) h.mesh.material = h.baked;
+      renderer.compile(scene, camera);
+    } catch {} finally {
+      for (const h of headThemeMeshes) h.mesh.material = h.lit;
+    }
+  });
 }
 const sceneTheme = createSceneTheme({ prepare: loadLightMaps, reducedMotion: PREFERS_REDUCED_MOTION });
 const THEME = {
@@ -2818,7 +2839,12 @@ function applySceneTheme(room, head) {
   updateSaturationForScroll(0);
   brightnessContrastEffect.brightness = -0.07 * (1 - room);
   brightnessContrastEffect.contrast = 0.07 * (1 - room);
-  headLook.uLight.value = head;
+  headLook.uTheme.value = head;
+  // All the way into the theme: the unlit bake; on the way, the lit head blending to it.
+  for (const h of headThemeMeshes) {
+    const want = head >= 1 && h.baked ? h.baked : h.lit;
+    if (h.mesh.material !== want) h.mesh.material = want;
+  }
   blackMaterial.color.copy(THEME.blackDark).lerp(THEME.blackLight, head);
   for (const m of eyeMeshes) if (m.material && m.material.emissive) m.material.emissive.copy(THEME.eyeDark).lerp(THEME.eyeLight, head);
   craftLines.setInk(room);
@@ -3016,12 +3042,17 @@ function animate() {
     // Eye lasers (experiment): returns how much the eyes should brighten while they fire.
     const laserBoost = eyeLasers.update(delta);
 
+    // Expressions (no blinks while the lasers fire).
+    if (headExpressions) headExpressions.update(delta, { eyesBusy: laserBoost > 0.02 });
+
     // Update eye intensity with scroll-based reduction
     if (eyeMeshes.length > 0) {
       // Apply eye intensity reduction only in final section (scroll progress > 0.5)
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3); // Reduce to 70% when fully scrolled
-      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * (1 + 1.6 * laserBoost) * (1 - (1 - THEME.eyeGlow) * _themeHead);
+      // The glow swells a little with each breath (in with the inhale), once breathing has begun.
+      const breathGlow = allowBreathing && !_reduceMotionMQ?.matches ? 1 + 0.05 * Math.sin(_breathPhase) * _chinGain : 1;
+      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * breathGlow * (1 + 1.6 * laserBoost) * (1 - (1 - THEME.eyeGlow) * _themeHead);
       
       eyeMeshes.forEach(m => {
           if (m.material && m.material.emissiveIntensity !== undefined) {
@@ -3400,6 +3431,7 @@ async function startStartupSequence(){
   window.__startupDone = true;
   window.dispatchEvent(new Event('portfolio:startup-done'));
   sceneTheme.show(); // light mode's temporary switch
+  if (headExpressions) headExpressions.start();
   
 
   // Apply scroll-based wind speed if we're in the final section
