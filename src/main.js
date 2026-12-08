@@ -3124,9 +3124,14 @@ function animate() {
   renderer.autoClear = true;
   animate._depthOverrideOld = scene.overrideMaterial;
   scene.overrideMaterial = animate._depthMat;
+  // Light mode's floor is a veil of colour, not a surface: with the depth material it would stand in front of
+  // everything over the bottom third, and the glass and the scene's type would stop at its top edge.
+  const fogShown = !!(_lightFog && _lightFog.visible);
+  if (fogShown) _lightFog.visible = false;
   renderer.setRenderTarget(animate._depthRT);
   renderer.clear();
   renderer.render(scene, camera);
+  if (fogShown) _lightFog.visible = true;
   scene.overrideMaterial = animate._depthOverrideOld;
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
