@@ -63,13 +63,20 @@
     <div class="custom-cursor__circle"></div>
 </div>
 
-<!-- Phones: blurred, darkened top edge so the 3D scene doesn't end in a hard line under the status bar -->
-<div class="top-edge-fade" aria-hidden="true">
-    <div class="top-edge-fade__blur top-edge-fade__blur--1"></div>
-    <div class="top-edge-fade__blur top-edge-fade__blur--2"></div>
-    <div class="top-edge-fade__blur top-edge-fade__blur--3"></div>
-    <div class="top-edge-fade__tint"></div>
+<!-- Touch devices: at the top and bottom edges the scene fades, blurred, into a colour that Safari carries on
+     under its status bar and toolbar (screenEdges.js picks the colours) -->
+<div class="screen-edge screen-edge--top" aria-hidden="true">
+    <div class="screen-edge__blur screen-edge__blur--1"></div>
+    <div class="screen-edge__blur screen-edge__blur--2"></div>
+    <div class="screen-edge__blur screen-edge__blur--3"></div>
 </div>
+<div class="screen-edge__tint screen-edge__tint--top" aria-hidden="true"></div>
+<div class="screen-edge screen-edge--bottom" aria-hidden="true">
+    <div class="screen-edge__blur screen-edge__blur--1"></div>
+    <div class="screen-edge__blur screen-edge__blur--2"></div>
+    <div class="screen-edge__blur screen-edge__blur--3"></div>
+</div>
+<div class="screen-edge__tint screen-edge__tint--bottom" aria-hidden="true"></div>
 
 <div id="head-container">
     <canvas id="artboard"></canvas>

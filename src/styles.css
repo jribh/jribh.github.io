@@ -4439,70 +4439,93 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .bottom-bar__left { display: none !important; }
 }
 
-/* ===== Phone top edge =====
-   On phones the fixed 3D canvas meets the status bar / notch in a hard line. This strip sits above the
-   page content (z 5) and below the nav (1000) and overlays: stacked blur bands get stronger towards the
-   top, and a tint fades into the page colour so it joins the status bar area seamlessly. */
-.top-edge-fade { display: none; }
+/* ===== Screen edges (touch devices) =====
+   iOS 26 Safari clips the fixed canvas to the area its status bar and toolbar leave clear, and fills the area under
+   them with a colour of its own. At each edge the scene fades, blurring more towards the edge, into a colour
+   (.screen-edge__tint), and Safari carries that colour on under its bar: it takes the bar's colour from the background
+   colour of a full-width fixed element at the edge. The tint is that element (its fade is a mask, so its background
+   colour stays solid for Safari to read). screenEdges.js sets each edge's colour from the scene's own edge, as it
+   looks there: dark mode's black sweater at the bottom, light mode's ivory top. Above the copy (z 5), below the nav. */
+.screen-edge,
+.screen-edge__tint { display: none; }
 /* Under a project its blur layers would still cost GPU memory. */
-body.project-overlay-open .top-edge-fade { display: none !important; }
+body.project-overlay-open .screen-edge,
+body.project-overlay-open .screen-edge__tint { display: none !important; }
+/* screenEdges.js gives the body the top edge's colour; a project keeps the page's own. */
+body.project-overlay-open { background-color: var(--bg-canvas) !important; }
 
-@media (width <= 768px) and (hover: none) and (pointer: coarse) {
-    .top-edge-fade {
+@media (hover: none) and (pointer: coarse) {
+    .screen-edge,
+    .screen-edge__tint {
         display: block;
         position: fixed;
-        top: 0;
         left: 0;
         right: 0;
-        height: calc(env(safe-area-inset-top, 0px) + 112px);
-        z-index: 6;
         pointer-events: none;
     }
-    /* iOS 26 Safari draws the page behind the status bar, above the top of the viewport, where this fixed
-       strip used to end: content showed through there. A solid block in the page colour covers that area
-       and touches the top edge, which is also where Safari takes the status bar's colour from. */
-    .top-edge-fade::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: calc(100% - 1px);
-        height: 240px;
+    .screen-edge { z-index: 6; }
+    .screen-edge__tint {
+        z-index: 7;
         background-color: var(--bg-canvas);
+        transition: background-color 600ms ease;
     }
-    .top-edge-fade__blur,
-    .top-edge-fade__tint {
+    .screen-edge--top,
+    .screen-edge__tint--top {
+        top: 0;
+        height: calc(env(safe-area-inset-top, 0px) + 112px);
+    }
+    .screen-edge--bottom,
+    .screen-edge__tint--bottom {
+        bottom: 0;
+        height: calc(env(safe-area-inset-bottom, 0px) + 120px);
+    }
+    .screen-edge__blur {
         position: absolute;
         inset: 0;
     }
-    .top-edge-fade__blur--1 {
+    .screen-edge--top .screen-edge__blur--1 {
         -webkit-backdrop-filter: blur(2px);
         backdrop-filter: blur(2px);
         -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
         mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
     }
-    .top-edge-fade__blur--2 {
+    .screen-edge--top .screen-edge__blur--2 {
         -webkit-backdrop-filter: blur(6px);
         backdrop-filter: blur(6px);
         -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
         mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
     }
-    .top-edge-fade__blur--3 {
+    .screen-edge--top .screen-edge__blur--3 {
         -webkit-backdrop-filter: blur(14px);
         backdrop-filter: blur(14px);
         -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
         mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
     }
-    .top-edge-fade__tint {
-        background: linear-gradient(
-            to bottom,
-            var(--bg-canvas) 0%,
-            rgb(6 6 7 / 0.85) 18%,
-            rgb(6 6 7 / 0.55) 40%,
-            rgb(6 6 7 / 0.22) 65%,
-            rgb(6 6 7 / 0.06) 85%,
-            rgb(6 6 7 / 0) 100%
-        );
+    .screen-edge--bottom .screen-edge__blur--1 {
+        -webkit-backdrop-filter: blur(2px);
+        backdrop-filter: blur(2px);
+        -webkit-mask-image: linear-gradient(to top, #000 0%, #000 55%, transparent 100%);
+        mask-image: linear-gradient(to top, #000 0%, #000 55%, transparent 100%);
+    }
+    .screen-edge--bottom .screen-edge__blur--2 {
+        -webkit-backdrop-filter: blur(6px);
+        backdrop-filter: blur(6px);
+        -webkit-mask-image: linear-gradient(to top, #000 0%, #000 35%, transparent 75%);
+        mask-image: linear-gradient(to top, #000 0%, #000 35%, transparent 75%);
+    }
+    .screen-edge--bottom .screen-edge__blur--3 {
+        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(14px);
+        -webkit-mask-image: linear-gradient(to top, #000 0%, #000 15%, transparent 50%);
+        mask-image: linear-gradient(to top, #000 0%, #000 15%, transparent 50%);
+    }
+    .screen-edge__tint--top {
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.85) 18%, rgb(0 0 0 / 0.55) 40%, rgb(0 0 0 / 0.22) 65%, rgb(0 0 0 / 0.06) 85%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.85) 18%, rgb(0 0 0 / 0.55) 40%, rgb(0 0 0 / 0.22) 65%, rgb(0 0 0 / 0.06) 85%, transparent 100%);
+    }
+    .screen-edge__tint--bottom {
+        -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.85) 18%, rgb(0 0 0 / 0.55) 40%, rgb(0 0 0 / 0.22) 65%, rgb(0 0 0 / 0.06) 85%, transparent 100%);
+        mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.85) 18%, rgb(0 0 0 / 0.55) 40%, rgb(0 0 0 / 0.22) 65%, rgb(0 0 0 / 0.06) 85%, transparent 100%);
     }
 }
 
@@ -4574,7 +4597,7 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
     .content-section[data-section="2"] .pretty-svg {
         height: min(62vw, 27svh, 26em);
     }
-    /* Centred on the screen, so EYE CANDY clears the frosted band along the top (.top-edge-fade). */
+    /* Centred on the screen, so EYE CANDY clears the frosted band along the top (.screen-edge--top). */
     .content-section[data-section="2"] > .section-content {
         flex-direction: column;
         justify-content: center;
@@ -4788,12 +4811,6 @@ html.theme-light:not(.scene-veiled) .site-rail__halo { border-color: rgb(22 22 2
 @media (width <= 768px) {
     html.theme-light:not(.scene-veiled) .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
 }
-@media (width <= 768px) and (hover: none) and (pointer: coarse) {
-    html.theme-light .top-edge-fade::before { background-color: #EEE7DE; }
-    html.theme-light .top-edge-fade__tint {
-        background: linear-gradient(to bottom, #EEE7DE 0%, rgb(238 231 222 / 0.85) 18%, rgb(238 231 222 / 0.55) 40%, rgb(238 231 222 / 0.22) 65%, rgb(238 231 222 / 0.06) 85%, rgb(238 231 222 / 0) 100%);
-    }
-}
 /* While the theme changes, these follow it over the same time (sceneTheme.js adds .theme-anim). */
 html.theme-anim .theme-switch,
 html.theme-anim .navbar__link,
@@ -4810,8 +4827,6 @@ html.theme-anim .site-rail__line,
 html.theme-anim .site-rail__progress,
 html.theme-anim .site-rail__label,
 html.theme-anim .site-rail__dot,
-html.theme-anim .site-rail__halo,
-html.theme-anim .top-edge-fade::before,
-html.theme-anim .top-edge-fade__tint {
+html.theme-anim .site-rail__halo {
     transition: color 1.2s ease, filter 1.2s ease, background 1.2s ease, background-color 1.2s ease, border-color 1.2s ease, stroke 1.2s ease, opacity 0.4s ease !important;
 }

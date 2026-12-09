@@ -14,6 +14,7 @@ import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { createHeadExpressions } from './headExpressions.js';
+import { createScreenEdges } from './screenEdges.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
@@ -265,6 +266,9 @@ function tryStartStartupSequence() {
 theCanvas.style.overflow = "hidden";
 theCanvas.style.left = '0';
 theCanvas.style.position = 'fixed';
+// Touch devices: the colours the scene fades into at the screen's top and bottom edges, which Safari carries on under
+// its bars (screenEdges.js), read from the scene's edges after a frame (animate()).
+const screenEdges = createScreenEdges(theCanvas, { enabled: IS_TOUCH_DEVICE });
 
 // No multisampling on the canvas: everything reaches it through the post-processing chain, whose last pass is one
 // full-screen quad, so a multisampled screen buffer only cost a resolve of every pixel, every frame (SMAA does the
@@ -381,7 +385,7 @@ function updateBottomCoverPlane(coverHeight){
 }
 
 // Phones get a darker background: a dimmer blue top, softer glows and a fade to the page colour at the
-// top of the frame, so the CSS top-edge fade (.top-edge-fade) under the status bar isn't a sudden change.
+// top of the frame, so the CSS fade at the top edge (.screen-edge--top) isn't a sudden change.
 // Same breakpoint as that CSS: touch devices up to 768px wide.
 function useDarkPhoneBackground() {
   if (!IS_TOUCH_DEVICE) return false;
@@ -3263,6 +3267,7 @@ function animate() {
 
   // Post stack
   composer.render();
+  screenEdges.capture();
 
   // Glow blobs removed
 

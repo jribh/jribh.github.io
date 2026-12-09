@@ -72,6 +72,6 @@ export async function runPageTransition({ prepare, swap, color }) {
   await tween(slats, { scaleX: 0, duration: dur + 0.08, ease: 'power2.out', stagger: { each } });
   layer.style.visibility = 'hidden';
   // Out of the page when idle: iOS 26 Safari colours the status bar area from the topmost fixed element at
-  // the top edge, and this full-screen layer would win over the home page's top fade (.top-edge-fade).
+  // the top edge, and this full-screen layer would win over the home page's top edge (.screen-edge__tint--top).
   layer.style.display = 'none';
 }
