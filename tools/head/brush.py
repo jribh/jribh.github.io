@@ -1,0 +1,579 @@
+"""The brush UVs of the face and the hair: a second UV layer ('Brush'), which the site's brushed metal reads in place
+of each mesh's own UVs, so its streaks follow each surface rather than one direction across the whole mesh.
+
+    blender -b blender_head/head_v2.blend --python tools/head/brush.py   (writes the layers and saves, to look at them)
+
+export.py makes the layers afresh on every build, so they always match the geometry; nothing else needs them.
+Streaks run along U (lines of constant V), in units of the model (rescaled into the texture's 0-1 square, see the
+end). UVs are set at the vertices and run straight across each triangle, so a layout must be smooth at the scale of
+the triangles, or its streaks zigzag from one to the next (as a distance computed at each vertex did).
+On the face, each surface (faces joined across smooth edges, so its border is creases, where the vertices are split
+anyway) is laid out on its own; on the hair, each UV island (a strip of a strand, cut at its creases):
+- A strip (one border, long for its area: length squared over area above STRIP; and narrow: mean width at most
+  STRIP_WIDTH, HAIR_STRIP_WIDTH on the hair) runs along its length. Its two ends are the two points of its border
+  farthest apart over the surface; the border between them is its two long sides.
+  On the face, the streaks follow the strip's flow: the direction of its two long sides held along them (each
+  smoothed a little), blended across the strip as a harmonic field, so a strip that curves (the muscles beside the
+  lips, the bands under the eyes) streaks along its curve and one whose sides draw apart fans out between them. The
+  caps round its ends are left free, so the streaks don't turn to follow them. A strip with corners may run another
+  way: of every pair of runs of its border between corners (each pair longer than what is left, the caps), the one
+  whose flow bends least is taken, so a wedge runs from its point and fans out (the cheekbone's lower facet). U and V
+  are solved on the mesh itself (flow_field): the values at the vertices whose gradients, triangle by triangle, best
+  match the flow. A straight strip that runs upright (the nose's sides) takes the upright layout (below) instead, so
+  its streaks run on into its neighbours'.
+  On the hair, V is harmonic across the strip (0 on one side, 1 on the other, free near the ends), so the streaks
+  follow the strand's both sides and bend with it; U is the distance from one end.
+- A ring (two borders: the band round the chin) runs round: V is harmonic from the inner border to the outer.
+- A small facet longer than it is wide (AXIS, AXIS_AREA: the brow plates' faces), flat or, lying sideways, gently
+  curved (AXIS_BULGE: the lower lip's), runs straight along its long axis.
+- Anything else on the face (the forehead, the nose, broad planes) streaks upright: U is height and V the angle round
+  the head times the surface's distance from its axis. Anything else on the hair keeps its own UVs (whose U already
+  runs along the strand), scaled to model units.
+V is scaled so that its streaks keep one spacing on average over each surface. The texture tiles, so the surfaces'
+layouts may overlap: each is moved by a random offset, which also sets neighbouring surfaces' streaks apart.
+"""
+import bpy, bmesh, math, heapq, random
+import numpy as np
+from mathutils import Vector
+
+LAYER = 'Brush'
+UNITS = 64.0       # model units across the layer's 0-1 square (main.js BRUSH_UV_UNITS)
+STRIP = 5.0        # length squared over area above which a surface is a strip
+STRIP_WIDTH = 1.3  # and its mean width (area over length, model units) at most this
+HAIR_STRIP_WIDTH = 4.0  # the same for the hair's strips
+AXIS = 1.6         # a flat surface this many times longer than wide (spread along its axes) streaks along its length
+AXIS_AREA = 4.0    # if no larger than this (model units squared)
+AXIS_BULGE = 0.25  # and flat (bulging less than 0.1 of its size), or bulging less than this and lying sideways
+MAX_SOLVE = 1500   # vertices: a larger surface is laid out upright (no harmonic solve)
+CAP = 0.5          # border points within this many strip widths of an end are free (not on either side)
+MIRROR_X = -0.48   # the face's middle; the head's upright axis passes through it
+
+
+def uv_islands(bm, uvl):
+    """Faces joined across edges whose two sides share UVs (the hair's strips, cut at its creases)."""
+    def at(f, v):
+        return next(l for l in f.loops if l.vert is v)
+    seen, out = set(), []
+    for f in bm.faces:
+        if f in seen:
+            continue
+        comp, stack = [], [f]; seen.add(f)
+        while stack:
+            x = stack.pop(); comp.append(x)
+            for e in x.edges:
+                for g in e.link_faces:
+                    if g in seen or g is x:
+                        continue
+                    if all((at(x, v)[uvl].uv - at(g, v)[uvl].uv).length < 1e-6 for v in e.verts):
+                        seen.add(g); stack.append(g)
+        out.append(comp)
+    return out
+
+
+def smooth_line(pts, width, step=0.05):
+    """The polyline through pts, resampled every step, smoothed over about the strip's width (ends held; a bend
+    much tighter than the strip is wide folds the streaks inside it) and run on past each end by 3 widths along its
+    end direction."""
+    passes = int(min(3000, 2 * (width / step) ** 2))
+    seg = np.linalg.norm(np.diff(pts, axis=0), axis=1)
+    s = np.concatenate([[0], np.cumsum(seg)])
+    if s[-1] < 1e-9:
+        return pts
+    t = np.linspace(0, s[-1], max(3, int(s[-1] / step) + 1))
+    q = np.stack([np.interp(t, s, pts[:, k]) for k in range(3)], 1)
+    for _ in range(passes):
+        q[1:-1] = 0.25 * q[:-2] + 0.5 * q[1:-1] + 0.25 * q[2:]
+    k = min(len(q) - 1, max(1, int(width / step)))
+    d0 = q[0] - q[k]; d1 = q[-1] - q[-1 - k]
+    d0 /= max(np.linalg.norm(d0), 1e-12); d1 /= max(np.linalg.norm(d1), 1e-12)
+    return np.concatenate([[q[0] + 3 * width * d0], q, [q[-1] + 3 * width * d1]])
+
+
+def regions(bm):
+    seen, out = set(), []
+    for f in bm.faces:
+        if f in seen:
+            continue
+        comp, stack = [], [f]; seen.add(f)
+        while stack:
+            x = stack.pop(); comp.append(x)
+            for e in x.edges:
+                if e.smooth and e.is_manifold:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g); stack.append(g)
+        out.append(comp)
+    return out
+
+
+def dijkstra(adj, src):
+    d = {s: 0.0 for s in src}
+    h = [(0.0, i) for i in src]
+    while h:
+        dv, v = heapq.heappop(h)
+        if dv > d.get(v, 1e30):
+            continue
+        for w, l in adj[v]:
+            nd = dv + l
+            if nd < d.get(w, 1e30):
+                d[w] = nd; heapq.heappush(h, (nd, w))
+    return d
+
+
+def border(faces):
+    fs = set(faces)
+    edges = [e for f in faces for e in f.edges if sum(1 for g in e.link_faces if g in fs) == 1]
+    edges = list(dict.fromkeys(edges))
+    at = {}
+    for e in edges:
+        for v in e.verts:
+            at.setdefault(v, []).append(e)
+    if any(len(x) != 2 for x in at.values()):
+        return None  # pinched: not simple loops
+    loops, used = [], set()
+    for e0 in edges:
+        if e0 in used:
+            continue
+        v = e0.verts[0]; loop = [v]; e = e0; used.add(e)
+        while True:
+            v = e.other_vert(v)
+            if v is loop[0]:
+                break
+            loop.append(v)
+            e = next(x for x in at[v] if x not in used); used.add(e)
+        loops.append(loop)
+    return loops
+
+
+def laplacian(n, tris, P):
+    """The mesh's Laplacian, with mean-value weights: always positive, and steady on the long thin triangles that fan
+    out across many of the face's surfaces (cotangent weights zigzagged there)."""
+    W = np.zeros((n, n))
+    for a, b, c in tris:
+        for i, j, k in ((a, b, c), (b, c, a), (c, a, b)):
+            # at corner i: the angle between edges to j and k; tan(angle/2) feeds both edges' weights
+            u, v = P[j] - P[i], P[k] - P[i]
+            lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+            if lu < 1e-9 or lv < 1e-9:
+                continue
+            ang = math.acos(max(-1.0, min(1.0, float(np.dot(u, v)) / (lu * lv))))
+            t = math.tan(ang / 2)
+            W[i, j] += t / lu; W[i, k] += t / lv
+    return np.diag(W.sum(1)) - W
+
+
+def harmonic(verts, tris, P, fixed, L=None):
+    """Values at verts (numbers or vectors), harmonic (laplacian()) with fixed: {index: value} held."""
+    n = len(verts)
+    if L is None:
+        L = laplacian(n, tris, P)
+    free = [i for i in range(n) if i not in fixed]
+    x = np.zeros((n,) + np.shape(next(iter(fixed.values()))))  # (values may be vectors: each part solved alike)
+    for i, val in fixed.items():
+        x[i] = val
+    if free:
+        fi = np.array(free); ki = np.array(list(fixed))
+        A = L[np.ix_(fi, fi)] + 1e-9 * np.eye(len(fi))
+        rhs = -L[np.ix_(fi, ki)] @ x[ki]
+        x[fi] = np.linalg.solve(A, rhs)
+    return x
+
+
+def mean_gradient(tris, P, f):
+    tot, area = 0.0, 0.0
+    for a, b, c in tris:
+        n = np.cross(P[b] - P[a], P[c] - P[a])
+        A2 = np.linalg.norm(n)
+        if A2 < 1e-12:
+            continue
+        n /= A2
+        g = (f[a] * np.cross(n, P[c] - P[b]) + f[b] * np.cross(n, P[a] - P[c]) + f[c] * np.cross(n, P[b] - P[a])) / A2
+        tot += np.linalg.norm(g) * A2 / 2; area += A2 / 2
+    return tot / max(area, 1e-12)
+
+
+# The face's strips, along their flow (flow_field):
+FLOW_SMOOTH = 0.5   # the sides are smoothed over this many strip widths (their steps between vertices)
+FLOW_CAP = 1.0     # strip widths round each end left free in the flow (the cap turns across the strip)
+CORNER = 45.0      # degrees: a border turning more than this is a corner (where a strip's side may end)
+CORNER_SPAN = 0.5  # strip widths either side over which a turn is measured
+FLOW_ALIGN = 20.0  # in the flow layout, how much more a streak turned off the flow costs than uneven spacing
+
+
+def side_vectors(P, sides, width):
+    """{vertex: unit direction} along each side (a run of border vertices, all running the same way: from one end
+    to the other), each smoothed over FLOW_SMOOTH strip widths. A vertex on both (a wedge's point) takes their mean."""
+    vec = {}
+    for sd in sides:
+        if len(sd) < 2 or np.linalg.norm(P[sd[-1]] - P[sd[0]]) < 1e-9:
+            continue
+        line = smooth_line(P[sd], FLOW_SMOOTH * width)
+        seg = line[1:] - line[:-1]; mid = 0.5 * (line[1:] + line[:-1])
+        for i in sd:
+            t = seg[int(((mid - P[i]) ** 2).sum(1).argmin())]
+            vec[i] = vec.get(i, 0) + t / max(np.linalg.norm(t), 1e-12)
+    return {i: t / max(np.linalg.norm(t), 1e-12) for i, t in vec.items()}
+
+
+def corners(P, lp, width):
+    """Positions in the border loop lp where it turns more than CORNER degrees (measured over CORNER_SPAN strip
+    widths either side, so a ragged edge has none), one per turn."""
+    m = len(lp)
+    Q = P[lp]
+    seg = np.linalg.norm(np.roll(Q, -1, 0) - Q, axis=1)
+    span = CORNER_SPAN * width
+    turn = np.zeros(m)
+    for k in range(m):
+        b, d = k, 0.0
+        while d < span and (k - b) < m - 1:
+            b -= 1; d += seg[b % m]
+        f, d = k, 0.0
+        while d < span and (f - k) < m - 1:
+            d += seg[f % m]; f += 1
+        u, v = Q[k] - Q[b % m], Q[f % m] - Q[k]
+        lu, lv = np.linalg.norm(u), np.linalg.norm(v)
+        if lu > 1e-9 and lv > 1e-9:
+            turn[k] = math.degrees(math.acos(max(-1.0, min(1.0, float(u @ v) / (lu * lv)))))
+    out = []
+    for k in np.argsort(-turn):
+        if turn[k] < CORNER:
+            break
+        if all(min(abs(k - c), m - abs(k - c)) > 2 and not near_arc(seg, k, c, span) for c in out):
+            out.append(int(k))
+    return sorted(out), seg
+
+
+def near_arc(seg, a, b, span):
+    """Whether positions a and b of a loop (seg: its steps' lengths) are less than span apart along it."""
+    m = len(seg)
+    lo, hi = min(a, b), max(a, b)
+    return min(seg[lo:hi].sum(), seg.sum() - seg[lo:hi].sum()) < span
+
+
+def flow_choices(P, lp, width):
+    """The ways a strip with corners can run: two caps (a corner, or a run of the border between two corners) and the
+    two sides between them, together at least 1.5 times as long as the caps. Yields (side 1, side 2) as vertex runs
+    from one cap to the other."""
+    cs, seg = corners(P, lp, width)
+    m, k = len(lp), len(cs)
+    if k < 3 or k > 6:
+        return
+    done = set()
+    arc = lambda a, b: seg[np.arange(a, a + (b - a) % m) % m].sum()  # from position a to b, forwards
+    run = lambda a, b: [lp[t % m] for t in range(a, a + (b - a) % m + 1)]
+    for a0 in range(k):
+        for na in range(k):
+            for s1 in range(1, k):
+                for nb in range(k):
+                    a1, b0, b1 = a0 + na, a0 + na + s1, a0 + na + s1 + nb
+                    if b1 >= a0 + k:  # side 2 needs at least one step
+                        continue
+                    A0, A1, B0, B1 = (cs[t % k] for t in (a0, a1, b0, b1))
+                    key = frozenset(((A0, A1), (B0, B1)))
+                    if key in done:
+                        continue
+                    done.add(key)
+                    caps = arc(A0, A1) + arc(B0, B1)
+                    if arc(A1, B0) + arc(B1, A0) < 1.5 * caps:
+                        continue
+                    yield run(A1, B0), run(B1, A0)[::-1]
+
+
+def flow_energy(L, vec, n):
+    """How much a flow (unit vectors per vertex, harmonic from vec) bends: sum over the mesh's edges of the squared
+    change of direction, weighted as the Laplacian weighs them."""
+    d = vec / np.maximum(np.linalg.norm(vec, axis=1, keepdims=True), 1e-9)
+    W = -L.copy(); np.fill_diagonal(W, 0)
+    i, j = np.nonzero(np.triu(W))
+    return float((W[i, j] * ((d[i] - d[j]) ** 2).sum(1)).sum())
+
+
+def flow_tangents(verts, tris, P, lp, side_a, side_b, width, free):
+    """The flow of a strip, per vertex: on its two long sides, their direction, and inside, the harmonic blend of
+    those (a smooth field that bends only as the sides do). The sides are side_a and side_b (between the two points
+    farthest apart, leaving the caps round them free: free(i)), or, for a strip with corners (a wedge), whichever
+    two runs of its border between corners make the flow bend least: so a wedge fans out from its point."""
+    n = len(verts)
+    L = laplacian(n, tris, P)
+    held = [[i for i in side_a if not free(i)], [i for i in side_b[::-1] if not free(i)]]
+    if len(side_vectors(P, held, width)) < 3:
+        held = [side_a, side_b[::-1]]  # a strip too small to leave its caps free
+    best = None
+    for sides in [held] + [list(o) for o in flow_choices(P, lp, width)]:
+        vec = side_vectors(P, sides, width)
+        if len(vec) < 3:
+            continue
+        f = harmonic(verts, tris, P, vec, L)
+        e = flow_energy(L, f, n)
+        if best is None or e < best[0] - 1e-9:
+            best = (e, f)
+    return None if best is None else best[1]
+
+
+def main_edge(P, side_a, side_b, width):
+    """The direction at x of a strip's main edge (its longer side, smoothed over its width), at the edge's nearest
+    point: what decides whether the strip runs upright."""
+    arc = lambda sd: sum(np.linalg.norm(P[sd[i + 1]] - P[sd[i]]) for i in range(len(sd) - 1))
+    edge = smooth_line(P[side_a if arc(side_a) >= arc(side_b) else side_b], width)
+    seg, mid = edge[1:] - edge[:-1], 0.5 * (edge[1:] + edge[:-1])
+    return lambda x: seg[int(((mid - x) ** 2).sum(1).argmin())]
+
+
+def straight(P, side_a, side_b, width):
+    """Whether a strip's long sides each keep one direction (smoothed over STRAIGHT_SMOOTH widths, within STRAIGHT degrees of
+    their mean everywhere): a strip that curves (the muscles beside the lips) is not, a wedge (the nose's bridge) is."""
+    for sd in (side_a, side_b):
+        l = smooth_line(P[sd], STRAIGHT_SMOOTH * width)[1:-1]  # (not its run-on past the ends)
+        seg = l[1:] - l[:-1]; ls = np.linalg.norm(seg, axis=1)
+        s_ = np.concatenate([[0], np.cumsum(ls)])[:-1]
+        keep = (s_ > END * width) & (s_ < s_[-1] + ls[-1] - END * width)  # nor round the ends' corners
+        seg, ls = seg[keep], ls[keep]
+        if not (ls > 1e-9).any():
+            return False
+        t = seg[ls > 1e-9] / ls[ls > 1e-9, None]
+        m = seg.sum(0); m /= max(np.linalg.norm(m), 1e-12)
+        if float((t @ m).min()) < math.cos(math.radians(STRAIGHT)):
+            return False
+    return True
+
+
+def flow_field(P, tris, flow):
+    """U and V for a strip whose streaks should run along flow (a vector per vertex): the values at the vertices whose gradients,
+    triangle by triangle (as the GPU interpolates them), best match it: V's gradient across the flow and U's along
+    it, a streak turned off the flow costing FLOW_ALIGN times more than uneven spacing. Solved on the mesh itself,
+    so its streaks bend with the flow and can't zigzag from one triangle to the next. Returns u, v (V's gradient
+    averages 1: model units), or None."""
+    n = len(P)
+    KU = np.zeros((n, n)); KV = np.zeros((n, n)); bu = np.zeros(n); bv = np.zeros(n)
+    wsum = 0.0
+    for a, b, c in tris:
+        nr = np.cross(P[b] - P[a], P[c] - P[a]); A2 = np.linalg.norm(nr)
+        if A2 < 1e-10:
+            continue
+        nr /= A2
+        d = flow[a] + flow[b] + flow[c]; d = d - nr * np.dot(d, nr); ld = np.linalg.norm(d)
+        if ld < 1e-9:
+            continue
+        d /= ld; m = np.cross(nr, d)
+        G = np.stack([np.cross(nr, P[c] - P[b]), np.cross(nr, P[a] - P[c]), np.cross(nr, P[b] - P[a])], 1) / A2
+        gd, gm = d @ G, m @ G  # the gradient's part along the flow and across it, per vertex value
+        w = A2 / 2; wsum += w; ix = [a, b, c]
+        KV[np.ix_(ix, ix)] += w * (FLOW_ALIGN * np.outer(gd, gd) + np.outer(gm, gm)); bv[ix] += w * gm
+        KU[np.ix_(ix, ix)] += w * (FLOW_ALIGN * np.outer(gm, gm) + np.outer(gd, gd)); bu[ix] += w * gd
+    if wsum <= 0:
+        return None
+    out = []
+    for K, bb in ((KU, bu), (KV, bv)):
+        K = K + 1e-9 * wsum * np.eye(n); K[0, :] = 0; K[0, 0] = 1; bb = bb.copy(); bb[0] = 0  # one value held
+        out.append(np.linalg.solve(K, bb))
+    u, v = out
+    g = mean_gradient(tris, P, v); gu = mean_gradient(tris, P, u)
+    if g < 1e-6 or gu < 1e-6:
+        return None
+    return u / gu, v / g
+
+
+STRAIGHT = 12.0      # degrees: a strip whose sides turn less than this is straight
+STRAIGHT_SMOOTH = 2.5  # strip widths the sides are smoothed over for that
+END = 1.5            # strip widths at each end of a side that the test leaves out (they turn round the end)
+UPRIGHT_ANGLE = 20.0  # degrees: a strip that runs this close to upright takes the upright layout
+KINDS = ('upright', 'strip', 'ring', 'axis', 'own', 'flow')  # (for debug)
+
+
+def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
+    """Per corner (u, v) for one surface, and its kind."""
+    verts = list(dict.fromkeys(v for f in faces for v in f.verts))
+    ix = {v: i for i, v in enumerate(verts)}
+    P = np.array([tuple(M @ v.co) for v in verts])
+    tris = [tuple(ix[l.vert] for l in t) for f in faces for t in tris_of[f]]
+    area = sum(f.calc_area() for f in faces) * abs(M.determinant()) ** (2 / 3)
+    adj = {i: [] for i in range(len(verts))}
+    fs = set(faces)
+    for e in {e for f in faces for e in f.edges}:
+        a, b = ix[e.verts[0]], ix[e.verts[1]]
+        l = float(np.linalg.norm(P[a] - P[b]))
+        adj[a].append((b, l)); adj[b].append((a, l))
+    loops = border(faces)
+    kind = 'upright'
+    if loops is not None and len(verts) <= MAX_SOLVE and area > 1e-6:
+        loops = [[ix[v] for v in lp] for lp in loops]
+        if len(loops) == 2 and not hair:
+            lens = [sum(np.linalg.norm(P[lp[i]] - P[lp[i - 1]]) for i in range(len(lp))) for lp in loops]
+            inner, outer = (loops[0], loops[1]) if lens[0] < lens[1] else (loops[1], loops[0])
+            fixed = {i: 0.0 for i in inner}; fixed.update({i: 1.0 for i in outer})
+            kind, start = 'ring', inner[0]
+        elif len(loops) == 1:
+            lp = loops[0]
+            d0 = dijkstra(adj, [lp[0]])
+            e1 = max(lp, key=lambda i: d0[i])
+            d1 = dijkstra(adj, [e1])
+            e2 = max(lp, key=lambda i: d1[i])
+            length = d1[e2]
+            if length * length / area > STRIP and area / length <= (HAIR_STRIP_WIDTH if hair else STRIP_WIDTH):
+                d2 = dijkstra(adj, [e2])
+                width = area / length
+                k = lp.index(e1); lp = lp[k:] + lp[:k]
+                j = lp.index(e2)
+                side_a, side_b = lp[:j + 1], lp[j:] + [lp[0]]
+                near = lambda i: min(d1[i], d2[i]) < CAP * width
+                if not hair:
+                    # A face strip: along its flow, its two long sides' direction blended across it (flow_field).
+                    # A straight one that runs upright (the nose's bridge) takes the upright layout instead, which
+                    # all such surfaces share, so their streaks run on across the creases between them.
+                    flow = flow_tangents(verts, tris, P, lp, side_a, side_b, width,
+                                         lambda i: min(d1[i], d2[i]) < FLOW_CAP * width)
+                    if straight(P, side_a, side_b, width) and (
+                            upright_share(P, tris, main_edge(P, side_a, side_b, width), axis)
+                            >= math.cos(math.radians(UPRIGHT_ANGLE))
+                            or long_upright(P, tris, axis)):
+                        return upright(faces, M, P, axis), 'upright'
+                    fl = flow_field(P, tris, flow) if flow is not None else None
+                    if fl is not None:
+                        u, v = fl
+                        return {l: (float(u[ix[l.vert]]), float(v[ix[l.vert]])) for f in faces for l in f.loops}, 'flow'
+                fixed = {i: 0.0 for i in side_a[1:-1] if not near(i)}
+                fixed.update({i: 1.0 for i in side_b[1:-1] if not near(i)})
+                if 0.0 in fixed.values() and 1.0 in fixed.values():
+                    kind, start = 'strip', e1
+    if kind != 'upright':
+        # V harmonic between the two sides (a curved strip, a band, a hair strand): streaks bend with the surface
+        # and never run out of its edges.
+        v = harmonic(verts, tris, P, fixed)
+        g = mean_gradient(tris, P, v)
+        if g > 1e-6:
+            u = dijkstra(adj, [start])
+            return {l: (u[ix[l.vert]], v[ix[l.vert]] / g) for f in faces for l in f.loops}, kind
+    if hair:
+        # A hair surface that isn't a plain strip keeps its own UVs (U runs along the strand, migrations/12), in
+        # model units.
+        a_uv = 0.0
+        for f in faces:
+            uv = [l[uvl].uv for l in f.loops]
+            for i in range(1, len(uv) - 1):
+                a_uv += abs((uv[i] - uv[0]).cross(uv[i + 1] - uv[0])) / 2
+        sc = math.sqrt(area / a_uv) if a_uv > 1e-12 else 1.0
+        return {l: (l[uvl].uv.x * sc, l[uvl].uv.y * sc) for f in faces for l in f.loops}, 'own'
+    # A small facet longer than it is wide (the brow plates' faces, the lower lip's): straight along its long axis.
+    if area <= AXIS_AREA:
+        w = np.zeros(len(verts))
+        for a_, b_, c_ in tris:
+            A_ = np.linalg.norm(np.cross(P[b_] - P[a_], P[c_] - P[a_])) / 6
+            w[[a_, b_, c_]] += A_
+        c0 = (P * w[:, None]).sum(0) / max(w.sum(), 1e-12)
+        Q = P - c0
+        nrm = sum((np.array(tuple(f.normal)) * f.calc_area() for f in faces), np.zeros(3))
+        nrm = np.array(M.to_3x3().inverted().transposed() @ Vector(nrm)); nrm /= max(np.linalg.norm(nrm), 1e-12)
+        bulge = float(np.abs(Q @ nrm).max()) / float(np.sqrt(area))
+        Qp = Q - np.outer(Q @ nrm, nrm)
+        ev, evec = np.linalg.eigh((Qp * w[:, None]).T @ Qp)
+        a1 = evec[:, -1]
+        # flat, or gently curved and lying sideways (the lower lip's facets: upright streaks would cross them)
+        if (bulge < 0.1 or bulge < AXIS_BULGE and abs(a1[2]) < 0.5) and ev[-1] > AXIS * AXIS * max(ev[-2], 1e-12):
+            a2 = np.cross(nrm, a1)
+            return {l: (float(Q[ix[l.vert]] @ a1), float(Q[ix[l.vert]] @ a2)) for f in faces for l in f.loops}, 'axis'
+    return upright(faces, M, P, axis), 'upright'
+
+
+def round_dir(x, axis):
+    """The way round the head's upright axis at x (horizontal). The upright layout's streaks run across it."""
+    d = np.array([-(x[1] - axis[1]), x[0] - axis[0], 0.0])
+    return d / max(np.linalg.norm(d), 1e-12)
+
+
+def long_upright(P, tris, axis):
+    """Whether the surface itself is long (AXIS times longer than wide) and runs upright: its length within
+    UPRIGHT_ANGLE of the plane through the head's axis (the nose's bridge leans forward, and is upright all the
+    same)."""
+    w = np.zeros(len(P))
+    for a, b, c in tris:
+        w[[a, b, c]] += np.linalg.norm(np.cross(P[b] - P[a], P[c] - P[a])) / 6
+    if w.sum() <= 0:
+        return False
+    c0 = (P * w[:, None]).sum(0) / w.sum()
+    Q = P - c0
+    ev, evec = np.linalg.eigh((Q * w[:, None]).T @ Q)
+    return (ev[-1] > AXIS * AXIS * max(ev[-2], 1e-12)
+            and abs(float(np.dot(evec[:, -1], round_dir(c0, axis)))) <= math.sin(math.radians(UPRIGHT_ANGLE)))
+
+
+def upright_share(P, tris, along, axis):
+    """How upright the streaks would run: the mean |cos| between along() and the upright layout's streaks, by area."""
+    tot = wsum = 0.0
+    for a, b, c in tris:
+        n = np.cross(P[b] - P[a], P[c] - P[a]); A2 = np.linalg.norm(n)
+        if A2 < 1e-10:
+            continue
+        n /= A2
+        x = (P[a] + P[b] + P[c]) / 3
+        up = np.cross(n, round_dir(x, axis)); lu = np.linalg.norm(up)
+        s_ = along(x); s_ = s_ - n * np.dot(s_, n); ls = np.linalg.norm(s_)
+        if lu < 0.3 or ls < 1e-9:
+            continue  # facing round the axis: no upright there
+        tot += abs(np.dot(up / lu, s_ / ls)) * A2; wsum += A2
+    return tot / wsum if wsum > 0 else 0.0
+
+
+def upright(faces, M, P, axis):
+    # Upright: height, and the angle round the head's axis (kept continuous across each face).
+    cx, cy = axis
+    r = float(np.mean(np.hypot(P[:, 0] - cx, P[:, 1] - cy)))
+    # angles from the surface's own middle, so one at the back of the head doesn't wrap round
+    th0 = math.atan2(float(P[:, 0].mean()) - cx, -(float(P[:, 1].mean()) - cy))
+    out = {}
+    for f in faces:
+        for l in f.loops:
+            p = M @ l.vert.co
+            t = (math.atan2(p.x - cx, -(p.y - cy)) - th0 + math.pi) % (2 * math.pi) - math.pi
+            out[l] = (p.z, r * (t + th0))
+    return out
+
+
+def apply(ob=None, seed=7, debug=None):
+    """Writes the layer on the face and the hair (or on ob alone). Returns UNITS."""
+    if ob is None:
+        for name in ('Face', 'Hair'):
+            apply(bpy.data.objects[name], seed, debug if name == 'Face' else None)
+        return UNITS
+    hair = ob.name == 'Hair'
+    me = ob.data
+    M = ob.matrix_world
+    bm = bmesh.new(); bm.from_mesh(me)
+    # before any loop is held: adding a layer moves them
+    bl = bm.loops.layers.uv.get(LAYER) or bm.loops.layers.uv.new(LAYER)
+    tris_of = {}
+    for t in bm.calc_loop_triangles():
+        tris_of.setdefault(t[0].face, []).append(t)
+    co = np.array([tuple(M @ v.co) for v in bm.verts])
+    axis = (MIRROR_X, float(co[:, 1].mean()))
+    layouts, kinds = [], {}
+    uvl = bm.loops.layers.uv['UVMap']
+    for faces in (uv_islands(bm, uvl) if hair else regions(bm)):
+        uv, kind = lay_out(faces, M, tris_of, axis, hair, uvl)
+        layouts.append(uv); kinds[kind] = kinds.get(kind, 0) + 1
+        if debug:
+            for f in faces:
+                debug[f.index] = KINDS.index(kind)
+    # Into the texture's square: one scale for all (UNITS model units across it), each surface at its own random
+    # place. The site reads the layer in model units, so UNITS is fixed (main.js BRUSH_UV_UNITS).
+    span = max(max(max(c[0] for c in uv.values()) - min(c[0] for c in uv.values()),
+                   max(c[1] for c in uv.values()) - min(c[1] for c in uv.values())) for uv in layouts)
+    if span > UNITS:
+        raise SystemExit('brush UVs: a surface spans %.1f model units, more than UNITS (%g)' % (span, UNITS))
+    k = 1.0 / UNITS
+    rnd = random.Random(seed)
+    for uv in layouts:
+        u0 = min(c[0] for c in uv.values()); v0 = min(c[1] for c in uv.values())
+        eu = (max(c[0] for c in uv.values()) - u0) * k; ev = (max(c[1] for c in uv.values()) - v0) * k
+        ou = rnd.uniform(0, 1 - eu); ov = rnd.uniform(0, 1 - ev)
+        for l, (u, v) in uv.items():
+            l[bl].uv = ((u - u0) * k + ou, (v - v0) * k + ov)
+    bm.to_mesh(me); bm.free()
+    me.uv_layers.active = me.uv_layers['UVMap']
+    me.uv_layers['UVMap'].active_render = True
+    print('brush UVs on %s: %s surfaces; widest %.1f model units of %g' % (
+        ob.name, ', '.join('%d %s' % (n, k_) for k_, n in sorted(kinds.items())), span, UNITS))
+    return UNITS
+
+if __name__ == '__main__':
+    apply()
+    bpy.ops.wm.save_mainfile()

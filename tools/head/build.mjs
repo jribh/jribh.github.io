@@ -45,7 +45,9 @@ run(blender, ['-b', '--factory-startup', blend, '--python-exit-code', '1',
 
 const packed = path.join(work, 'head_packed.glb');
 const gltfpack = createRequire(import.meta.url).resolve('gltfpack/cli.js');
-run(process.execPath, [gltfpack, '-i', path.join(work, 'head.gltf'), '-o', packed, '-cc', '-kn'], 'gltfpack');
+// -kv keeps the brush UVs (TEXCOORD_1 of the face and hair), which no texture uses. They share the material's
+// quantization (its KHR_texture_transform) with TEXCOORD_0, which main.js applies to them.
+run(process.execPath, [gltfpack, '-i', path.join(work, 'head.gltf'), '-o', packed, '-cc', '-kn', '-kv'], 'gltfpack');
 
 // The theme files beside the GLB (export.py writes them to blender_head/build/site/).
 const site = path.join(work, 'site');

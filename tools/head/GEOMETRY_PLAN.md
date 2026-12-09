@@ -42,6 +42,23 @@ Clean the head's geometry in Blender so light mode bakes with believable shadows
   - `migrations/13`: face bevel in the lighting (radius 0.12): light theme Bevel node, dark mode normal map.
   - Site: brushed-metal streaks on face and hair (desktop only), face normal map (desktop only).
   - Still there: a faint dashed outline on the brow plates in light mode.
+- **2026-12-09, after Jribh's review:**
+  - `migrations/14`: the bands beside the mouth had crease lines of a few long straight edges with 20-40 degree kinks. Their lines are subdivided as curves (four-point scheme, corners over 60 degrees kept): 37 points a side. The face bevel is taken out (`themes.py unbevel`): it baked dark outlines along the concave creases, worst in light mode. Shadow mask rebuilt, light rebaked (384 samples).
+  - `brush.py`: the brushed metal ran one way across the whole face, over its creases. The face now has brush UVs (TEXCOORD_1) per surface between creases: strips along their length (harmonic between their long sides), the eye bands round, small long facets along their axis, broad surfaces upright. Made at every export; gltfpack `-kv` keeps them.
+  - Site: streaks at one density in model units on face and hair (40 rows a unit, about one rendered pixel each on a desktop), high-passed so they stay fine lines, and stronger (colour 1.2, roughness 0.6).
+- **2026-12-09, Jribh's second review:**
+  - Brushed metal read too dark and patchy, some face strips' streaks flowed rather than running straight, it looked painted on, and on the big hair strands the streaks twisted out of the edges. Now: face strips run parallel to their main edge (signed distance from a smoothed copy of it); the hair has brush UVs too, each strip harmonic between its two sides; the streak texture carries its slope, which bends the normal (a bump 0.01 units deep) so the lights pick the streaks out; colour 0.3, roughness 0.25, no drift along the streaks.
+  - `migrations/15`: the throat notch under the chin read as wavy seams (its walls' outlines wobbled, the keyhole had a step at its waist, the walls carried short stepped folds). Its outlines are faired (corners over 45 degrees kept), its walls and floor relaxed, and the U below the jaw relaxed along its normals (folds over 10 degrees 22 -> 12); the authored corner normals turn with the surface. Moves at most 0.11 units. Shadow mask rebuilt, light rebaked (384 samples).
+- **2026-12-09, Jribh's third review:**
+  - The face's streaks still waved on some muscles (the nose's bridge, the muscles beside the mouth, the cheekbones). The cause was the layout, not the geometry: a distance computed at each vertex, which the GPU interpolates straight across each triangle, so on the large thin triangles the streaks zigzagged. Face strips are now polynomials of the position (degree 1, straight, unless the edge bends more than 12 degrees on average; then 2 or 3, with bends penalized), fitted by least squares to their main edge's direction (or to the harmonic field between both sides, for the C-shaped muscles round the mouth), their spacing evened by a monotone map. Strips that run upright (the bridge) take the upright layout, so the bridge's streaks run on into the nose's tip; the upright layout's angle no longer wraps round at the back of the head. No vertex moved.
+  - Brushed metal on the sweater was tried (level streaks from its height, coarser and subtle) and left out: matte and near-black under the bottom blur, it showed no streaks, and a sheen to catch them only showed the sweater's facets.
+- **2026-12-09, Jribh's fourth review:**
+  - The fitted streaks were straight but not parallel to every surface: on the C-shaped muscle beside the lips they fanned apart towards the top, on the cheekbone's lower muscle they bent upwards towards the bottom, and on the bands under the eyes they turned across the edge near the outer corner. Face strips now follow their flow (`flow_field` in `brush.py`): the direction of their two long sides, blended across the strip (as revised in the fifth review, below); U and V are the per-vertex values whose gradients, triangle by triangle, best match it (a streak off the flow costs 20 times uneven spacing). A strip still takes the upright layout if both its sides are straight (within 12 degrees, leaving out 1.5 widths at each end) and its main edge runs upright, so the nose's bridge and sides stay continuous; the curved muscle beside the lips used to pass for upright and no longer does. No vertex moved.
+  - Strength: the face's streaks 20% subtler and the hair's 20% bolder (`BRUSH` in `main.js` scales the depth, colour and roughness per material).
+- **2026-12-09, Jribh's fifth review:**
+  - The C-shaped muscle beside the mouth: the cheek's band and the upper lip's side were one smooth surface wrapping round the top of the fold, so the band's streaks turned down at the top instead of running on to the nose. `migrations/16` marks the edge from the fold's tip to the nose's wing sharp (it already folded 16 degrees, the most there), one each side, and splits its corner normals; no vertex moved. Shadow mask rebuilt, light rebaked (384 samples).
+  - The flow is now a harmonic field of the sides' directions (each side smoothed over half a strip width), with the caps round the ends left free: the caps' own direction had turned the streaks across the strip at its ends (the cheekbone's lower facet turned up at its point). A strip with corners may run another way: of every pair of runs of its border between corners (together 1.5 times the rest), the pair whose flow bends least is kept, so a wedge runs from its point and fans out.
+  - The lower lip's facets, too broad to be strips and gently curved, took the upright layout: streaks across their length. A small facet lying sideways (long axis under 60 degrees from level) may now bulge up to 0.25 of its size and still run along its axis.
 
 ## The problem
 
@@ -106,10 +123,10 @@ The failed attempt: a scripted one-segment bevel on about 9,000 crease edges. Da
 ## Limits
 
 - **Performance first:** no added runtime cost. `check.mjs` fails a mesh whose vertices grow more than 5% or triangles more than 60% over the model it replaces.
-- Head GLB hard cap 2,000,000 bytes (now 1,065,972). Light theme cap 700 KB (now 417 KB).
+- Head GLB hard cap 2,000,000 bytes (now 1,116,148). Light theme cap 700 KB (now 414 KB).
 - Keep the names the site needs (CLAUDE.md). Expression clips must not animate `Neck`, `Chin` or `Head`.
 - Jribh's rule: if a fix is not straightforward, revert it rather than iterate.
 
 ## To decide
 
-1. Hair bevels (face done). An iridescent theme (parked by Jribh).
+1. Bevels: the face's was taken out (dark outlines at the concave creases); none on the hair. An iridescent theme (parked by Jribh).

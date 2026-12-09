@@ -38,11 +38,11 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
   other; a theme material's bake_self_shadow = False stops its part shadowing itself.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
 
-The face's edges are rounded in the lighting, not the geometry (a geometry bevel added thin faces that baked and
-shaded badly): Face_material's bevel_radius (0.12 by default; about three texels of the face texture on the site).
-Light themes get a Bevel node on their face material's normal, so their bake carries it; dark mode gets it baked
-into a normal map (blender_head/textures/dark/Face_Normal.png, `themes.py bevel`), which ships in the GLB as the
-face's normal map. Rerun `bevel` (then rebake the themes) whenever the face's geometry or UVs change.
+Rounded edges on the face, in the lighting (`bevel`; not applied at present): Face_material's bevel_radius (0.12 by
+default). Light themes get a Bevel node on their face material's normal, so their bake carries it; dark mode gets it
+baked into a normal map (blender_head/textures/dark/Face_Normal.png), which ships in the GLB as the face's normal
+map. It was shipped on 2026-12-09 and taken out the same day (`unbevel`, migrations/14): at the concave creases the
+bent normals baked as dark outlines, worst in light mode, and the rounding was uneven from edge to edge.
 
 Dark mode's shadow mask (blender_head/textures/dark/Face_ShadowMask.png, which darkens and dulls the face where
 the live lights would otherwise shine into places they can't reach) is the hand-made design (kept as
@@ -52,7 +52,7 @@ occlusion, and it lost the temples and the crease accents.)
 
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192] [--plain] [--out DIR]
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mask
-    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bevel   (saves the file)
+    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bevel | unbevel   (saves the file)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show light   (saves the file so)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show dark
 
@@ -624,6 +624,28 @@ def bake_bevel():
     print('face bevel (radius %g): %.1f%% of the face rounded -> %s' % (r, 100 * (1 - flat.mean()), path))
 
 
+def remove_bevel():
+    """Undoes bake_bevel: the Bevel nodes, the face's normal map (its nodes, image and file) and bevel_radius."""
+    mat = bpy.data.materials['Face_material']
+    for name in ('Face_Normal', 'Face normal map'):
+        n = mat.node_tree.nodes.get(name)
+        if n is not None:
+            mat.node_tree.nodes.remove(n)
+    img = bpy.data.images.get('Face_Normal')
+    if img is not None:
+        bpy.data.images.remove(img)
+    if 'bevel_radius' in mat:
+        del mat['bevel_radius']
+    for m in bpy.data.materials:
+        n = m.node_tree.nodes.get(BEVEL_NODE) if m.use_nodes and m.node_tree else None
+        if n is not None:
+            m.node_tree.nodes.remove(n)
+    path = os.path.join(os.path.dirname(bpy.data.filepath), 'textures', 'dark', 'Face_Normal.png')
+    if os.path.exists(path):
+        os.remove(path)
+    print('face bevel removed')
+
+
 if __name__ == '__main__' and '--' in sys.argv:
     args = sys.argv[sys.argv.index('--') + 1:]
     cmd = args[0]
@@ -640,5 +662,8 @@ if __name__ == '__main__' and '--' in sys.argv:
     elif cmd == 'bevel':
         bake_bevel()
         bpy.ops.wm.save_mainfile()
+    elif cmd == 'unbevel':
+        remove_bevel()
+        bpy.ops.wm.save_mainfile()
     else:
-        raise SystemExit('commands: show NAME, bake NAME, mask, bevel')
+        raise SystemExit('commands: show NAME, bake NAME, mask, bevel, unbevel')

@@ -5,6 +5,7 @@
 Writes OUT_DIR/head.gltf (+ .bin and .webp files):
 - Exporter settings match the model the site shipped with (visible objects, skins, 4 weights per
   vertex, actions as clips), except that the all-white vertex colours are left out.
+- The face and hair get a second UV layer first, for the site's brushed metal (tools/head/brush.py).
 - Expr_* clips keep only the channels keyed in Blender. The exporter samples every bone of the
   armature, including Chin as its look-at constraint holds it, which must not reach the site.
 - Textures: each master (blender_head/textures/<theme>/) has the space between its UV islands filled
@@ -54,6 +55,12 @@ def keyed_channels(act):
 
 
 # ---------------------------------------------------------------- export
+# The brush UVs of the face and hair (TEXCOORD_1, for the site's brushed metal), made afresh so they match the
+# geometry.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import brush
+brush.apply()
+
 bpy.ops.export_scene.gltf(
     filepath=GLTF,
     export_format='GLTF_SEPARATE',

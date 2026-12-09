@@ -4376,12 +4376,6 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     white-space: nowrap;
 }
 .wc-meta__dot { opacity: 0.7; }
-.wc-meta__note { color: color-mix(in srgb, var(--ink, #fff) 50%, transparent); }
-.wc-copy--right { container-type: inline-size; }
-@container (width < 700px) {
-    .wc-meta__dot--note { display: none; }
-    .wc-meta__note { flex-basis: 100%; }
-}
 
 /* Exploratory shade: behind the words, in their corner. */
 .work-card-row .work-card-exploratory-projects::after {
@@ -4661,6 +4655,21 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
 }
 .wc-copy--left .wc-meta,
 .wc-copy--right .wc-meta { margin-top: calc(var(--wc-gap) * 0.6); }
+
+/* Big screens: the cards keep growing with the viewport (no max width), so the words do too, a little
+   slower than the cards. Each value meets the clamp above at 1920px, so nothing jumps there. */
+@media (width > 1920px) {
+    .work-cards {
+        --wc-inset: min(6.9vw, 260px);
+        --wc-inset-y: min(2.5vw, 90px);
+        --wc-title: min(calc(10px + 2.4vw), 96px);         /* 56 → 71 at 2560 → 93 at 3440 */
+        --wc-title-half: min(calc(8px + 2.19vw), 86px);    /* 50 → 64 → 83 */
+        --wc-sub: min(calc(3px + 1.04vw), 40px);           /* 23 → 30 → 39 */
+        --wc-meta: min(calc(3px + 0.625vw), 24px);         /* 15 → 19 → 24 */
+        --wc-gap: min(0.94vw, 32px);
+    }
+    .wc-copy--top-right { width: min(25vw, 36%); }
+}
 
 .work-card-mobile-sub,
 .work-card-mobile-meta { display: none; }

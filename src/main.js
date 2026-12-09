@@ -1212,10 +1212,6 @@ function manipulateModel(model, animations) {
     model.traverse((child) => {
         if (child.type === 'SkinnedMesh') {
             child.frustumCulled = false;
-            // No tangent attribute: the face's normal map (its rounded edges, tools/head/themes.py bevel) uses three's
-            // screen-space tangents. (Computed here they'd be wrong: gltfpack quantizes the vertices, and three's
-            // computeTangents reads the raw integers.) Phones go without it, as they do without brushed metal.
-            if (IS_TOUCH_DEVICE && child.material && child.material.normalMap) child.material.normalMap = null;
         }
     if (child.isMesh) {
             child.castShadow = true;
@@ -1329,19 +1325,35 @@ function patchHeadMaterial(mat, key) {
     shader.uniforms.uTheme = headLook.uTheme;
     shader.uniforms.mapTheme = headLook.maps[key] || headLook.maps.Face;
     let frag = shader.fragmentShader;
-    if (brush) {
-      // Brushed metal: fine streaks along U (the UVs run along each strand and up the face; tools/head/migrations/12),
-      // in the metal's colour (so in its reflections) and a little in its roughness. One mipmapped texture read.
+    if (brush && mat.map) {
+      // Brushed metal: fine streaks along U of the brush UVs (TEXCOORD_1, 'uv2', tools/head/brush.py: each surface
+      // of the face and each hair strip laid out along its length, in model units). gltfpack quantized them with the
+      // material's own transform, its texture's (map.matrix). The streaks are grooves: they tilt the normal across
+      // themselves (the texture's G, the level's slope), so the scene's lights pick them out; and they move the
+      // metal's colour and roughness a little. One mipmapped texture read.
+      const rows = BRUSH_ROWS / 256 * BRUSH_UV_UNITS;
       shader.uniforms.brushMap = { value: brushTexture() };
-      shader.uniforms.uBrushScale = { value: new THREE.Vector2(brush.scale / 4, brush.scale) };
-      frag = 'uniform sampler2D brushMap;\nuniform vec2 uBrushScale;\n' + frag.replace('#include <lights_physical_fragment>', `
-      #ifdef USE_UV
+      shader.uniforms.uBrushScale = { value: new THREE.Vector2(rows / BRUSH_STRETCH, rows) };
+      mat.map.updateMatrix();
+      shader.uniforms.uBrushUvTransform = { value: mat.map.matrix.clone() };
+      shader.vertexShader = 'uniform vec2 uBrushScale;\nuniform mat3 uBrushUvTransform;\nvarying vec2 vBrush;\n' +
+        '#if !defined( USE_LIGHTMAP ) && !defined( USE_AOMAP )\nattribute vec2 uv2;\n#endif\n' +
+        shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        vBrush = (uBrushUvTransform * vec3(uv2, 1.0)).xy * uBrushScale;`);
+      frag = 'uniform sampler2D brushMap;\nvarying vec2 vBrush;\n' + frag.replace('#include <lights_physical_fragment>', `
       {
-        float b = texture2D(brushMap, vUv * uBrushScale).r - 0.5;
-        diffuseColor.rgb *= 1.0 + ${BRUSH_COLOUR.toFixed(3)} * b;
-        roughnessFactor = clamp(roughnessFactor * (1.0 + ${BRUSH_ROUGHNESS.toFixed(3)} * b), 0.04, 1.0);
+        vec2 bt = texture2D(brushMap, vBrush).rg - 0.5;
+        diffuseColor.rgb *= 1.0 + ${(BRUSH_COLOUR * brush).toFixed(3)} * bt.x;
+        roughnessFactor = clamp(roughnessFactor * (1.0 + ${(BRUSH_ROUGHNESS * brush).toFixed(3)} * bt.x), 0.04, 1.0);
+        // the groove's height change per screen pixel: depth x slope per row (2 bt.y) x rows per pixel (256 per
+        // unit of vBrush); then tilted as three's bump map does (perturbNormalArb)
+        vec2 dHdxy = ${(BRUSH_DEPTH * brush * 512).toFixed(5)} * bt.y * vec2(dFdx(vBrush.y), dFdy(vBrush.y));
+        // (names prefixed: three's envmap chunk #defines r1 and others)
+        vec3 brSx = dFdx(-vViewPosition), brSy = dFdy(-vViewPosition);
+        vec3 brR1 = cross(brSy, normal), brR2 = cross(normal, brSx);
+        float brDet = dot(brSx, brR1) * faceDirection;
+        normal = normalize(abs(brDet) * normal - sign(brDet) * (dHdxy.x * brR1 + dHdxy.y * brR2));
       }
-      #endif
       #include <lights_physical_fragment>`);
     }
     shader.fragmentShader = 'uniform float uCool;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
@@ -1360,15 +1372,22 @@ function patchHeadMaterial(mat, key) {
   mat.customProgramCacheKey = () => 'head-' + key + (brush ? '-brush' : '');
 }
 
-// Brushed metal (patchHeadMaterial): streaks per UV unit, by material, and how strongly they move the metal's colour
-// and roughness. Each mesh's UVs have one texel density (tools/head/migrations/12), so the streaks keep one spacing
-// over it: about six to a unit of the model. Phones go without.
-const BRUSH = { Face: { scale: 3.0 }, Hair: { scale: 5.4 } };
-const BRUSH_COLOUR = 0.7;
-const BRUSH_ROUGHNESS = 0.3;
+// Brushed metal (patchHeadMaterial), desktop only: model units across the brush UVs' 0-1 (tools/head/brush.py UNITS),
+// which materials get it and how strongly (scaling the three below: subtler on the face, bolder on the hair), the
+// streaks' density (rows of the streak texture per model unit), how much longer than wide their pattern is, how deep
+// their grooves are (they tilt the normal) and how much they move the metal's colour and roughness. (Not the
+// sweater: matte near-black under the bottom blur, it showed no streaks, and a sheen only showed its facets.)
+const BRUSH_UV_UNITS = 64;
+const BRUSH = { Face: 0.8, Hair: 1.2 };
+const BRUSH_ROWS = 40;
+const BRUSH_STRETCH = 4;
+const BRUSH_DEPTH = 0.01; // model units (the head is about 20 tall)
+const BRUSH_COLOUR = 0.3;
+const BRUSH_ROUGHNESS = 0.25;
 let _brushTexture = null;
-// The streaks: 256 rows, each a random level softened over its neighbours; along a row the level drifts between two
-// such sets, so streaks fade in and out along their length. Tiles both ways. Made once, here, not downloaded.
+// The streaks: 256 rows, each a random level, high-passed (below) and spread to a fixed contrast; along a row the
+// level wavers a little (so a streak isn't one even line). R is the level, G its slope across the rows (for the
+// normal). Tiles both ways. Made once, here, not downloaded.
 function brushTexture() {
   if (_brushTexture) return _brushTexture;
   const N = 256;
@@ -1380,21 +1399,28 @@ function brushTexture() {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const rows = () => {
-    const a = new Float32Array(N), b = new Float32Array(N);
-    for (let i = 0; i < N; i++) a[i] = (rand() + rand() + rand()) / 1.5 - 1;
-    for (let i = 0; i < N; i++) b[i] = 0.25 * a[(i + N - 1) % N] + 0.5 * a[i] + 0.25 * a[(i + 1) % N];
-    return b;
-  };
-  const A = rows(), B = rows();
+  const a = new Float32Array(N), A = new Float32Array(N);
+  for (let i = 0; i < N; i++) a[i] = (rand() + rand() + rand()) / 1.5 - 1;
+  // High-passed: each row less the mean of the seven around it, so neighbouring rows differ and the streaks stay
+  // one or two rows wide (plain random rows ran together into broad, soft strokes).
+  for (let i = 0; i < N; i++) {
+    let s7 = 0;
+    for (let k = -3; k <= 3; k++) s7 += a[(i + k + N) % N];
+    A[i] = a[i] - s7 / 7;
+  }
+  let m = 0, sd = 0;
+  for (let i = 0; i < N; i++) m += A[i] / N;
+  for (let i = 0; i < N; i++) sd += (A[i] - m) * (A[i] - m) / N;
+  for (let i = 0; i < N; i++) A[i] = Math.max(-1, Math.min(1, 0.45 * (A[i] - m) / Math.sqrt(sd)));
   const data = new Uint8Array(N * N * 4);
+  const byte = (x) => Math.max(0, Math.min(255, Math.round(127.5 + 127 * x)));
   for (let v = 0; v < N; v++) {
     const k = 1 + (v % 3), ph = rand() * Math.PI * 2;
+    const slope = (A[(v + 1) % N] - A[(v + N - 1) % N]) / 2;
     for (let u = 0; u < N; u++) {
-      const w = 0.5 + 0.5 * Math.sin((u / N) * Math.PI * 2 * k + ph);
-      const x = Math.max(0, Math.min(255, Math.round(127.5 + 110 * (A[v] * (1 - w) + B[v] * w))));
+      const w = 0.85 + 0.15 * Math.sin((u / N) * Math.PI * 2 * k + ph);
       const o = (v * N + u) * 4;
-      data[o] = data[o + 1] = data[o + 2] = x; data[o + 3] = 255;
+      data[o] = byte(A[v] * w); data[o + 1] = byte(slope * w); data[o + 2] = 128; data[o + 3] = 255;
     }
   }
   const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
