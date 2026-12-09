@@ -4439,72 +4439,57 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .bottom-bar__left { display: none !important; }
 }
 
-/* ===== Phone top edge =====
-   On phones the fixed 3D canvas meets the status bar / notch in a hard line. This strip sits above the
-   page content (z 5) and below the nav (1000) and overlays: stacked blur bands get stronger towards the
-   top, and a tint fades into the page colour so it joins the status bar area seamlessly. */
-.top-edge-fade { display: none; }
-/* Under a project its blur layers would still cost GPU memory. */
-body.project-overlay-open .top-edge-fade { display: none !important; }
-
-@media (width <= 768px) and (hover: none) and (pointer: coarse) {
-    .top-edge-fade {
-        display: block;
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: calc(env(safe-area-inset-top, 0px) + 112px);
-        z-index: 6;
-        pointer-events: none;
-    }
-    /* iOS 26 Safari draws the page behind the status bar, above the top of the viewport, where this fixed
-       strip used to end: content showed through there. A solid block in the page colour covers that area
-       and touches the top edge, which is also where Safari takes the status bar's colour from. */
-    .top-edge-fade::before {
-        content: "";
-        position: absolute;
-        left: 0;
-        right: 0;
-        bottom: calc(100% - 1px);
-        height: 240px;
-        background-color: var(--bg-canvas);
-    }
-    .top-edge-fade__blur,
-    .top-edge-fade__tint {
-        position: absolute;
-        inset: 0;
-    }
-    .top-edge-fade__blur--1 {
-        -webkit-backdrop-filter: blur(2px);
-        backdrop-filter: blur(2px);
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 100%);
-    }
-    .top-edge-fade__blur--2 {
-        -webkit-backdrop-filter: blur(6px);
-        backdrop-filter: blur(6px);
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 35%, transparent 75%);
-    }
-    .top-edge-fade__blur--3 {
-        -webkit-backdrop-filter: blur(14px);
-        backdrop-filter: blur(14px);
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 15%, transparent 50%);
-    }
-    .top-edge-fade__tint {
-        background: linear-gradient(
-            to bottom,
-            var(--bg-canvas) 0%,
-            rgb(6 6 7 / 0.85) 18%,
-            rgb(6 6 7 / 0.55) 40%,
-            rgb(6 6 7 / 0.22) 65%,
-            rgb(6 6 7 / 0.06) 85%,
-            rgb(6 6 7 / 0) 100%
-        );
-    }
+/* ===== Under the browser's bars (screenEdges.js) =====
+   iOS 26 Safari clips the fixed canvas to the screen its bars leave clear. Two strips in the page (absolute, moved
+   with the scroll by script) carry the scene's top and bottom rows on under the status bar and the toolbar. They sit
+   under the canvas (#head-container, z 1), which hides their inner ends, and under the page's copy (z 5), which
+   scrolls over them as it does over the scene. */
+.screen-edges {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 900ms cubic-bezier(.4,0,.2,1); /* as #artboard's, whose opacity it copies */
 }
+.screen-edges.is-ready { visibility: visible; }
+body.project-overlay-open .screen-edges { display: none; }
+/* screenEdges.js gives the body the bottom row's colour, for beyond the end of the page; not under a project. */
+body.project-overlay-open { background-color: var(--bg-canvas) !important; }
+.screen-edges__strip {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: hidden;
+    will-change: transform;
+}
+.screen-edges__row,
+.screen-edges__scrim,
+.screen-edges__veil {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.screen-edges__row { display: block; }
+/* #dark-overlay's radial scrim, as it falls along the top and bottom edges of the screen. */
+.screen-edges__scrim {
+    opacity: 0;
+    transition: opacity 1200ms ease;
+}
+.screen-edges__strip--top .screen-edges__scrim {
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.61), rgb(0 0 0 / 0.67) 25%, rgb(0 0 0 / 0.69) 50%, rgb(0 0 0 / 0.67) 75%, rgb(0 0 0 / 0.61));
+}
+.screen-edges__strip--bottom .screen-edges__scrim {
+    background: linear-gradient(90deg, rgb(0 0 0 / 0.58), rgb(0 0 0 / 0.64) 25%, rgb(0 0 0 / 0.66) 50%, rgb(0 0 0 / 0.64) 75%, rgb(0 0 0 / 0.58));
+}
+/* Work's veil (#blinds-overlay), black where it covers the screen's edge. */
+.screen-edges__veil { background: #000; opacity: 0; }
 
 /* EYE CANDY drawn as an SVG (eyeCandyAnim.js). The SVG takes the text's place exactly: its height is the
    viewBox's (cap height + 30 units above and below, in 2048 units per em), and the margins put the caps where
@@ -4574,7 +4559,7 @@ body.project-overlay-open .top-edge-fade { display: none !important; }
     .content-section[data-section="2"] .pretty-svg {
         height: min(62vw, 27svh, 26em);
     }
-    /* Centred on the screen, so EYE CANDY clears the frosted band along the top (.top-edge-fade). */
+    /* Centred on the screen. */
     .content-section[data-section="2"] > .section-content {
         flex-direction: column;
         justify-content: center;
@@ -4788,12 +4773,6 @@ html.theme-light:not(.scene-veiled) .site-rail__halo { border-color: rgb(22 22 2
 @media (width <= 768px) {
     html.theme-light:not(.scene-veiled) .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
 }
-@media (width <= 768px) and (hover: none) and (pointer: coarse) {
-    html.theme-light .top-edge-fade::before { background-color: #EEE7DE; }
-    html.theme-light .top-edge-fade__tint {
-        background: linear-gradient(to bottom, #EEE7DE 0%, rgb(238 231 222 / 0.85) 18%, rgb(238 231 222 / 0.55) 40%, rgb(238 231 222 / 0.22) 65%, rgb(238 231 222 / 0.06) 85%, rgb(238 231 222 / 0) 100%);
-    }
-}
 /* While the theme changes, these follow it over the same time (sceneTheme.js adds .theme-anim). */
 html.theme-anim .theme-switch,
 html.theme-anim .navbar__link,
@@ -4810,8 +4789,6 @@ html.theme-anim .site-rail__line,
 html.theme-anim .site-rail__progress,
 html.theme-anim .site-rail__label,
 html.theme-anim .site-rail__dot,
-html.theme-anim .site-rail__halo,
-html.theme-anim .top-edge-fade::before,
-html.theme-anim .top-edge-fade__tint {
+html.theme-anim .site-rail__halo {
     transition: color 1.2s ease, filter 1.2s ease, background 1.2s ease, background-color 1.2s ease, border-color 1.2s ease, stroke 1.2s ease, opacity 0.4s ease !important;
 }

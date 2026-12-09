@@ -12,6 +12,12 @@ const B_CLEAR = -8;    // --b at which nothing is covered
 
 let veil = null;
 let lastKey = '';
+// The band's edges as last set, for the strips under Safari's bars (screenEdges.js), which shade themselves to match.
+// onVeilUpdate's callbacks run on every update (the scroll), after the scrim (#dark-overlay) is set for it too.
+const edges = { t: T_CLEAR, b: B_FULL, visible: false };
+const listeners = [];
+export function veilEdges() { return edges; }
+export function onVeilUpdate(fn) { listeners.push(fn); }
 
 function build(root) {
   // [blur radius px, inset from the band's edge in %]. Two layers everywhere: each is a full-screen backdrop blur
@@ -50,6 +56,8 @@ export function updateVeil(enter, exit) {
   const b = lerp(B_FULL, B_CLEAR, exit);
   const clear = enter <= 0 || exit >= 1;
   const covered = enter >= 1 && exit <= 0;
+  edges.t = t; edges.b = b; edges.visible = !clear;
+  for (const fn of listeners) fn(edges);
   const key = `${t.toFixed(2)}|${b.toFixed(2)}`;
   if (key === lastKey) return;
   lastKey = key;

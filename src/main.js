@@ -14,6 +14,7 @@ import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { createHeadExpressions } from './headExpressions.js';
+import { createScreenEdges } from './screenEdges.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
@@ -265,6 +266,9 @@ function tryStartStartupSequence() {
 theCanvas.style.overflow = "hidden";
 theCanvas.style.left = '0';
 theCanvas.style.position = 'fixed';
+// Touch devices: the scene's top and bottom rows carried on under the browser's status bar and toolbar, where a fixed
+// canvas can't reach on iOS 26 (screenEdges.js). Copied after each frame (animate()).
+const screenEdges = createScreenEdges(theCanvas, { enabled: IS_TOUCH_DEVICE });
 
 // No multisampling on the canvas: everything reaches it through the post-processing chain, whose last pass is one
 // full-screen quad, so a multisampled screen buffer only cost a resolve of every pixel, every frame (SMAA does the
@@ -380,9 +384,7 @@ function updateBottomCoverPlane(coverHeight){
   m.position.y = camera.bottom + coverHeight * 0.5;
 }
 
-// Phones get a darker background: a dimmer blue top, softer glows and a fade to the page colour at the
-// top of the frame, so the CSS top-edge fade (.top-edge-fade) under the status bar isn't a sudden change.
-// Same breakpoint as that CSS: touch devices up to 768px wide.
+// Phones get a darker background: a dimmer blue top and softer glows. Touch devices up to 768px wide.
 function useDarkPhoneBackground() {
   if (!IS_TOUCH_DEVICE) return false;
   const vw = window.visualViewport ? Math.floor(window.visualViewport.width) : window.innerWidth;
@@ -417,9 +419,6 @@ function createGradientBackground() {
   // which the intro and music reactivity animate.
   uGlowScale: { value: 1.0 },
   uGlow2Scale: { value: 1.0 },
-  uTopFade: { value: 0.0 },                       // 0 = off, 1 = full fade to uFadeColor at the top
-  uFadeColor: { value: new THREE.Color(0x060607) }, // --bg-canvas
-  uBleed: { value: 1.4 },                         // plane size / frustum size, to find the screen top
   // Section 2's colour (updateSection2Wash): a deep rose-wine, lighter at the top of the screen
   uWashTop: { value: new THREE.Color(0xB33456) },  // the grade (hue, saturation, brightness) takes it to ~#6A2A39
   uWashBottom: { value: new THREE.Color(0x3A0F20) },
@@ -477,9 +476,6 @@ function createGradientBackground() {
   uniform float uGlow2Intensity;
   uniform float uGlowScale;
   uniform float uGlow2Scale;
-  uniform float uTopFade;
-  uniform vec3 uFadeColor;
-  uniform float uBleed;
   uniform vec3 uWashTop;
   uniform vec3 uWashBottom;
   uniform float uWashFrom;
@@ -596,11 +592,6 @@ function createGradientBackground() {
           lc = mix(lc, uLightGlow, 0.45 * ml * ml * cool);
           col = fromOklab(mix(toOklab(col), toOklab(lc), uLight));
         }
-
-        // Fade to the page colour towards the top of the screen (phones)
-        float screenY = (vUv.y - 0.5) * uBleed + 0.5; // 0 bottom .. 1 top of the frustum
-        float f = smoothstep(0.45, 1.0, screenY);
-        col = mix(col, uFadeColor, uTopFade * f * f * (3.0 - 2.0 * f) * 0.92);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -637,8 +628,6 @@ function positionGradientBackgroundFromFrustum() {
 
   const u = _bgGrad.material.uniforms;
   const phone = useDarkPhoneBackground();
-  u.uBleed.value = bleed;
-  u.uTopFade.value = phone ? 1.0 : 0.0;
   u.uGlowScale.value = phone ? 0.75 : 1.0;  // red glow behind the head
   u.uGlow2Scale.value = phone ? 0.45 : 1.0; // warm glow from the top left
 }
@@ -2316,6 +2305,7 @@ function handleResize() {
   if (animate._depthRT) animate._depthRT.setSize(vw, cssH);
     // Fit gradient background to the frustum
     positionGradientBackgroundFromFrustum();
+    screenEdges.refresh();
   });
 }
 
@@ -2891,7 +2881,6 @@ const sceneTheme = createSceneTheme({ prepare: loadLightMaps, reducedMotion: PRE
 const THEME = {
   eyeDark: new THREE.Color(0x0053ED), eyeLight: new THREE.Color(0xF6EEE2),
   blackDark: new THREE.Color(0x000000), blackLight: new THREE.Color(0x6E7180),
-  fadeDark: new THREE.Color(0x060607), fadeLight: new THREE.Color(0xEEE7DE),
   coverDark: new THREE.Color(0x000000), coverLight: new THREE.Color(0xE7DED3),
   eyeGlow: 0.3, // the eyes' glow in light mode, as a share of the dark one's
 };
@@ -2933,7 +2922,6 @@ function applySceneTheme(room, head) {
   if (_bgGrad) {
     const U = _bgGrad.material.uniforms;
     U.uLight.value = room;
-    U.uFadeColor.value.copy(THEME.fadeDark).lerp(THEME.fadeLight, room);
   }
   if (_bottomCover) _bottomCover.material.uniforms.uColor.value.copy(THEME.coverDark).lerp(THEME.coverLight, room);
   hueSatEffect.hue = 0.09 * (1 - room);
@@ -3263,6 +3251,7 @@ function animate() {
 
   // Post stack
   composer.render();
+  screenEdges.capture();
 
   // Glow blobs removed
 
