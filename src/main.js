@@ -9,6 +9,7 @@ import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createCraftLines } from './craftLines.js';
+import { createEmbers } from './embers.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
@@ -49,6 +50,7 @@ const eyeMeshes = [];
 // than the lit ones. eyeTheme: the theme's eye colour (its Blender material's).
 const headLook = {
   uCool: { value: 0 },
+  uBody: { value: 0.75 }, // the sweater's lit-face level (SWEATER_BODY_LEVEL, raised in section 2's wash)
   uTheme: { value: 0 },
   maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null }, Eyes: { value: null } },
   eyeTheme: { value: new THREE.Color(0xF6F0E6) },
@@ -59,6 +61,18 @@ const headThemeMeshes = [];
 // Light mode's progress, 0 dark .. 1 light: the room's and the head's shares (applySceneTheme).
 let _themeRoom = 0, _themeHead = 0;
 const initialChinLiftRad = -0.25; // slight look up during startup
+// The intro: the glass's pane (depth from the camera, as reededParams.depthD0/D1) starts further back than its place
+// (198.5–201.5), so more of the head stands in front of it, and comes forward to its place as the head settles.
+// The eyes 80% shut, and their glow a dim blue (a share of the full emissive colour) until they open.
+const INTRO_PANE = { d0: 208, d1: 211 };
+const INTRO_EYES_SHUT = 0.8;
+// The intro's dark hold: the head looking down, eyes shut, the room's lights off, from when the picture comes up
+// (DARK_AT, s) to when they come on. Its look, tuned here: the tone-mapping exposure, the grade's saturation (-1
+// grey .. 0 as is), and how much of the environment's reflection the head's metal keeps (the lights are nearly
+// off, but the metal also reflects the HDRI, which they don't dim: it kept the face bright), each eased back to
+// its normal as the lights come on.
+const INTRO_DARK = { at: 0.62, hold: 1.0, exposure: 0.28, saturation: -0.88, env: 0.50 };
+const INTRO_EYE_GLOW = 0.45; // under the intro's exposure (0.3), about 14% of the open eyes' glow
 
 // Touch-device detection (phones/tablets)
 const IS_TOUCH_DEVICE = (function(){
@@ -257,6 +271,7 @@ function tryStartStartupSequence() {
   loadBar.whenFull.then(() => {
     sceneText.prewarm();
     craftLines.prewarm();
+    embers.prewarm();
     requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
   });
 }
@@ -392,7 +407,7 @@ function useDarkPhoneBackground() {
   const vw = window.visualViewport ? Math.floor(window.visualViewport.width) : window.innerWidth;
   return vw <= 768;
 }
-const BG_TOP_COLOR = { desktop: 0x1C214B, phone: 0x0F1129 };
+const BG_TOP_COLOR = { desktop: 0x131347, phone: 0x0F1129 };
 const BG_TOP_COLOR_SCROLLED = { desktop: 0x0C0F21, phone: 0x07081A };
 function bgTopColors() {
   const k = useDarkPhoneBackground() ? 'phone' : 'desktop';
@@ -446,7 +461,9 @@ function createGradientBackground() {
   uHaloRadius: { value: 0.1 },
   // Light mode (sceneTheme.js): a pale, warm room, which the dark one above turns into by uLight. Its washes come
   // and go with the dark ones', in light tones: a faint blush for section 2, a cool pale grey for "what I craft".
+  uStartDim: { value: 1.0 }, // the intro's dark room: 1 until the lights come on, then 0 (startStartupSequence)
   uLight: { value: 0.0 },
+  uLightTo: { value: 1.0 }, // +1 turning light, -1 turning dark: the new colour always spreads outward
   uLightTop: { value: new THREE.Color(0xEEE7DE) },
   uLightBottom: { value: new THREE.Color(0xE7DED3) },
   uLightWashTop: { value: new THREE.Color(0xEFE2DD) },
@@ -498,7 +515,9 @@ function createGradientBackground() {
   uniform float uHalo;
   uniform vec2 uHaloCenter;
   uniform float uHaloRadius;
+  uniform float uStartDim;
   uniform float uLight;
+  uniform float uLightTo;
   uniform vec3 uLightTop;
   uniform vec3 uLightBottom;
   uniform vec3 uLightWashTop;
@@ -598,13 +617,24 @@ function createGradientBackground() {
           pl.x *= aspect;
           float ml = 1.0 - smoothstep(0.0, 0.6, length(pl));
           lc = mix(lc, uLightGlow, 0.45 * ml * ml * cool);
-          col = fromOklab(mix(toOklab(col), toOklab(lc), uLight));
+          // The new colour (light or dark) always spreads out from the bottom centre, radially, in a soft front,
+          // like section 2's wash rising, rather than fading everywhere at once. dn: 0 at the bottom centre,
+          // 1 at the farthest top corner (in screen heights, so the front is round).
+          float fw = 0.22;
+          vec2 pr = vec2((vUv.x - 0.5) * aspect, 1.0 - ys);
+          float dn = length(pr) / length(vec2(0.5 * aspect, 1.0));
+          float prog = uLightTo > 0.0 ? uLight : 1.0 - uLight; // how far the new colour has spread
+          float fp = prog * (1.0 + 2.0 * fw) - fw;
+          float inside = 1.0 - smoothstep(fp - fw, fp + fw, dn); // 1 where the new colour has reached
+          float lm = uLightTo > 0.0 ? inside : 1.0 - inside;
+          col = fromOklab(mix(toOklab(col), toOklab(lc), lm));
         }
 
         // Fade to the page colour towards the top of the screen (phones)
         float screenY = (vUv.y - 0.5) * uBleed + 0.5; // 0 bottom .. 1 top of the frustum
         float f = smoothstep(0.45, 1.0, screenY);
         col = mix(col, uFadeColor, uTopFade * f * f * (3.0 - 2.0 * f) * 0.92);
+        col *= mix(1.0, 0.18, uStartDim);
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -774,6 +804,8 @@ function updateWashLighting(a, b) {
   const w = _clamp01(a), c = _clamp01(b);
   for (const t of _washTints) t.c.copy(t.base).lerp(t.tint, w * t.amt).lerp(t.cool, c * t.coolAmt);
   headLook.uCool.value = 0.4 * c;
+  // The room's light has come up with the red: the sweater's faces follow it, a little.
+  headLook.uBody.value = SWEATER_BODY_LEVEL + (SWEATER_BODY_LEVEL_WASH - SWEATER_BODY_LEVEL) * w;
 }
 
 // Update gradient colors based on scroll progress
@@ -896,11 +928,12 @@ const allLights = [
   overheadNeutralSpot
 ];
 
+const LIGHTS_OFF_LEVEL = 0.03; // the room's lights before the eyes open, as a share of their final intensity
 const lightFinalIntensities = new Map();
 allLights.forEach(l => {
   if (!l) return;
   lightFinalIntensities.set(l, l.intensity);
-  l.intensity = l.intensity * 0.1; // start at 10% before eyes turn on
+  l.intensity = l.intensity * LIGHTS_OFF_LEVEL; // nearly off before the eyes open
 });
 
 // Music-reactive lighting configuration — EXPOSED FOR EASY TUNING
@@ -1247,7 +1280,10 @@ function manipulateModel(model, animations) {
             }
         }
 
-        const cfgKey = child.isMesh ? getConfigKeyFor(child) : null;
+        // (Not the collar's black lining: "sweater_black" also matches Sweater, and the sweater's shader patch reads the
+        // lit shader's normal, which the basic black material doesn't have. It failed to compile, the lining wasn't
+        // drawn, and the inside of the sweater showed lit at the collar's corners.)
+        const cfgKey = child.isMesh && child.material !== blackMaterial ? getConfigKeyFor(child) : null;
         if (child.isMesh && cfgKey) {
             const params = materialConfigs[cfgKey];
             const mat = child.material;
@@ -1304,12 +1340,16 @@ function manipulateModel(model, animations) {
     });
 
     scene.add(model);
+    // The embers ride the same wind as the hair (embers.js reads the strand tips' sway).
+    try { embers.setWindSource(model, windClip, head); } catch {}
     // model.rotation.y -= 0.2;
     // Chin pose: slight up during startup, default otherwise
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
 
     // Smiles, raised brows and blinks (the model's Expr_* clips); they begin when the intro ends.
     headExpressions = createHeadExpressions(model, animations, { reducedMotion: PREFERS_REDUCED_MOTION });
+    // Eyes nearly shut while the lights are off; they open as the lights come on (startStartupSequence, 'eyesOn').
+    if (startupActive) headExpressions.closeEyes(INTRO_EYES_SHUT);
 
   // Glow blobs removed
 }
@@ -1326,6 +1366,7 @@ function patchHeadMaterial(mat, key) {
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uCool = headLook.uCool;
+    shader.uniforms.uBody = headLook.uBody;
     shader.uniforms.uTheme = headLook.uTheme;
     shader.uniforms.mapTheme = headLook.maps[key] || headLook.maps.Face;
     let frag = shader.fragmentShader;
@@ -1335,7 +1376,7 @@ function patchHeadMaterial(mat, key) {
       // material's own transform, its texture's (map.matrix). The streaks are grooves: they tilt the normal across
       // themselves (the texture's G, the level's slope), so the scene's lights pick them out; and they move the
       // metal's colour and roughness a little. One mipmapped texture read.
-      const rows = BRUSH_ROWS / 256 * BRUSH_UV_UNITS;
+      const rows = (key === 'Hair' ? BRUSH_ROWS_HAIR : BRUSH_ROWS) / 256 * BRUSH_UV_UNITS;
       shader.uniforms.brushMap = { value: brushTexture() };
       shader.uniforms.uBrushScale = { value: new THREE.Vector2(rows / BRUSH_STRETCH, rows) };
       mat.map.updateMatrix();
@@ -1360,8 +1401,16 @@ function patchHeadMaterial(mat, key) {
       }
       #include <lights_physical_fragment>`);
     }
-    shader.fragmentShader = 'uniform float uCool;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
+    shader.fragmentShader = 'uniform float uCool;\nuniform float uBody;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
       frag.replace('#include <tonemapping_fragment>', `
+      ${key === 'Sweater' ? `
+      {
+        // Red rim on the sweater's edges: where the surface turns away from the (orthographic) camera. It depends only
+        // on the normal, so left and right match whatever the lights and the painted texture do.
+        float swRim = 1.0 - clamp(abs(normal.z), 0.0, 1.0);
+        gl_FragColor.rgb *= uBody;
+        gl_FragColor.rgb += ${SWEATER_RIM_COLOUR} * ${SWEATER_RIM_STRENGTH.toFixed(3)} * pow(swRim, ${SWEATER_RIM_POWER.toFixed(2)});
+      }` : ''}
       {
         vec3 c = gl_FragColor.rgb;
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -1381,11 +1430,17 @@ function patchHeadMaterial(mat, key) {
 // streaks' density (rows of the streak texture per model unit), how much longer than wide their pattern is, how deep
 // their grooves are (they tilt the normal) and how much they move the metal's colour and roughness. (Not the
 // sweater: matte near-black under the bottom blur, it showed no streaks, and a sheen only showed its facets.)
-const BRUSH_UV_UNITS = 64;
-const BRUSH = { Face: 0.8, Hair: 1.2 };
+const SWEATER_RIM_COLOUR = 'vec3(0.9, 0.07, 0.04)'; // the red key lights' colour
+const SWEATER_RIM_STRENGTH = 0.5; // raise for a brighter rim
+const SWEATER_RIM_POWER = 3.0; // higher: thinner, only at the very edge
+const SWEATER_BODY_LEVEL = 0.75; // the lit faces' brightness (1 = as the lights leave them); low keeps mostly the silhouette
+const SWEATER_BODY_LEVEL_WASH = SWEATER_BODY_LEVEL * 1.3; // the same while section 2's red wash covers the scene (the room's light is up)
+const BRUSH_UV_UNITS = 80;
+const BRUSH = { Face: 0.8, Hair: 0.75 };
 const BRUSH_ROWS = 40;
+const BRUSH_ROWS_HAIR = 90; // finer on the hair than the face
 const BRUSH_STRETCH = 4;
-const BRUSH_DEPTH = 0.01; // model units (the head is about 20 tall)
+const BRUSH_DEPTH = 0.008; // model units (the head is about 20 tall)
 const BRUSH_COLOUR = 0.3;
 const BRUSH_ROUGHNESS = 0.25;
 let _brushTexture = null;
@@ -1466,6 +1521,11 @@ const CHIN_BREATH_AMPL_RAD    = THREE.MathUtils.degToRad(1.1);
 const SHOULDER_BREATH_AMPL    = 0.23;
 const SHOULDER_PHASE          = Math.PI;
 const BREATH_EASE_IN_MS       = 2000;
+// The whole model follows the head's look a little (cursor, scroll and idle drift together), as a body does when we
+// look somewhere: it turns toward it and drifts the same way, trailing the head. Subtle; reduced motion turns it off.
+const BODY_TURN_DEG   = 2.3;    // yaw at a full 25° look
+const BODY_SHIFT      = 0.2;   // sideways drift (scene units) at a full 25° look
+const BODY_LOOK_TAU   = 0.3;    // s: how far the body trails the head
 
 // Inactivity return
 const RETURN_DAMP   = 4;
@@ -1488,6 +1548,10 @@ let _shoulderGain = 0;
 let _shoulderStartMs = Date.now();
 let _baseLeftShoulderY = null;
 let _baseRightShoulderY = null;
+// The body's answer to the head's look (smoothed, so it trails the head): turn to screen right in -1..1, and the
+// yaw (rad) and sideways shift (units) it puts on the whole model. Yaw is applied with section 6's in updateSection6Effects.
+let _bodyLook = 0;
+let _bodyYaw = 0;
 let _chinGain = 0;
 let _chinBreathActive = false;
 let _chinStartMs = null;
@@ -1774,6 +1838,14 @@ function doBreathing() {
   const shoulderOffset = Math.sin(_breathPhase + SHOULDER_PHASE) * SHOULDER_BREATH_AMPL * _shoulderGain;
   _chinBreathOffset = Math.sin(_breathPhase) * CHIN_BREATH_AMPL_RAD * _chinGain;
 
+  // The head's look as the body feels it: turn to screen right (+), in units of the cursor's reach.
+  const dtS = Math.min(Math.max(deltaMs / 1000, 0), 0.05);
+  const lookTurn = _reduceMotionMQ?.matches ? 0
+    : THREE.MathUtils.clamp(-(_cursorLook.z + _scrollLook.z + _idleDrift.z) / THREE.MathUtils.degToRad(DEGREE_LIMIT), -1.3, 1.3);
+  _bodyLook += (lookTurn - _bodyLook) * (1 - Math.exp(-dtS / BODY_LOOK_TAU));
+  _bodyYaw = THREE.MathUtils.degToRad(BODY_TURN_DEG) * _bodyLook;
+  if (GLTFHead) GLTFHead.position.x = BODY_SHIFT * _bodyLook;
+
   if (typeof leftShoulder !== 'undefined' && leftShoulder && _baseLeftShoulderY !== null) {
     leftShoulder.position.y = _baseLeftShoulderY + shoulderOffset;
   }
@@ -1818,7 +1890,7 @@ const brightnessContrastEffect = new BrightnessContrastEffect({
 const { effect: grainEffect, pass: grainPass } = createGrainPass(camera);
 // Dial down grain on phones only (not tablets), based on width breakpoints
 if (IS_TOUCH_DEVICE && isPhoneWidth()) {
-  try { updateGrain(grainEffect, { opacity: 0.04 }); } catch {}
+  try { updateGrain(grainEffect, { opacity: 0.03 }); } catch {}
 }
 
 
@@ -2758,7 +2830,7 @@ function updateSection6Effects(isActive) {
   s6Value += (eased - s6Value) * (1 - Math.exp(-dt / S6_SMOOTH));
 
   scene.position.x = baseSceneX + maxSceneDelta * s6Value;
-  if (GLTFHead) GLTFHead.rotation.y = maxModelRotY * s6Value;
+  if (GLTFHead) GLTFHead.rotation.y = maxModelRotY * s6Value + _bodyYaw;
 }
 
 // Use default scroll behavior - no snapping
@@ -2835,6 +2907,42 @@ const craftLines = createCraftLines({
 });
 composer.addPass(craftLines.pass);
 document.documentElement.classList.add('craft-lines');
+
+// Embers rising through the middle of the scene, on the hair's wind (embers.js): a back layer in the scene, under
+// the glass and behind the head, and a few nearer ones in this pass after it (hidden where the head is). None with reduced motion.
+const embers = createEmbers({
+  scene, camera, renderer, touch: IS_TOUCH_DEVICE,
+  getDepthTarget: () => animate._depthRT || null,
+});
+composer.addPass(embers.pass);
+// How many show, per section (DOM order: intro, eye candy, about, Work, "What I craft", contact). Fullest on the
+// intro; fewer beside section 2's words and About's copy; none under Work's veil; a few among the wall of type and
+// at contact. Each change runs over most of a screen about where the section reaches the middle of the screen.
+const EMBERS_BY_SECTION = [1, 0.7, 0.35, 0, 0.3, 0.4];
+let _embersIntro = 0; // eases in once the intro is over
+function updateEmbers(delta, calm) {
+  if (PREFERS_REDUCED_MOTION) { embers.update({ dt: delta, amount: 0 }); return; }
+  const L = pageLayout();
+  const vh = window.innerHeight || 1;
+  const y = getCurrentScrollPosition() || 0;
+  let amount = EMBERS_BY_SECTION[0];
+  for (let i = 1; i < Math.min(L.n, EMBERS_BY_SECTION.length); i++) {
+    const at = L.top[i] - vh / 2;
+    amount += (EMBERS_BY_SECTION[i] - EMBERS_BY_SECTION[i - 1]) * _smooth(at - 0.4 * vh, at + 0.4 * vh, y);
+  }
+  _embersIntro = startupActive ? 0 : Math.min(1, _embersIntro + delta / 2.5);
+  // They step back with the scene behind copy (calm), and leave in light mode (additive sparks vanish on ivory).
+  amount *= _embersIntro * _embersIntro * (1 - 0.85 * calm) * (1 - _themeRoom);
+  if (window.__projectOverlayOpen) amount = 0;
+  const perScreen = ((camera.top - camera.bottom) / camera.zoom) * (vh / Math.max(1, _lastCSSH || vh));
+  embers.update({
+    dt: delta,
+    windSpeed: mixer ? mixer.timeScale / WIND_BASE_TS : 1,
+    amount,
+    scroll: (y / vh) * perScreen,
+    quality: _effectQualityLevel,
+  });
+}
 function updateCraftLines() {
   const L = pageLayout();
   const vh = window.innerHeight || 1;
@@ -2853,8 +2961,8 @@ function updateCraftLines() {
 
 // Light mode (temporary switch, sceneTheme.js). The head turns into its light theme as Blender baked it (headLook,
 // headThemeMeshes), the room turns pale (the background's uLight), the grade that warms and darkens the dark scene
-// steps aside, the eyes and collar take the theme's colours, and the type in the scene turns to ink. The room goes
-// first and the head follows (sceneTheme.js), each from its own eased share of the change.
+// steps aside, the eyes and collar take the theme's colours, and the type in the scene turns to ink. The room, the
+// head and the page change together (sceneTheme.js: one eased progress, passed here as both parts).
 const LIGHT_THEME = headThemes.light;
 function loadLightMaps() {
   const loader = new THREE.TextureLoader();
@@ -2922,7 +3030,8 @@ function placeLightFog() {
   _lightFog.position.set((camera.left + camera.right) * 0.5 - (scene.position?.x || 0), camera.bottom + h * 0.5 - (scene.position?.y || 0), 99);
 }
 
-function applySceneTheme(room, head) {
+function applySceneTheme(room, head, toLight = true) {
+  if (_bgGrad) _bgGrad.material.uniforms.uLightTo.value = toLight ? 1 : -1;
   if (room > 0) placeLightFog(); // follows the frame (the scene moves in the last sections)
   if (room === _themeRoom && head === _themeHead) return;
   _themeRoom = room; _themeHead = head;
@@ -2933,7 +3042,7 @@ function applySceneTheme(room, head) {
     U.get('matteStrength').value = reededParams.matteStrength * (1 - 0.8 * room);
     U.get('spec').value = reededParams.spec * (1 - 0.5 * room);
   }
-  updateGrain(grainEffect, { opacity: (IS_TOUCH_DEVICE && isPhoneWidth() ? 0.04 : 0.08) * (1 - 0.45 * room) });
+  updateGrain(grainEffect, { opacity: (IS_TOUCH_DEVICE && isPhoneWidth() ? 0.03 : 0.06) * (1 - 0.45 * room) });
   if (_bgGrad) {
     const U = _bgGrad.material.uniforms;
     U.uLight.value = room;
@@ -3147,8 +3256,11 @@ function animate() {
     // Eye lasers (experiment): returns how much the eyes should brighten while they fire.
     const laserBoost = eyeLasers.update(delta);
 
-    // Expressions (no blinks while the lasers fire).
-    if (headExpressions) headExpressions.update(delta, { eyesBusy: laserBoost > 0.02 });
+    // Expressions (no blinks while the lasers fire), and the nostrils with the breath once breathing has begun.
+    if (headExpressions) {
+      headExpressions.breathe(_breathPhase, allowBreathing && !_reduceMotionMQ?.matches ? _chinGain : 0);
+      headExpressions.update(delta, { eyesBusy: laserBoost > 0.02 });
+    }
 
     // Update eye intensity with scroll-based reduction
     if (eyeMeshes.length > 0) {
@@ -3186,7 +3298,7 @@ function animate() {
   // Light mode's change, when it runs (sceneTheme.js).
   {
     const th = sceneTheme.step(delta);
-    applySceneTheme(th.room, th.head);
+    applySceneTheme(th.room, th.head, th.toLight);
   }
 
   // "What I craft"'s wall of words (drawn after the glass, against the depth drawn next).
@@ -3225,10 +3337,14 @@ function animate() {
   // everything over the bottom third, and the glass and the scene's type would stop at its top edge.
   const fogShown = !!(_lightFog && _lightFog.visible);
   if (fogShown) _lightFog.visible = false;
+  // The embers too: sparks, not surfaces.
+  const embersShown = embers.backMesh.visible;
+  embers.backMesh.visible = false;
   renderer.setRenderTarget(animate._depthRT);
   renderer.clear();
   renderer.render(scene, camera);
   if (fogShown) _lightFog.visible = true;
+  embers.backMesh.visible = embersShown;
   scene.overrideMaterial = animate._depthOverrideOld;
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
@@ -3245,6 +3361,7 @@ function animate() {
   const _calm = stepSceneCalm(delta);
   setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
   craftLines.setCalm(_calm);
+  updateEmbers(delta, _calm);
   // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
   {
     const band = _calm < 0.0005;
@@ -3296,11 +3413,22 @@ async function startStartupSequence(){
   // Set initial lower values for reeded glass parameters at startup
   if (_reedEffect) {
     const U = _reedEffect.uniforms;
-    // The pane starts further back and its reeds weaker; both come in during phase 4.
-    U.get('depthD0').value = 204.5; // Higher than normal 198.5
-    U.get('depthD1').value = 208.5; // Higher than normal 201.5
+    // The pane starts further back than its place, with no clear strip down the middle; it comes forward to its
+    // place as the head settles (phase 4), and the parts of the head behind it go behind the glass again.
+    U.get('depthD0').value = INTRO_PANE.d0;
+    U.get('depthD1').value = INTRO_PANE.d1;
+    U.get('gradientStop1Distance').value = 0;
+    U.get('gradientStop2Distance').value = 0.001;
     U.get('lens').value = reededParams.lens * 0.5;
   }
+
+  // The half-open eyes glow a dim blue from the first frame (the per-frame loop sets their intensity; the
+  // emissive colour sets the level) until the lights come on ('eyesOn').
+  eyeMeshes.forEach(m => {
+    if (!m.material) return;
+    m.material.color.set(0x000000);
+    m.material.emissive.setRGB(0, 0x53 / 255 * INTRO_EYE_GLOW, 0xED / 255 * INTRO_EYE_GLOW);
+  });
 
   // Hide navigation elements initially for startup reveal
   const bottomBar = document.querySelector('.bottom-bar');
@@ -3385,25 +3513,39 @@ async function startStartupSequence(){
 
   // Phase 2 setup at ~0.62s
   tl.call(() => {
-    renderer.toneMappingExposure = 0.5; // 50% reduced exposure (darker scene)
-    if (hueSatEffect) hueSatEffect.saturation = -0.75; // 75% saturation (more desaturated)
-    eyeMeshes.forEach(m=>{
-      if (m.material) {
-        m.material.color.set(0x000000); // Black material color
-        m.material.emissive.set(0x121212); // Dark grey emissive color
-        m.material.emissiveIntensity = 0.1; // Dim the emissive
+    renderer.toneMappingExposure = INTRO_DARK.exposure; // dark: the room's lights are almost all off
+    if (hueSatEffect) hueSatEffect.saturation = INTRO_DARK.saturation; // nearly grey until the lights come on
+  }, null, INTRO_DARK.at);
+
+  // The head's metal reflects the environment (the HDRI), which the room's lights don't dim: hold its reflection
+  // down while the lights are off (not the eyes' own materials), and bring it back with them (at 'eyesOn').
+  const introEnv = [];
+  if (GLTFHead) {
+    const eyeMats = new Set(eyeMeshes.map((m) => m.material));
+    const seen = new Set();
+    GLTFHead.traverse((o) => {
+      for (const m of [].concat(o.material || [])) {
+        if (!m || seen.has(m) || eyeMats.has(m) || m.envMapIntensity === undefined) continue;
+        seen.add(m);
+        introEnv.push({ m, to: m.envMapIntensity });
+        m.envMapIntensity = m.envMapIntensity * INTRO_DARK.env;
       }
     });
-  }, null, 0.62);
+  }
 
   // Phase 3: eyes on after 1s
-  tl.add('eyesOn', 1.62);
+  const EYES_OPEN_S = 0.35; // how long the eyes take to open
+  const EYES_OVERLAP = 0.5; // the head's lift starts this share of the way back from the end of their opening
+  tl.add('eyesOn', INTRO_DARK.at + INTRO_DARK.hold);
   
+  // The eyes open as the lights come on
+  tl.call(() => { if (headExpressions) headExpressions.openEyes(EYES_OPEN_S); }, null, 'eyesOn');
   // Restore exposure and saturation when lights turn on
   tl.to(renderer, { toneMappingExposure: 1.0, duration: 0.4, ease: 'power1.out' }, 'eyesOn');
   if (hueSatEffect) {
     tl.to(hueSatEffect, { saturation: -0.25, duration: 0.4, ease: 'power1.out' }, 'eyesOn');
   }
+  for (const e of introEnv) tl.to(e.m, { envMapIntensity: e.to, duration: 0.4, ease: 'power1.out' }, 'eyesOn');
   // Bring in background red glows smoothly at the same moment
   tl.call(() => {
     try {
@@ -3412,6 +3554,7 @@ async function startStartupSequence(){
         // Animate via gsap on uniforms' value for smooth transition
         if (u.uGlowIntensity) gsap.to(u.uGlowIntensity, { value: _bgGlow1Default, duration: 0.6, ease: 'power1.out' });
         if (u.uGlow2Intensity) gsap.to(u.uGlow2Intensity, { value: _bgGlow2Default, duration: 0.6, ease: 'power1.out' });
+        if (u.uStartDim) gsap.to(u.uStartDim, { value: 0, duration: 0.6, ease: 'power1.out' });
       }
     } catch (e) { /* ignore */ }
   }, null, 'eyesOn');
@@ -3426,7 +3569,7 @@ async function startStartupSequence(){
     tl.to(m.material, { emissiveIntensity: targetEI, duration: 0.12, ease: 'power1.out' }, 'eyesOn');
     tl.to(m.material.color, { r: orig.r, g: orig.g, b: orig.b, duration: 0.12, ease: 'none' }, 'eyesOn');
     // Restore emissive color to original bright blue
-    tl.to(m.material.emissive, { r: 0, g: 0x53/255, b: 0xED/255, duration: 0.12, ease: 'none' }, 'eyesOn');
+    tl.to(m.material.emissive, { r: 0, g: 0x53/255, b: 0xED/255, duration: 0.35, ease: 'power1.out' }, 'eyesOn'); // as the eyes open
   });
 
   // Match lights intensity ramp to eyes-on: 10% -> 100% over the same window
@@ -3506,17 +3649,23 @@ async function startStartupSequence(){
   tl.call(() => window.__siteRail?.release(), null, 'navReveal+=0.45');
 
   // Phase 4: exposure/background 800ms after eyes
-  tl.add('phase4', 'eyesOn+=0.8');
+  // The head's lift starts (phase4 + 0.1 s) while the eyes are still opening: they take EYES_OPEN_S, so it
+  // begins in their last half (EYES_OVERLAP), at 0.175 s. The pane, the lens, the exposure and the zoom follow it, as before.
+  tl.add('phase4', `eyesOn+=${(EYES_OPEN_S * (1 - EYES_OVERLAP) - 0.1).toFixed(3)}`);
   // Keep exposure constant throughout scrolling
   const startupTargetExposure = baseExposure;
   tl.to(renderer, { toneMappingExposure: startupTargetExposure, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
   // Background glows and opacity are already handled at 'eyesOn'
 
-  // Animate reeded glass parameters back to normal values in phase 4
+  // The pane comes forward to its place while the head settles (the same 1.2 s as the chin, below), and the clear
+  // strip down the middle opens again.
   if (_reedEffect) {
     const U = _reedEffect.uniforms;
-    tl.to(U.get('depthD0'), { value: 198.5, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
-    tl.to(U.get('depthD1'), { value: 201.5, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
+    const back = { duration: 1.2, ease: 'sine.inOut' };
+    tl.to(U.get('depthD0'), { value: reededParams.depthD0, ...back }, 'phase4+=0.1');
+    tl.to(U.get('depthD1'), { value: reededParams.depthD1, ...back }, 'phase4+=0.1');
+    tl.to(U.get('gradientStop1Distance'), { value: reededParams.gradientStop1Distance, ...back }, 'phase4+=0.1');
+    tl.to(U.get('gradientStop2Distance'), { value: reededParams.gradientStop2Distance, ...back }, 'phase4+=0.1');
     tl.to(U.get('lens'), { value: reededParams.lens, duration: 1.6, ease: 'power1.inOut' }, 'phase4');
   }
 
@@ -3531,7 +3680,9 @@ async function startStartupSequence(){
     if (!IS_TOUCH_DEVICE) {
       allowHeadLook = true;
       if (chin) startHeadLook(chin);
+      startBreathing(); // the body's follow-through rides on this loop, so it starts with the head look
     }
+    showSceneThemeSwitch(); // light mode's switch appears as soon as the head responds
   }, null, 'phase4+=1.2'); // When chin animation has completed
   }
 
@@ -3541,7 +3692,7 @@ async function startStartupSequence(){
   // Lets the router scroll back to a project card once the intro (which pins the page to the top) is over.
   window.__startupDone = true;
   window.dispatchEvent(new Event('portfolio:startup-done'));
-  sceneTheme.show(); // light mode's temporary switch
+  showSceneThemeSwitch(); // (already up on desktop; this covers touch devices and a missing chin)
   if (headExpressions) headExpressions.start();
   
 
@@ -3558,6 +3709,34 @@ async function startStartupSequence(){
     // Keep head centered and run only breathing updates on touch devices
     startBreathingOnly();
   }
+  startBreathing();
+}
+
+// Near the end of Contact, once the footer ("© 2026, Made by me.") is about 60% of the way up the screen, the page
+// turns to the other mode, and back when scrolling up past it (sceneTheme.js setFlip). IntersectionObserver, so
+// nothing is measured per frame. The light textures are fetched a screen ahead of it if the visitor is in dark.
+function watchContactFooter() {
+  const footer = document.querySelector('.contact-footer');
+  if (!footer || !('IntersectionObserver' in window)) return;
+  new IntersectionObserver((entries) => {
+    const e = entries[entries.length - 1];
+    sceneTheme.setFlip(e.isIntersecting || e.boundingClientRect.top < 0);
+  }, { rootMargin: '0px 0px -40% 0px' }).observe(footer);
+  new IntersectionObserver((entries) => {
+    if (entries[entries.length - 1].isIntersecting) sceneTheme.warm();
+  }, { rootMargin: '0px 0px 100% 0px' }).observe(footer);
+}
+let _themeSwitchShown = false;
+function showSceneThemeSwitch() {
+  if (_themeSwitchShown) return;
+  _themeSwitchShown = true;
+  sceneTheme.show(); // light mode's temporary switch
+  watchContactFooter();
+}
+
+// Breathing (and the body's follow-through) begins once; a second call leaves it running.
+function startBreathing() {
+  if (allowBreathing) return;
   _shoulderStartMs = Date.now();
   _chinBreathActive = false;
   _chinGain = 0;

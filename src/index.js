@@ -203,7 +203,7 @@ function updateNavbarOnScroll(scrollY = null) {
 
 	// Primary navbar state only at the very top.
 	navbar.classList.toggle('navbar--secondary', !isHome);
-	// Light mode (sceneTheme.js) darkens the nav and strips over the pale scene, but not over Work's black veil.
+	// html.scene-veiled: Work is under the middle of the screen (light mode's veil is pale too, so no style uses it now).
 	const veiled = current.id === 'work';
 	if (veiled !== updateNavbarOnScroll._veiled) {
 		updateNavbarOnScroll._veiled = veiled;

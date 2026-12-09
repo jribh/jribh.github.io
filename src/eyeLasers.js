@@ -18,7 +18,8 @@ const TRAIL_MAX = 3200;
 const EMBER_LIFE = 2.4;     // s: from white-hot through orange to a dim red that fades
 const SCORCH_LIFE = 2.8;    // s: dark mark, fading
 const ATTACK = 0.08, RELEASE = 0.28; // s: beams ignite / die
-const HEAT_UP = 0.23, COOL_DOWN = 0.45;  // s: from cold to full strength while held, and back
+const FIRE_DELAY = 0.5; // s the button is held before the beams ignite (a quick click fires nothing)
+const HEAT_UP = 0.6, COOL_DOWN = 0.3;  // s: from cold to full strength while held, and back
 const TRAIL_MIN_HEAT = 0.45;           // the beam burns only once it's this hot
 
 const INTERACTIVE = 'a, button, input, textarea, select, label, [role="button"], [contenteditable], #smooth-scroll-scrollbar, .site-rail, .bottom-bar, .side-nav, .project-overlay';
@@ -271,6 +272,7 @@ export function createEyeLasers({ renderer, getCamera, getEyes, getWeight, getCs
   let heat = 0;     // 0..1: how hot it has got (slow)
   let hot = 0;      // heat, eased
   let time = 0;
+  let heldFor = 0;  // s the button has been down
   const toLocal = (e) => { const s = getCssSize(); pointer.set(e.clientX, s.y - e.clientY); };
   const queue = (e) => {
     const s = getCssSize();
@@ -353,12 +355,14 @@ export function createEyeLasers({ renderer, getCamera, getEyes, getWeight, getCs
     time += dt;
     const weight = Math.max(0, Math.min(1, getWeight()));
     if (pressed && weight <= 0.01) release();
-    const target = pressed ? 1 : 0;
+    heldFor = pressed ? heldFor + dt : 0;
+    const firing = pressed && heldFor >= FIRE_DELAY;
+    const target = firing ? 1 : 0;
     const rate = dt / (target > fire ? ATTACK : RELEASE);
     fire += (target - fire) * Math.min(1, rate * 3);
-    if (fire < 0.002 && !pressed) fire = 0;
+    if (fire < 0.002 && !firing) fire = 0;
     // Heating: a steady climb while held, a quicker cool-down after; eased so it builds slowly at first.
-    heat = Math.max(0, Math.min(1, heat + (pressed ? dt / HEAT_UP : -dt / COOL_DOWN)));
+    heat = Math.max(0, Math.min(1, heat + (firing ? dt / HEAT_UP : -dt / COOL_DOWN)));
     hot = heat * heat * (3 - 2 * heat);
 
     const live = fire * weight * (0.22 + 0.78 * hot);
@@ -383,7 +387,7 @@ export function createEyeLasers({ renderer, getCamera, getEyes, getWeight, getCs
       impactMat.uniforms.uTime.value = time;
 
       // Burn: points along the path since the last one, and a fresh one now and then while holding still.
-      const burning = pressed && fire > 0.6 && hot > TRAIL_MIN_HEAT;
+      const burning = firing && fire > 0.6 && hot > TRAIL_MIN_HEAT;
       if (!burning) {
         // Not hot enough yet: follow the pointer without burning, so the trail starts where it is.
         pathQueue.length = 0;

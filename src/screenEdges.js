@@ -2,8 +2,8 @@
 // styles.css), which Safari carries on under its status bar and toolbar.
 //
 // Each colour is the scene's own edge as it looks there: a few rows along the canvas's top and along the bottom of
-// its visible part, averaged, a few times a second, then darkened by what lies over the scene there (the scrim,
-// #dark-overlay, and Work's veil), as the tints sit above both. So the bottom takes the sweater's colour and the top
+// its visible part, averaged, a few times a second, then covered as the scene is there (by the scrim,
+// #dark-overlay, and Work's veil: black, or ivory in light mode), as the tints sit above both. So the bottom takes the sweater's colour and the top
 // the room's, in either theme, and both follow the sections' washes. The body's background takes the top colour, for
 // where Safari shows the page's own background instead (the page pulled past its top). CSS eases each change.
 
@@ -13,6 +13,8 @@ const EVERY_MS = 250;   // how often the edges are read
 const ROWS_CSS = 6;     // how deep a band along each edge is averaged, in CSS px
 const SAMPLES = 16;     // points across the width
 const SCRIM_EDGE = 0.65; // #dark-overlay's radial scrim along the screen's edges, at full opacity
+const COVER_DARK = [0, 0, 0];
+const COVER_LIGHT = [238, 231, 222]; // light mode's scrim and veil (#EEE7DE in styles.css)
 
 export function createScreenEdges(canvas, { enabled = true } = {}) {
   const none = { capture() {} };
@@ -62,12 +64,15 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
     const scrim = SCRIM_EDGE * clamp01(parseFloat(darkOverlay ? darkOverlay.style.opacity || '0' : '0'));
     const v = veilEdges();
     const veilAt = (p) => (v.visible ? Math.min(clamp01((p - v.t) / 24), clamp01((v.b - p) / 24)) : 0);
-    set('top', tintTop, raw.top, shownOpacity * (1 - scrim) * (1 - veilAt(0)));
-    set('bottom', tintBottom, raw.bottom, shownOpacity * (1 - scrim) * (1 - veilAt(100)));
+    set('top', tintTop, raw.top, shownOpacity, (1 - scrim) * (1 - veilAt(0)));
+    set('bottom', tintBottom, raw.bottom, shownOpacity, (1 - scrim) * (1 - veilAt(100)));
   }
 
-  function set(edge, el, rgb, keep) {
-    const col = `rgb(${Math.round(rgb[0] * keep)} ${Math.round(rgb[1] * keep)} ${Math.round(rgb[2] * keep)})`;
+  // `fade`: the canvas's own opacity over the black page; `keep`: how much of the scene shows through what covers it.
+  function set(edge, el, rgb, fade, keep) {
+    const cover = document.documentElement.classList.contains('theme-light') ? COVER_LIGHT : COVER_DARK;
+    const [r, g, b] = rgb.map((v, i) => Math.round(v * fade * keep + cover[i] * (1 - keep)));
+    const col = `rgb(${r} ${g} ${b})`;
     if (col === shown[edge]) return;
     shown[edge] = col;
     el.style.backgroundColor = col;
@@ -77,6 +82,8 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
 
   // The scrim and the veil change with the scroll; the veil can cover the scene, which then stops drawing.
   onVeilUpdate(paint);
+  // The theme changes what covers the scene, also while it isn't drawing.
+  new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
   return { capture };
 }

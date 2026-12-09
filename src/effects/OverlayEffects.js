@@ -520,7 +520,7 @@ export function setReededSplitScreenMode(effect, enabled, boundary = 0.5, rightS
 
 // ---------------- Procedural Grain (overlay) ----------------
 export const grainParams = {
-  opacity: 0.08
+  opacity: 0.06
 };
 
 const grainFrag = /* glsl */ `

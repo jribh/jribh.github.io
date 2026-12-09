@@ -36,6 +36,9 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
     showed as dashed dark lines. Their texels are filled from the faces around them instead.
 - Opt-outs, if a theme wants them: the collection's bake_shadows_between_parts = False stops parts shadowing each
   other; a theme material's bake_self_shadow = False stops its part shadowing itself.
+- The mouth's cavity (headlib.MOUTH_PATCH): enclosed behind the lips, it bakes near black, which shows as a hole
+  when the lips part on a pale head. After the bake it is painted the collection's bake_mouth_colour, a shade
+  darker than the theme's deepest shadows (lighter toward the corners). `mouth` repaints it without a rebake.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
 
 Rounded edges on the face, in the lighting (`bevel`; not applied at present): Face_material's bevel_radius (0.12 by
@@ -51,6 +54,7 @@ smoothed over the surface and baked back. (A mask baked purely from occlusion wa
 occlusion, and it lost the temples and the crease accents.)
 
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192] [--plain] [--out DIR]
+    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mouth light [#rrggbb]   (sets it, saves)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mask
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bevel | unbevel   (saves the file)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show light   (saves the file so)
@@ -482,10 +486,28 @@ def bake(name, samples, plain=False, out_dir=None):
         col = headlib.fill_unknown(col, edge)  # the gutters between islands (and the slivers)
         path = os.path.join(out_dir, obj + '.png')
         save_png(col, a['cov'] | (edge & ~known), path)
+        if obj == 'Face':
+            paint_mouth(name, path)
         unseen = a['cov'] & (a['w'] < 0.1)
         print('baked %s %s%s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
             name, obj, ' (plain)' if plain else '', len(frames), samples, s.gpu or 'CPU',
             0.0 if plain else 100 * unseen.sum() / max(1, a['cov'].sum()), path))
+
+
+def paint_mouth(name, path=None, colour=None):
+    """The mouth's cavity (headlib.MOUTH_PATCH) in a theme's face texture. Enclosed, it bakes near black, a hole in a
+    pale head: it takes the theme collection's bake_mouth_colour instead (set it with colour, which saves the file)."""
+    coll = theme_collection(name)
+    if colour:
+        coll['bake_mouth_colour'] = colour
+        bpy.ops.wm.save_mainfile()
+    colour = coll.get('bake_mouth_colour')
+    if not colour:
+        print('theme %s has no bake_mouth_colour: its mouth is left as baked' % name)
+        return
+    path = path or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name, 'Face.png')
+    n = headlib.paint_mouth(path, colour)
+    print('mouth %s: %d texels in %s -> %s' % (name, n, colour, path))
 
 
 def rebuild_mask(passes=1, mirror_x=-0.48):
@@ -657,6 +679,8 @@ if __name__ == '__main__' and '--' in sys.argv:
     elif cmd == 'bake':
         bake(args[1].lower(), samples or 192, plain='--plain' in args,
              out_dir=os.path.abspath(args[args.index('--out') + 1]) if '--out' in args else None)
+    elif cmd == 'mouth':
+        paint_mouth(args[1].lower(), colour=args[2] if len(args) > 2 and args[2].startswith('#') else None)
     elif cmd == 'mask':
         rebuild_mask()
     elif cmd == 'bevel':
@@ -666,4 +690,4 @@ if __name__ == '__main__' and '--' in sys.argv:
         remove_bevel()
         bpy.ops.wm.save_mainfile()
     else:
-        raise SystemExit('commands: show NAME, bake NAME, mask, bevel, unbevel')
+        raise SystemExit('commands: show NAME, bake NAME, mouth NAME [#rrggbb], mask, bevel, unbevel')

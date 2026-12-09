@@ -259,3 +259,32 @@ def fill_unknown(rgb, known):
 def srgb_encode(lin):
     lin = np.clip(lin, 0, 1)
     return np.where(lin <= 0.0031308, lin * 12.92, 1.055 * np.power(lin, 1 / 2.4) - 0.055)
+
+
+# The mouth's cavity (migrations/18): its faces' UVs fill the middle half of this square of the face texture
+# (u, v of its corner, its side), laid out as seen from the front (x across, height up), so the lips' inner surfaces
+# and the back wall share texels. Seen through parted lips, only its middle rows show.
+MOUTH_PATCH = (0.77, 0.81, 0.06)
+
+
+def paint_mouth(path, colour):
+    """Paints the mouth's cavity into a face texture (an 8-bit sRGB PNG, in place). colour: '#rrggbb', the shade
+    in the middle of the mouth; toward the corners, where the cavity is shallow and catches light from the lips, it
+    lightens by half again. Returns the texels painted."""
+    c = np.array([int(colour.lstrip('#')[i:i + 2], 16) for i in (0, 2, 4)], np.float32) / 255
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h = img.size
+        px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+        pu, pv, ps = MOUTH_PATCH
+        x0, x1 = int(pu * w), int(np.ceil((pu + ps) * w)); y0, y1 = int(pv * h), int(np.ceil((pv + ps) * h))
+        u = (np.arange(x0, x1) + 0.5) / w
+        t = np.clip(np.abs(u - (pu + ps / 2)) / (ps / 4), 0, 1)  # 0 mid-mouth .. 1 at the corners
+        k = t * t * (3 - 2 * t)
+        row = c[None, :] * (1 + 0.5 * k[:, None])
+        px[y0:y1, x0:x1, :3] = np.clip(row, 0, 1)[None]
+        px[y0:y1, x0:x1, 3] = 1.0
+        img.pixels.foreach_set(px.ravel()); img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+        return (x1 - x0) * (y1 - y0)
+    finally:
+        bpy.data.images.remove(img)

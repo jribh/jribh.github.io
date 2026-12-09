@@ -1,14 +1,15 @@
 // EYE CANDY, BEYOND PRETTY and the tagline are drawn into the 3D scene's picture, in the middle of the head's
 // hair: some strands pass in front of them, others behind (textZ). They're drawn in a pass of their own after the glass (and
-// before the grain), so the reeds and their frost never touch them — nor smear them into the reeds around them
-// — and the scene's colour grade leaves their colours as designed. What covers them is decided against the
+// before the grain), so the reeds and their frost never touch them â€” nor smear them into the reeds around them
+// â€” and the scene's colour grade leaves their colours as designed. What covers them is decided against the
 // scene's depth (the target main.js renders for the glass), as if they stood at textZ. As they near the top of
-// the screen they blur away progressively.
+// the screen they blur away progressively. BEYOND PRETTY's letters have rounded edges, lit by a light that
+// follows the cursor (bevelShade).
 //
 // The page's own elements keep running their animations (eyeCandyAnim.js, beyondSvgAnim.js, the tagline's
-// reveal); they are only made invisible. Each frame this copies what they show onto canvases — a small SVG
+// reveal); they are only made invisible. Each frame this copies what they show onto canvases â€” a small SVG
 // renderer that understands what those SVGs use (masks of stroked paths and gradient rects, gradient and
-// currentColor fills) — and lays the planes where the elements are on screen. If this never runs (no WebGL),
+// currentColor fills) â€” and lays the planes where the elements are on screen. If this never runs (no WebGL),
 // the page's own text stays visible.
 //
 // A copy is redrawn only when its drawing changes: the animations count their renders on the SVG element
@@ -19,7 +20,7 @@ import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
 
-// Where the text stands in depth (the camera is at z 200, the glass at about z 0, the background plane at z −80):
+// Where the text stands in depth (the camera is at z 200, the glass at about z 0, the background plane at z âˆ’80):
 // level with the glass, in the middle of the hair. The sculpted foreground strands sweep over the words and
 // the warm back strands pass behind them, and as the hair moves in the wind, strands drift in and out of the
 // letters.
@@ -29,12 +30,22 @@ let textZ = -0.5;
 // BLUR_TO (the screen's top edge). Screen fractions from the top. If the words rest higher than BLUR_FROM, the
 // band starts just above them instead (so they rest sharp), and is never shorter than BLUR_MIN_SPAN.
 const BLUR_FROM = 0.36, BLUR_TO = 0.0, BLUR_MIN_SPAN = 0.14;
-const BLUR_MAX_VH = 0.045; // ≈40px on a 900px screen
+const BLUR_MAX_VH = 0.045; // â‰ˆ40px on a 900px screen
 // The planes reach past their element by this much (a share of BLUR_MAX), so a blurred edge isn't cut off.
 const PAD_OF_BLUR = 1.25;
 
+// BEYOND PRETTY's rounded bevel: its width as a share of the words' height (â‰ˆ2 CSS px on a 1440 Ã— 900 screen),
+// and its steepest slope, at the letter's edge (1 would be 45Â°).
+const BEVEL_OF_HEIGHT = 0.0055;
+const BEVEL_DEPTH = 0.5;
+// Its light: a point above the page that follows the cursor (eased), resting above the screen's top left when
+// there is no mouse (and always, with reduced motion). Screen 0..1, y up.
+const LIGHT_REST = { x: -0.08, y: 1.15 };
+const LIGHT_LIFT_VH = 0.4;   // height above the page: lower makes the edges catch it more sharply
+const LIGHT_EASE = 5;        // 1/s
+
 const vert = /* glsl */`
-  uniform vec2 uYToScreen;       // canvas y (0 top) → screen y: scale, offset (see canvasBox)
+  uniform vec2 uYToScreen;       // canvas y (0 top) â†’ screen y: scale, offset (see canvasBox)
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -60,6 +71,11 @@ const frag = /* glsl */`
   uniform float uNear, uFar, uTextDist;
   uniform float uInk;
   uniform vec3 uInkColor;
+  uniform float uBevel;          // bevel width in texture px (0: flat)
+  uniform float uBevelDepth;     // its steepest slope (at the letter's edge)
+  uniform vec2 uLightPos;        // the chamfer's light, in screen 0..1 (y up)
+  uniform vec2 uViewPx;          // the canvas in CSS px
+  uniform float uLightLift;      // the light's height above the page, CSS px
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -70,10 +86,9 @@ const frag = /* glsl */`
     #define TEXT_TEX_LOD(s, p, l) texture2D(s, p)
   #endif
   float inside(vec2 p) { return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0); }
-  vec4 textSample() {
-    vec2 tuv = (vUv - uPadUv) / (1.0 - 2.0 * uPadUv); // the element's own 0..1
+  vec4 textSample(vec2 tuv, out float rPx) {
     float t = 1.0 - smoothstep(uBlurTo, uBlurFrom, vYTop);
-    float rPx = uBlurMaxPx * pow(t, 1.6);
+    rPx = uBlurMaxPx * pow(t, 1.6);
     vec4 sharp = texture2D(map, tuv) * inside(tuv);
     vec4 result = sharp;
     // Below a pixel or so of blur the sharp image is used, handing over to the blurred one smoothly: a hard
@@ -99,7 +114,7 @@ const frag = /* glsl */`
     return result;
   }
   // 1 where something in the scene (the head, its hair) is in front of the text. Nine lookups around the pixel,
-  // so the edge of a strand is soft, not stepped at the depth target's resolution — and wider toward the bottom
+  // so the edge of a strand is soft, not stepped at the depth target's resolution â€” and wider toward the bottom
   // of the screen, where the scene is blurred, so the text's edge there is as soft as the bust in front of it.
   float coveredAt(vec2 p) {
     float d = -orthographicDepthToViewZ(unpackRGBAToDepth(texture2D(tDepth, p)), uNear, uFar);
@@ -112,13 +127,58 @@ const frag = /* glsl */`
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) c += coveredAt(vScreen + vec2(float(i), float(j)) * o);
     return c / 9.0;
   }
+  // The bevel (BEYOND PRETTY): each letter's edge is rounded over uBevel texture px, lit by a point light above
+  // the page (uLightPos, which follows the cursor). The slope's direction is the way into the letter, measured
+  // from what the canvas shows now, so a stroke still being drawn is rounded along its growing end.
+  // Read from level 0: the mips may lag the drawing (see update()).
+  float alphaAt(vec2 q) { return TEXT_TEX_LOD(map, q, 0.0).a * inside(q); }
+  // Eight directions, evenly round (the diagonals matter: an inside corner, like the N's acute notches, is only
+  // seen by them).
+  const float D = 0.70710678;
+  vec2 dirAt(int i) {
+    if (i == 0) return vec2(1.0, 0.0); if (i == 1) return vec2(D, D); if (i == 2) return vec2(0.0, 1.0);
+    if (i == 3) return vec2(-D, D); if (i == 4) return vec2(-1.0, 0.0); if (i == 5) return vec2(-D, -D);
+    if (i == 6) return vec2(0.0, -1.0); return vec2(D, -D);
+  }
+  vec3 bevelShade(vec2 tuv, vec3 c, float amount) {
+    vec2 px = uBevel / uTexSize; // the bevel's width, in uv
+    // The slope is the gradient of the letter's coverage smoothed by a soft kernel (three rings, weighted toward
+    // the middle), so it rounds over smoothly, has no steps, and turns smoothly round corners. Outer ring first:
+    // if all of it is inside a letter, this pixel is on the flat face (most of a letter's pixels stop there).
+    vec2 g = vec2(0.0);
+    float outer = 0.0;
+    for (int i = 0; i < 8; i++) { vec2 d = dirAt(i); float a = alphaAt(tuv + d * px); outer += a; g += d * a * 0.35; }
+    if (outer > 7.99) return c;
+    for (int i = 0; i < 8; i++) {
+      vec2 d = dirAt(i);
+      g += d * (alphaAt(tuv + d * px * 0.34) + alphaAt(tuv + d * px * 0.67) * 0.7);
+    }
+    // 1 on a straight edge (half the taps out), 0 a bevel's width in. Where edges meet (an inside corner, a
+    // narrow notch) they add up: capped, so the corner rounds over at the same steepness as its edges.
+    float m = min(1.0, length(g) / (2.41421356 * (1.0 + 0.7 + 0.35)));
+    if (m < 0.002) return c;
+    // Rounded: steepest at the letter's edge, easing level into its face (no crease).
+    float slope = m * m * (3.0 - 2.0 * m) * uBevelDepth;
+    vec3 n = normalize(vec3(-normalize(g) * slope, 1.0));
+    vec3 L = normalize(vec3((uLightPos - vScreen) * uViewPx, uLightLift));
+    float diffuse = dot(n, L) - L.z; // brighter or darker than the flat face
+    float shine = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * slope;
+    c *= 1.0 + diffuse * 0.9 * amount;
+    c += shine * amount * 2.0 * mix(c, vec3(1.0), 0.65);
+    return c;
+  }
   void main() {
-    vec4 t = textSample();
+    vec2 tuv = (vUv - uPadUv) / (1.0 - 2.0 * uPadUv); // the element's own 0..1
+    float rPx;
+    vec4 t = textSample(tuv, rPx);
     if (t.a < 0.004) discard;
     float a = t.a * uOpacity * (1.0 - covered());
     if (a < 0.004) discard;
     // Light mode (main.js): the white words in a dark ink, their greys a little lighter than it.
-    vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45, uInk);
+    vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), uInk);
+    // The chamfer fades as the words blur away, and softens on light mode's ink.
+    float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * uInk);
+    if (uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
     gl_FragColor = vec4(c, a);
   }
 `;
@@ -208,7 +268,7 @@ function drawFills(ctx, svg, node, color) {
   }
 }
 
-/** Draws an SVG with its masked content onto a canvas of w × h px (color: its currentColor). */
+/** Draws an SVG with its masked content onto a canvas of w Ã— h px (color: its currentColor). */
 function drawSvg(svg, canvas, scratch, color) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
@@ -287,14 +347,16 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     uNear: { value: camera.near }, uFar: { value: camera.far }, uTextDist: { value: camera.position.z - textZ },
     uBottomH: { value: BOTTOM_BLUR.height },
     uYToScreen: { value: new THREE.Vector2(1, 0) },
-    uInk: { value: 0 }, uInkColor: { value: new THREE.Color(0x1C1D22) },
+    uInk: { value: 0 }, uInkColor: { value: new THREE.Color(0x3A2A2D) },
+    uLightPos: { value: new THREE.Vector2(LIGHT_REST.x, LIGHT_REST.y) }, uViewPx: { value: new THREE.Vector2(1, 1) },
+    uLightLift: { value: 300 }, uBevelDepth: { value: BEVEL_DEPTH },
   };
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
   const items = [
     { key: 'eye', find: () => document.querySelector('.section-heading-eyecandy .eyecandy-svg'), kind: 'svg' },
-    { key: 'beyond', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .beyond-svg'), kind: 'svg', opacityFrom: () => document.getElementById('beyond-pretty-container') },
-    { key: 'pretty', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .pretty-svg'), kind: 'svg', opacityFrom: () => document.getElementById('beyond-pretty-container') },
+    { key: 'beyond', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .beyond-svg'), kind: 'svg', bevel: true, opacityFrom: () => document.getElementById('beyond-pretty-container') },
+    { key: 'pretty', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .pretty-svg'), kind: 'svg', bevel: true, opacityFrom: () => document.getElementById('beyond-pretty-container') },
     { key: 'tagline', find: () => document.querySelector('.content-section[data-section="2"] .section-tagline'), kind: 'text', opacityFrom: (el) => el },
   ].map((it) => {
     const canvas = document.createElement('canvas');
@@ -302,7 +364,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     const tex = new THREE.CanvasTexture(canvas);
     tex.minFilter = THREE.LinearMipmapLinearFilter; // mips: the blur samples a smoother level
     tex.generateMipmaps = true;
-    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) } };
+    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 } };
     const uniforms = { ...shared, ...own, uOpacity: { value: 1 } };
     const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
     const mesh = new THREE.Mesh(quad, mat);
@@ -316,7 +378,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
   const v = new THREE.Vector3();
 
   /**
-   * Screen rect (CSS px), padded by pad px all round → the plane's place in front of the camera. Mapped into the
+   * Screen rect (CSS px), padded by pad px all round â†’ the plane's place in front of the camera. Mapped into the
    * canvas's own box (box), not the window: on portrait phones the canvas is taller than the screen (main.js
    * handleResize) and keeps its size while the browser's toolbars come and go, so the window's height (which changes
    * as they do, mid-scroll) put the words too low, stretched them, and made them jump as the toolbar moved.
@@ -362,6 +424,28 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     bandKey = key;
   };
 
+  // The chamfer's light follows the mouse (not touch: a tap would fling it about).
+  let pointer = null, lightAt = 0;
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') pointer = { x: e.clientX, y: e.clientY };
+  }, { passive: true });
+  document.addEventListener('mouseout', (e) => { if (!e.relatedTarget) pointer = null; });
+  const updateLight = (box) => {
+    const now = performance.now();
+    const dt = lightAt ? Math.min(0.1, (now - lightAt) / 1000) : 1;
+    lightAt = now;
+    let tx = LIGHT_REST.x, ty = LIGHT_REST.y;
+    if (pointer && !reduceMotion()) {
+      tx = (pointer.x - box.left) / box.width;
+      ty = 1 - (pointer.y - box.top) / box.height;
+    }
+    const lp = shared.uLightPos.value;
+    const k = 1 - Math.exp(-dt * LIGHT_EASE);
+    lp.set(lp.x + (tx - lp.x) * k, lp.y + (ty - lp.y) * k);
+    shared.uViewPx.value.set(box.width, box.height);
+    shared.uLightLift.value = LIGHT_LIFT_VH * window.innerHeight;
+  };
+
   /** Per frame, before the composer renders. */
   function update() {
     if (!enabled) return;
@@ -376,6 +460,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     if (!(box.width > 0 && box.height > 0)) { pass.enabled = false; return; }
     // The blur band is measured on the screen; the shader knows where it is on the canvas.
     shared.uYToScreen.value.set(box.height / H, box.top / H);
+    updateLight(box);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false;
     for (const it of items) {
@@ -420,6 +505,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
         }
         it.own.uTexSize.value.set(cw, ch);
         it.own.uTexPx.value = cw / Math.max(1, r.width);
+        it.own.uBevel.value = it.bevel ? BEVEL_OF_HEIGHT * ch : 0;
       }
       if (it.kind === 'svg') drawSvg(el, it.canvas, scratch, it.color);
       else drawText(el, it.canvas, pr);

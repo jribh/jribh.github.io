@@ -37,7 +37,7 @@ import numpy as np
 from mathutils import Vector
 
 LAYER = 'Brush'
-UNITS = 64.0       # model units across the layer's 0-1 square (main.js BRUSH_UV_UNITS)
+UNITS = 80.0       # model units across the layer's 0-1 square (main.js BRUSH_UV_UNITS)
 STRIP = 5.0        # length squared over area above which a surface is a strip
 STRIP_WIDTH = 1.3  # and its mean width (area over length, model units) at most this
 HAIR_STRIP_WIDTH = 4.0  # the same for the hair's strips
