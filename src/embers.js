@@ -16,7 +16,7 @@
 // they've risen. Their
 // clock runs at the wind's speed, so when the wind eases further down the page they slow with it.
 //
-// main.js sets how many show (amount: by section, the scene's calm, light mode) and hides the back layer during
+// main.js sets how many show (amount: by section and the scene's calm; dim: none in light mode) and hides the back layer during
 // its depth pass: a spark there would stand in front of everything for the glass and the scene's type.
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
@@ -73,7 +73,7 @@ const vert = /* glsl */`
   attribute vec4 aA;  // x: the spark's place across (-1..1), y: its phase (0..1), z: lives per second, w: size
   attribute vec4 aB;  // x: depth (world), y: flicker rate (rad/s), z: a random angle (its path's shape), w: how far it rises (× the view)
   uniform float uTime;
-  uniform float uLift;      // world units the sparks have risen with the page's scroll
+  uniform float uLift;      // world units the page's scroll has carried the sparks up
   uniform float uWind;      // the hair's sway, -1..1 (eased: a lean)
   uniform float uWindAmp, uSpread, uWander, uFlutter;
   uniform vec2 uCenter, uView; // the view's middle and size, world
@@ -107,9 +107,11 @@ const vert = /* glsl */`
   }
 
   void main() {
-    float life = fract(uTime * aA.z + aA.y);
     float rise = uView.y * aB.w;
-    float H = uView.y * 1.25; // the band the sparks wrap round in: from 0.05 of the view above the screen's bottom
+    // Scrolling the page moves each spark on along its own path (a parallax). Adding the scroll to its height
+    // instead moved the whole crowd together, and at some depths down the page off the part of the screen they show in.
+    float life = fract(uTime * aA.z + aA.y + uLift / rise);
+    float H = uView.y * 1.25; // the height their fades are measured against
 
     // This spark's own stretch of noise, and how often it turns: a few times to a dozen times a life sideways
     // (lives are 6–26 s), more often up and down.
@@ -121,8 +123,7 @@ const vert = /* glsl */`
     vec2 dir = normalize(q - q0 + vec2(0.0, 1e-4));
     vec2 side = vec2(dir.y, -dir.x); // (this way round, the quad keeps its winding: its front faces the camera)
 
-    // Scrolling the page lifts them all (a parallax); they wrap round off screen.
-    float band = mod(q.y + uLift, H);
+    float band = q.y; // height above where they start, 0.05 of the view above the screen's bottom
     float y = band + 0.05 * uView.y;
     float x = aA.x * uSpread * uView.x + q.x + 0.05 * sin(uTime * 6.0 + aB.z * 4.0); // and a faint shimmer
     vec2 c = vec2(uCenter.x + x, uCenter.y - 0.5 * uView.y + y);
@@ -136,7 +137,6 @@ const vert = /* glsl */`
 
     // Fades in as it rises clear of the bust and out as it cools, flickers, and keeps to the lower three quarters
     // of the screen: fewer low down (the bust, the bottom blur and the nav are there) and none in the top quarter.
-    // The band's own ends fade too, so a spark the scroll carries round never pops.
     float a = smoothstep(0.0, 0.14, life) * (1.0 - smoothstep(0.6, 1.0, life));
     a *= smoothstep(0.0, 0.1 * H, band) * (1.0 - smoothstep(0.85 * H, H, band));
     a *= 0.72 + 0.28 * sin(uTime * aB.y + 6.2831 * aA.y);
@@ -281,7 +281,7 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
     wind.value += (target - wind.value) * (1 - Math.exp(-dt / 1.2)); // slow: a lean, not a flutter
   }
 
-  let time = 0, shown = 0;
+  let time = 0, shown = 0, level = 0;
   const _size = new THREE.Vector2();
 
 
@@ -290,16 +290,19 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
    * @param {object} s
    * @param {number} s.dt          seconds since the last frame
    * @param {number} s.windSpeed   the wind's speed (the Wind clip's time scale, 1 at full)
-   * @param {number} s.amount      how much they show, 0..1 (main.js: by section, calm, light mode)
+   * @param {number} s.amount      how much they show, 0..1 (main.js: by section, calm), eased here
+   * @param {number} [s.dim]       a further 0..1 applied at once (light mode's change: none are left once it's light)
    * @param {number} s.scroll      world units the page has moved (for the parallax)
+   * @param {number} [s.shiftX]    world units the head has moved sideways (contact's turn): the sparks go with it
    * @param {number} [s.quality]   the scene's quality tier (0 best .. 3)
    */
-  function update({ dt, windSpeed = 1, amount = 1, scroll = 0, quality = 0 }) {
+  function update({ dt, windSpeed = 1, amount = 1, dim = 1, scroll = 0, shiftX = 0, quality = 0 }) {
     dt = Math.min(0.1, Math.max(0, dt || 0));
     // Eased, so a change of section or a light-mode switch fades them rather than cutting.
     shown += (amount - shown) * (1 - Math.exp(-dt / 0.6));
     if (Math.abs(shown - amount) < 0.002) shown = amount;
-    const on = shown > 0.004;
+    level = shown * dim;
+    const on = level > 0.004;
     back.mesh.visible = on;
     pass.enabled = on;
     if (!on) return;
@@ -307,7 +310,8 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
     stepWind(dt);
     const zoom = camera.zoom || 1;
     const viewW = (camera.right - camera.left) / zoom, viewH = (camera.top - camera.bottom) / zoom;
-    const cx = camera.position.x + (camera.left + camera.right) / 2;
+    // Their middle (where they gather, and the band outside which they fade) follows the head across.
+    const cx = camera.position.x + (camera.left + camera.right) / 2 + shiftX;
     const cy = camera.position.y + (camera.top + camera.bottom) / 2;
     const px = viewH / Math.max(1, renderer.getDrawingBufferSize(_size).y);
     const keep = [1, 0.85, 0.7, 0.55][Math.max(0, Math.min(3, quality | 0))];
@@ -319,7 +323,7 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
       u.uCenter.value.set(cx, cy);
       u.uView.value.set(viewW, viewH);
       u.uPx.value = px;
-      u.uOpacity.value = shown * L.look.alpha;
+      u.uOpacity.value = level * L.look.alpha;
       L.geo.instanceCount = Math.max(1, Math.round(L.n * keep));
     }
     {
@@ -348,6 +352,6 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
 
   const api = { pass, backMesh: back.mesh, update, setWindSource, prewarm };
   // Console helper: window.__embers.status (how much shows, the wind, how many tips it reads).
-  window.__embers = { get status() { return { shown: +shown.toFixed(3), wind: +wind.value.toFixed(3), tips: wind.tips.length, time: +time.toFixed(2) }; } };
+  window.__embers = { get status() { return { shown: +level.toFixed(3), wind: +wind.value.toFixed(3), tips: wind.tips.length, time: +time.toFixed(2) }; } };
   return api;
 }

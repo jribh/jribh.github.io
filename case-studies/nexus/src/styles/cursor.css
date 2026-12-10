@@ -2,6 +2,13 @@
 .custom-cursor { --text-primary: #fff; font-size: 16px; }
 /* The portfolio's pages are dark; keep difference blending when locked so the highlight shows on paper too. */
 .custom-cursor.custom-cursor--locked { mix-blend-mode: difference; }
+/* "All projects" and "Next project": difference blending turns grey over red and paper, so these take a plain
+   highlight instead: a red wash on paper, a light one on red, and none over Next, which fills itself. */
+html:has(.back-link:hover) .custom-cursor.custom-cursor--locked,
+html:has(.pj-next:hover) .custom-cursor.custom-cursor--locked { mix-blend-mode: normal; }
+html:has(.back-link:hover) .custom-cursor--locked .custom-cursor__circle { background-color: var(--red); opacity: .1; }
+html:has(.back-link.on-red:hover) .custom-cursor--locked .custom-cursor__circle { background-color: #fff; opacity: .16; }
+html:has(.pj-next:hover) .custom-cursor--locked .custom-cursor__circle { opacity: 0; }
 html.has-custom-cursor, html.has-custom-cursor *, html.has-custom-cursor *::before, html.has-custom-cursor *::after {
   cursor: none !important;
 }

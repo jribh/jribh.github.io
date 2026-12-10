@@ -2,12 +2,13 @@
 //
 // A band that covers the screen between a top edge (--t) and a bottom edge (--b), in % of the screen height.
 // Its edges are graded: the outer layers blur a little, the inner ones more, and the middle is solid black.
+// The black trails far behind the blur, over a long eased ramp, so the edges read as blur more than as shade.
 // Entering the Work section the top edge rises from the bottom of the screen to above the top; leaving it,
 // the bottom edge rises the same way, so the scene comes back from below as the section scrolls away.
 
 const T_CLEAR = 108;   // --t at which nothing is covered
-const T_FULL = -24;    // --t at which the top of the screen is solid black
-const B_FULL = 124;    // --b at which the bottom of the screen is solid black
+const T_FULL = -80;    // --t at which the top of the screen is solid black
+const B_FULL = 180;    // --b at which the bottom of the screen is solid black
 const B_CLEAR = -8;    // --b at which nothing is covered
 
 let veil = null;
@@ -16,22 +17,30 @@ let lastKey = '';
 // every update (the scroll), after the scrim (#dark-overlay) is set for it too.
 const edges = { t: T_CLEAR, b: B_FULL, visible: false };
 const listeners = [];
-export function veilEdges() { return edges; }
+// How dark the band is at p% of the screen height: .veil__dark's mask in styles.css (keep the two the same).
+const RAMP = [0, 0.08, 0.24, 0.55, 1]; // every 20% in from an edge
+export function veilDarkAt(p) {
+  if (!edges.visible) return 0;
+  const x = Math.max(0, Math.min(p - edges.t, edges.b - p)) / 20;
+  const i = Math.min(Math.floor(x), RAMP.length - 2);
+  return lerp(RAMP[i], RAMP[i + 1], Math.min(x - i, 1));
+}
 export function onVeilUpdate(fn) { listeners.push(fn); }
 
 function build(root) {
-  // [blur radius px, inset from the band's edge in %]. Two layers everywhere: each is a full-screen backdrop blur
-  // of the WebGL canvas, redone every frame while the veil moves, and desktop's four (up to 28px) made scrolling
-  // into and out of Work chop on laptops. Behind Work the scene is already out of focus (sceneCalm.js), so the
-  // heavier layers mostly re-blurred a blurred picture.
-  const layers = [[4, 0], [16, 10]];
+  // [blur radius px, where its ramp starts from the band's edge in %, the ramp's length in %]. Each layer fades in over a
+  // long eased ramp and the second starts before the first is full, so the blur builds from nothing with no line in it.
+  // Two layers everywhere: each is a full-screen backdrop blur of the WebGL canvas, redone every frame while the veil
+  // moves, and desktop's four (up to 28px) made scrolling into and out of Work chop on laptops.
+  const layers = [[5, -8, 44], [16, 14, 56]];
   const el = document.createElement('div');
   el.className = 'veil';
-  const blurs = layers.map(([r, o]) => {
+  const blurs = layers.map(([r, s, len]) => {
     const l = document.createElement('div');
     l.className = 'veil__blur';
     l.style.setProperty('--r', `${r}px`);
-    l.style.setProperty('--o', `${o}%`);
+    l.style.setProperty('--s', `${s}%`);
+    l.style.setProperty('--len', `${len}%`);
     el.appendChild(l);
     return l;
   });

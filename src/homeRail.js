@@ -10,7 +10,6 @@ export function homeRailContext() {
     ['Case studies', '#case-studies'],
     ['Exploratory', '#exploratory'],
     ['Big cats', '.big-cats-section'],
-    ['What I craft', '.content-section[data-section="4"]'],
     ['Contact', '#contact'],
   ].map(([label, sel]) => ({ label, el: q(sel) })).filter((i) => i.el);
 

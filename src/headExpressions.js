@@ -26,7 +26,7 @@ const LOOKS = {
   lipsPart: { clip: 'Expr_LipsPart', attack: 0.7, hold: 0.8, release: 0.8, strength: 0.5 },
 };
 
-// Now and then, while idle: [look, chance].
+// Now and then, while idle: [look, chance]. No parting of the lips in light mode (update's light).
 const IDLE = [['browsUp', 0.34], ['browL', 0.23], ['browR', 0.23], ['lipsPart', 0.2]];
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -124,7 +124,7 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
 
   const busy = () => active.some((a) => a.name !== 'blink');
 
-  function schedule(dt, eyesBusy) {
+  function schedule(dt, eyesBusy, light) {
     for (let i = pending.length - 1; i >= 0; i--) {
       pending[i][0] -= dt;
       if (pending[i][0] <= 0) { play(pending[i][1], pending[i][2]); pending.splice(i, 1); }
@@ -141,11 +141,13 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     nextIdle -= dt;
     if (nextIdle <= 0) {
       if (!busy()) {
+        const looks = light ? IDLE.filter(([n]) => n !== 'lipsPart') : IDLE;
+        const total = looks.reduce((sum, [, p]) => sum + p, 0);
         let pick = null;
         for (let tries = 0; tries < 4 && (!pick || pick === lastIdle); tries++) {
-          let r = Math.random();
-          pick = IDLE[IDLE.length - 1][0];
-          for (const [n, p] of IDLE) { if ((r -= p) < 0) { pick = n; break; } }
+          let r = Math.random() * total;
+          pick = looks[looks.length - 1][0];
+          for (const [n, p] of looks) { if ((r -= p) < 0) { pick = n; break; } }
         }
         play(pick, { strength: LOOKS[pick].strength * rand(0.8, 1.05), hold: LOOKS[pick].hold * rand(0.8, 1.3) });
         lastIdle = pick;
@@ -176,9 +178,9 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     flareW = Math.max(0, gain) * breathAmp * smooth(f);
   }
 
-  function update(delta, { eyesBusy = false } = {}) {
+  function update(delta, { eyesBusy = false, light = false } = {}) {
     const dt = Math.min(Math.max(delta || 0, 0), 0.1); // a hidden tab or a long frame shouldn't skip a look
-    if (started && autoOn) schedule(dt, eyesBusy);
+    if (started && autoOn) schedule(dt, eyesBusy, light);
     if (!active.length && flareW < 1e-3) {
       if (dirty) {
         for (const b of bones.values()) { b.bone.position.copy(b.p0); b.bone.quaternion.copy(b.q0); b.bone.scale.copy(b.s0); }

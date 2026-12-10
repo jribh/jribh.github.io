@@ -137,7 +137,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   color: #B80F26; transition: color .3s ease;
 }
 .back-link__arrow { font-size: 14px; letter-spacing: 0; transition: transform .3s ease; }
-.back-link:hover { color: var(--ink, #1A1714); }
+.back-link:hover { color: var(--red); }
 .back-link:hover .back-link__arrow { transform: translateX(-4px); }
 .back-link.on-red { color: var(--paper); }
 .back-link.on-red:hover { color: #fff; }

@@ -216,8 +216,8 @@ function updateNavbarOnScroll(scrollY = null) {
 	// focus (calm, drawn in the scene: sceneCalm.js; phones also settle its highlights a little), and a light scrim,
 	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
-	// under the blur). "What I craft": clear, as its words are in the scene, a wall of type behind the head (craftLines.js),
-	// so leaving Work racks the head back into focus. Contact: on phones, for the form.
+	// under the blur). The empty stretch after Work: clear, so leaving Work racks the head back into focus (the glass
+	// still covers it there for a while: main.js). Contact: on phones, for the form.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const isMobile = window.innerWidth <= 768;

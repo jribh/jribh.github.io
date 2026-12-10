@@ -6,10 +6,15 @@
 // #dark-overlay, and Work's veil: black, or ivory in light mode), as the tints sit above both. So the bottom takes the sweater's colour and the top
 // the room's, in either theme, and both follow the sections' washes. The body's background takes the top colour, for
 // where Safari shows the page's own background instead (the page pulled past its top). CSS eases each change.
+//
+// While the theme changes (sceneTheme.js) the edges are read more often and eased only from one reading to the next,
+// so they turn with the scene. With the scene not drawing, they ease as the page does (styles.css, .theme-anim).
 
-import { veilEdges, onVeilUpdate } from './backgroundVeil.js';
+import { veilDarkAt, onVeilUpdate } from './backgroundVeil.js';
 
 const EVERY_MS = 250;   // how often the edges are read
+const THEME_MS = 80;    // and while the theme changes
+const THEME_EASE = 'background-color 100ms linear'; // from one of those readings to the next
 const ROWS_CSS = 6;     // how deep a band along each edge is averaged, in CSS px
 const SAMPLES = 16;     // points across the width
 const SCRIM_EDGE = 0.65; // #dark-overlay's radial scrim along the screen's edges, at full opacity
@@ -33,11 +38,19 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
   const raw = { top: [6, 6, 7], bottom: [6, 6, 7] };
   const shown = { top: '', bottom: '' };
 
+  let themeAt = 0, following = false; // the drawn frame's theme, 0 dark .. 1 light, and whether it is changing
+
   // Read the edges, after a frame is drawn (a WebGL canvas can only be read before the frame is shown).
-  function capture() {
+  function capture(theme = 0) {
     const now = performance.now();
-    if (now - last < EVERY_MS) return;
+    const changing = theme > 0 && theme < 1;
+    const arrived = following && !changing; // the change's last frame: read it at once
+    if (!arrived && now - last < (changing ? THEME_MS : EVERY_MS)) return;
     last = now;
+    themeAt = theme;
+    following = changing;
+    const ease = changing || arrived ? THEME_EASE : '';
+    if (tintTop.style.transition !== ease) tintTop.style.transition = tintBottom.style.transition = ease;
     if (document.body.classList.contains('project-overlay-open')) return;
     const W = canvas.width, H = canvas.height;
     if (W < 2 || H < 2) return; // the scene's buffers are released under a project
@@ -62,16 +75,15 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
     // The canvas fades in over the black page at the start.
     const shownOpacity = clamp01(parseFloat(canvas.style.opacity || '1'));
     const scrim = SCRIM_EDGE * clamp01(parseFloat(darkOverlay ? darkOverlay.style.opacity || '0' : '0'));
-    const v = veilEdges();
-    const veilAt = (p) => (v.visible ? Math.min(clamp01((p - v.t) / 24), clamp01((v.b - p) / 24)) : 0);
-    set('top', tintTop, raw.top, shownOpacity, (1 - scrim) * (1 - veilAt(0)));
-    set('bottom', tintBottom, raw.bottom, shownOpacity, (1 - scrim) * (1 - veilAt(100)));
+    set('top', tintTop, raw.top, shownOpacity, (1 - scrim) * (1 - veilDarkAt(0)));
+    set('bottom', tintBottom, raw.bottom, shownOpacity, (1 - scrim) * (1 - veilDarkAt(100)));
   }
 
   // `fade`: the canvas's own opacity over the black page; `keep`: how much of the scene shows through what covers it.
   function set(edge, el, rgb, fade, keep) {
-    const cover = document.documentElement.classList.contains('theme-light') ? COVER_LIGHT : COVER_DARK;
-    const [r, g, b] = rgb.map((v, i) => Math.round(v * fade * keep + cover[i] * (1 - keep)));
+    // What covers the scene turns with it, mid-change; otherwise it is the page's theme.
+    const light = following ? themeAt : document.documentElement.classList.contains('theme-light') ? 1 : 0;
+    const [r, g, b] = rgb.map((v, i) => Math.round(v * fade * keep + (COVER_DARK[i] + (COVER_LIGHT[i] - COVER_DARK[i]) * light) * (1 - keep)));
     const col = `rgb(${r} ${g} ${b})`;
     if (col === shown[edge]) return;
     shown[edge] = col;

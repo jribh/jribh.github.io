@@ -27,6 +27,7 @@ const MOON = '<svg class="theme-switch__glyph theme-switch__glyph--moon" viewBox
  */
 export function createSceneTheme({ prepare, reducedMotion = false }) {
   let target = 0, ready = null, x = 0, wantLight = false;
+  let spread = -1, back = false; // how the room's new colour moves (step); back: undoing the page's reversal
   const root = document.documentElement;
 
   const button = document.createElement('button');
@@ -54,6 +55,7 @@ export function createSceneTheme({ prepare, reducedMotion = false }) {
       root.classList.add('theme-anim');
       clearTimeout(animTimer);
       animTimer = setTimeout(() => root.classList.remove('theme-anim'), DURATION * 1000 + 150);
+      spread = (light ? 1 : -1) * (back ? -1 : 1);
     }
     target = light ? 1 : 0;
     button.setAttribute('aria-pressed', String(light));
@@ -80,7 +82,7 @@ export function createSceneTheme({ prepare, reducedMotion = false }) {
       if (ok && wantLight) want(true);
     });
   }
-  button.addEventListener('click', () => { base = !base; apply(); });
+  button.addEventListener('click', () => { base = !base; back = false; apply(); });
   want(false);
 
   /** Shows the switch (main.js, once the intro is done). */
@@ -99,11 +101,14 @@ export function createSceneTheme({ prepare, reducedMotion = false }) {
     x = target > x ? Math.min(target, x + d) : Math.max(target, x - d);
     // room: the background, the grade, the type in the scene; head: the head's materials and its eyes.
     const k = reducedMotion ? x : ease(x);
-    return { room: k, head: k, toLight: target > 0.5 };
+    // spread: how the room's colour moves from the bottom centre (main.js's background, uLightTo): +1 light is
+    // inside the front, -1 light is outside it. The new colour spreads outward; scrolling back up from the footer
+    // plays that backwards, the footer's colour drawing back down to where it came from.
+    return { room: k, head: k, spread };
   }
 
   /** The page reverses the visitor's choice (true) or leaves it (false). */
-  function setFlip(f) { if (f !== flip) { flip = f; apply(); } }
+  function setFlip(f) { if (f !== flip) { flip = f; back = !f; apply(); } }
 
   return { show, step, setFlip, warm: load, get light() { return target > 0.5; } };
 }

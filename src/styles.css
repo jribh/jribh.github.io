@@ -667,22 +667,6 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 /* Primary lightest color variant for H2 */
-.heading-h2--lightest {
-    color: var(--primary-lightest);
-}
-
-/* Work section overlay styling */
-.work-wrapper {
-    position: relative;
-    display: inline-block;
-}
-
-/* Work line containers for independent scroll animations */
-.work-line {
-    display: block;
-    overflow: hidden;
-}
-
 .heading-h3 {
     font-family: var(--font-heading-serif);
     font-style: italic;
@@ -747,19 +731,13 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     overflow: visible; /* Allow sticky positioning to work */
 }
 
-/* Section 4: fit content height */
-.content-section[data-section="4"] {
-    height: auto;
-    min-height: 100vh;
+/* Section 4: an empty stretch of scroll between Work and contact (main.js times the glass and the head's turn
+   to it). */
+.content-section--interlude {
+    height: 95vh;
 }
-
-/* Moving the content slightly up for visual symmetry */
-.content-section[data-section="4"] .section-content {
-    transform: translateY(-2em);
-}
-
-.content-section[data-section="4"] {
-    font-size: 1.2em;
+@media (width <= 768px) {
+    .content-section--interlude { height: 62vh; }
 }
 
 /* Remove height constraint for sections 5 and 6 */
@@ -2686,9 +2664,6 @@ body.standalone-open .custom-cursor {
 
     .content-section[data-section="2"] .section-heading { font-size: 4.5em; }
     .content-section[data-section="2"] .section-word { font-size: 24em; }
-    .content-section[data-section="4"] {
-        font-size: 1.1em;
-    }
 
     .content-section[data-section="6"] .section-content { 
         grid-column: 3 / 7;
@@ -2917,9 +2892,6 @@ body.standalone-open .custom-cursor {
     }
     
     .section-content--centered { text-align: center; align-items: center; }
-    .content-section[data-section="4"] { padding-top: 8em; padding-bottom: 8em; min-height: 0; }
-    .content-section[data-section="4"] .section-content { padding: 0; }
-    .content-section[data-section="4"] .heading-h2 { text-align: center; }
     .content-section[data-section="5"] .heading-h2 { font-size: 4em; }
     .content-section[data-section="5"] .section-content { padding: 0; grid-column: 1 / -1; }
     .work-subheader-text { font-size: 1.2em; }
@@ -3701,13 +3673,21 @@ body.standalone-open .custom-cursor {
 .veil__blur {
     -webkit-backdrop-filter: blur(var(--r));
     backdrop-filter: blur(var(--r));
-    -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--t) + var(--o) - 8%), #000 calc(var(--t) + var(--o)), #000 calc(var(--b) - var(--o)), transparent calc(var(--b) - var(--o) + 8%));
-    mask-image: linear-gradient(to bottom, transparent calc(var(--t) + var(--o) - 8%), #000 calc(var(--t) + var(--o)), #000 calc(var(--b) - var(--o)), transparent calc(var(--b) - var(--o) + 8%));
+    -webkit-mask-image: linear-gradient(to bottom,
+        transparent calc(var(--t) + var(--s)), rgb(0 0 0 / 0.1) calc(var(--t) + var(--s) + var(--len) * 0.25), rgb(0 0 0 / 0.38) calc(var(--t) + var(--s) + var(--len) * 0.5), rgb(0 0 0 / 0.76) calc(var(--t) + var(--s) + var(--len) * 0.75), #000 calc(var(--t) + var(--s) + var(--len) * 1),
+        #000 calc(var(--b) - var(--s) - var(--len) * 1), rgb(0 0 0 / 0.76) calc(var(--b) - var(--s) - var(--len) * 0.75), rgb(0 0 0 / 0.38) calc(var(--b) - var(--s) - var(--len) * 0.5), rgb(0 0 0 / 0.1) calc(var(--b) - var(--s) - var(--len) * 0.25), transparent calc(var(--b) - var(--s)));
+    mask-image: linear-gradient(to bottom,
+        transparent calc(var(--t) + var(--s)), rgb(0 0 0 / 0.1) calc(var(--t) + var(--s) + var(--len) * 0.25), rgb(0 0 0 / 0.38) calc(var(--t) + var(--s) + var(--len) * 0.5), rgb(0 0 0 / 0.76) calc(var(--t) + var(--s) + var(--len) * 0.75), #000 calc(var(--t) + var(--s) + var(--len) * 1),
+        #000 calc(var(--b) - var(--s) - var(--len) * 1), rgb(0 0 0 / 0.76) calc(var(--b) - var(--s) - var(--len) * 0.75), rgb(0 0 0 / 0.38) calc(var(--b) - var(--s) - var(--len) * 0.5), rgb(0 0 0 / 0.1) calc(var(--b) - var(--s) - var(--len) * 0.25), transparent calc(var(--b) - var(--s)));
 }
 .veil__dark {
     background: #000;
-    -webkit-mask-image: linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + 24%), #000 calc(var(--b) - 24%), transparent var(--b));
-    mask-image: linear-gradient(to bottom, transparent var(--t), #000 calc(var(--t) + 24%), #000 calc(var(--b) - 24%), transparent var(--b));
+    -webkit-mask-image: linear-gradient(to bottom,
+        transparent var(--t), rgb(0 0 0 / 0.08) calc(var(--t) + 20%), rgb(0 0 0 / 0.24) calc(var(--t) + 40%), rgb(0 0 0 / 0.55) calc(var(--t) + 60%), #000 calc(var(--t) + 80%),
+        #000 calc(var(--b) - 80%), rgb(0 0 0 / 0.55) calc(var(--b) - 60%), rgb(0 0 0 / 0.24) calc(var(--b) - 40%), rgb(0 0 0 / 0.08) calc(var(--b) - 20%), transparent var(--b));
+    mask-image: linear-gradient(to bottom,
+        transparent var(--t), rgb(0 0 0 / 0.08) calc(var(--t) + 20%), rgb(0 0 0 / 0.24) calc(var(--t) + 40%), rgb(0 0 0 / 0.55) calc(var(--t) + 60%), #000 calc(var(--t) + 80%),
+        #000 calc(var(--b) - 80%), rgb(0 0 0 / 0.55) calc(var(--b) - 60%), rgb(0 0 0 / 0.24) calc(var(--b) - 40%), rgb(0 0 0 / 0.08) calc(var(--b) - 20%), transparent var(--b));
 }
 
 /* ---------- Page transition: one pass of blinds (pageTransition.js) ---------- */
@@ -4620,52 +4600,6 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
 html.is-firing, html.is-firing * { -webkit-user-select: none !important; user-select: none !important; }
 html.is-firing .custom-cursor { mix-blend-mode: normal; }
 
-/* "What I craft": its words are drawn in the 3D scene, as a wall of type behind the head (craftLines.js, which adds
-   the class). The page's own lines stay for screen readers; without the scene (no WebGL) they show, as laid out
-   below. The section is a full screen on phones too, for the wall. */
-.craft-lines .content-section[data-section="4"] .work-wrapper {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-}
-
-/* ---------- What I craft, without the scene: one lock-up, scaled as a whole ----------
-   The wrapper sets the size and everything in it follows in em. The widest line, about 6.4 times the size, stays
-   inside 80% of the width on narrow screens (portrait tablets). A line never wraps. */
-.content-section[data-section="4"] .work-wrapper { font-size: max(44px, min(11.6vh, 12.2vw)); }
-.content-section[data-section="4"] .work-line { white-space: nowrap; }
-@media (width > 768px) and (min-aspect-ratio: 6/5) {
-    /* Side by side, the lines flank the face: they alternate left and
-       right, each a little under a line below the last, so they read in order and balance about the face's axis.
-       Each side keeps clear of the face by a gap about half the screen's height across, so the hair crosses only
-       their inner ends. They span the whole screen's width (out past the section's padding), and are sized up to
-       12.3% of its height, as far as the widest (DESIGN SYSTEMS, 6.2 times the size) fits its side with 5% of the
-       width to spare, clear of the section dots. */
-    .content-section[data-section="4"] .work-wrapper {
-        display: block; width: 100vw; /* centred on the screen by the section's flex column */
-        font-size: max(36px, min(12.3vh, calc((45vw - 26vh) / 6.25)));
-    }
-    .content-section[data-section="4"] .work-line { width: calc(50% - 26vh); }
-    .content-section[data-section="4"] .work-line:nth-child(odd) { text-align: right; margin-right: auto; }
-    .content-section[data-section="4"] .work-line:nth-child(even) { text-align: left; margin-left: auto; }
-    /* Close together: each line a little over half a line below the last (they alternate sides, so a side's
-       lines sit about a quarter of a line apart). */
-    .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.4em; }
-}
-.content-section[data-section="4"] .work-wrapper .heading-h2 { font-size: 1em; }
-@media (width <= 768px) {
-    /* One column: the block lines fill the width. */
-    .content-section[data-section="4"] .work-wrapper { font-size: min(13.6vw, 9.4vh); }
-    .content-section[data-section="4"] .work-line + .work-line { margin-top: -0.06em; }
-    .craft-lines .content-section[data-section="4"] { min-height: 100vh; padding: 0; }
-}
-
 /* ---------- 2026-12 round 7: lighter card titles ----------
    Long titles read as shouting in Anton caps. Each case study now has a short name in Anton, the sentence
    under it in Outfit (sentence case) and the meta line. Exploratory cards keep their short Anton names. */
@@ -4796,7 +4730,7 @@ body.project-overlay-open .theme-switch { display: none; }
 @media (width <= 1024px) { .theme-switch { --theme-inset: 2em; } }
 @media (width > 900px) { .theme-switch { --theme-inset: calc(clamp(16px, 2.6vw, 36px) + 48px); } }
 @media (width <= 768px) {
-    .theme-switch { top: calc(env(safe-area-inset-top, 0px) + 14px - 0.8em); right: calc(14px - 0.8em); }
+    .theme-switch { top: calc(env(safe-area-inset-top, 0px) + 26px - 0.8em); right: calc(26px - 0.8em); }
 }
 /* Over the pale scene the nav, the strips and the switch turn to ink (Work's veil is pale too in light mode). */
 html.theme-light .theme-switch { color: rgb(22 22 24 / 0.78); } /* as the social icons */
@@ -4828,7 +4762,7 @@ html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
    ink (color too: what inherits takes the computed colour, not the token). Work's veil turns pale and its headings
    take ink; its cards keep their own colours. Section 2's words are drawn in the scene (sceneText.js, which reads
    their colours and inks them itself), and on phones its own SVGs are red, which read on the pale room. */
-html.theme-light .content-section:is([data-section="3"], [data-section="4"], [data-section="6"]) {
+html.theme-light .content-section:is([data-section="3"], [data-section="6"]) {
     --text-primary: #161618;
     --text-secondary: rgb(22 22 24 / 0.6);
     --text-tertiary: rgb(22 22 24 / 0.36);
@@ -4890,12 +4824,14 @@ html.theme-anim .site-rail__halo {
         opacity 0.4s ease !important;
 }
 /* The copy: colours only (its reveals animate opacity and transforms inline, every frame; left alone). */
-html.theme-anim .content-section:is([data-section="3"], [data-section="4"], [data-section="6"]),
-html.theme-anim .content-section:is([data-section="3"], [data-section="4"], [data-section="6"]) :is(*, *::before, *::after),
+html.theme-anim .content-section:is([data-section="3"], [data-section="6"]),
+html.theme-anim .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
 html.theme-anim :is(.veil__dark, .work-heading, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), filter var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
+/* The screen's edge colours, when the scene isn't drawing (screenEdges.js follows it as it draws). */
+html.theme-anim .screen-edge__tint { transition: background-color var(--theme-dur) var(--theme-ease); }
 html.theme-anim #dark-overlay {
     transition: opacity 1200ms ease, --scrim-0 var(--theme-dur) var(--theme-ease), --scrim-1 var(--theme-dur) var(--theme-ease), --scrim-2 var(--theme-dur) var(--theme-ease);
 }

@@ -11,7 +11,7 @@ import fs from 'node:fs';
 
 const BUDGET = { total: 2_000_000, totalTarget: 1_500_000, images: 1_200_000, imageSide: 2048, nonImage: 500_000 };
 // Names main.js looks up (three.js turns spaces into underscores).
-const REQUIRED_NODES = ['Chin', 'Neck', 'Head', 'Left shoulder', 'Right shoulder', 'Face', 'Hair', 'Sweater', 'Sweater_Black', 'Eyes'];
+const REQUIRED_NODES = ['Chin', 'Neck', 'Head', 'Left shoulder', 'Right shoulder', 'Face', 'Hair', 'Sweater', 'Sweater_Black', 'Eyes', 'eyeAim.L', 'eyeAim.R'];
 const REQUIRED_CLIPS = ['Wind'];
 const FORBIDDEN_EXPR_TARGETS = ['Chin', 'Neck', 'Head']; // main.js drives these every frame
 const LIMITS = { verts: 1.05, tris: 1.6 }; // per mesh, against the baseline
