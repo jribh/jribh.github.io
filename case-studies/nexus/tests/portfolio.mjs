@@ -80,7 +80,8 @@ const article = page.frameLocator("iframe.project-overlay-frame");
 await article.locator("h1.hero-title").waitFor({ timeout: 40000 });
 check("clicking the card opens the article over the home page", await page.evaluate(() => window.__sameLoad === true));
 check("article rendered", /complete revamp/i.test(await article.locator("h1.hero-title").innerText()));
-check("article has the cursor", (await article.locator(".custom-cursor").count()) === 1);
+// Touch devices get no custom cursor (src/cursor.js).
+check(mobile ? "article has no cursor on touch" : "article has the cursor", (await article.locator(".custom-cursor").count()) === (mobile ? 0 : 1));
 await page.waitForTimeout(6000);
 await page.screenshot({ path: join(out, "article-open.png") });
 

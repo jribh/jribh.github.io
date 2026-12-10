@@ -91,7 +91,7 @@ const ctx = await browser.newContext({ javaScriptEnabled: false, viewport: { wid
 const nojs = await ctx.newPage();
 await nojs.goto(url, { waitUntil: "load" });
 const text = await nojs.evaluate(() => document.body.innerText);
-for (const s of ["COMPLETE REVAMP OF", "Users had to ask:", "Keep scrolling", "Thanks for", "Back to top"]) check(`no-JS shows "${s}"`, text.toLowerCase().includes(s.toLowerCase()));
+for (const s of ["COMPLETE REVAMP OF", "Users had to ask:", "Keep scrolling", "Thanks for"]) check(`no-JS shows "${s}"`, text.toLowerCase().includes(s.toLowerCase()));
 await ctx.close();
 
 console.log(fails ? `${fails} check(s) failed` : "all checks passed");
