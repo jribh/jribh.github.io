@@ -185,7 +185,7 @@ class TextAnimations {
       // LET'S TALK text - letter-by-letter animation like ENTERPRISE
       if (letsTalkHeading) {
         this.createAnimation(letsTalkHeading, {
-          start: 'top 70%', // Same trigger as ENTERPRISE
+          start: 'top 88%', // Early: the heading arrives as the head turns for contact (main.js)
           duration: 0.4,
           stagger: 0.02,
         });
@@ -198,7 +198,7 @@ class TextAnimations {
           contactEmailWrapper._initSet = true;
         }
         this.createScrollTriggerAnimation(contactEmailWrapper, {
-          start: 'top 75%',
+          start: 'top 90%',
           duration: 1.2,
           ease: 'expo.out'
         });
@@ -211,7 +211,7 @@ class TextAnimations {
           contactForm._initSet = true;
         }
         this.createScrollTriggerAnimation(contactForm, {
-          start: 'top 65%',
+          start: 'top 80%',
           duration: 1.6,
           ease: 'expo.out'
         });

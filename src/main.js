@@ -670,7 +670,7 @@ const _smooth = (e0, e1, x) => { const t = _clamp01((x - e0) / (e1 - e0)); retur
 // once on a resize: other scripts write styles every frame, and reading offsetTop after them made the browser lay
 // the page out again in the middle of each frame. The page's height only changes as images and fonts arrive,
 // which half a second covers.
-const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], enterpriseRight: 0, catsBottom: NaN };
+const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], enterpriseRight: 0, catsBottom: NaN, talkTop: NaN };
 function pageLayout() {
   const now = performance.now();
   if (_layout.n && now - _layout.at < 500 && _layout.w === window.innerWidth && _layout.h === window.innerHeight) return _layout;
@@ -687,6 +687,8 @@ function pageLayout() {
   _layout.enterpriseRight = right ? _offsetTop(right) : NaN;
   const cats = document.querySelector('.big-cats-grid'); // the end of Work: afterWorkTimeline
   _layout.catsBottom = cats ? _offsetTop(cats) + cats.offsetHeight : NaN;
+  const talk = document.querySelector('#contact .contact-heading-wrapper'); // LET'S TALK: updateSection6Effects
+  _layout.talkTop = talk ? _offsetTop(talk) : NaN;
   return _layout;
 }
 
@@ -2574,14 +2576,14 @@ function updateReededGlassProgress(progress) {
 //   a pane drawn back) and the reeds widen (fluteScaleForScroll), by behind. The head's follow of the cursor is
 //   freed as it goes (_faceClear, in moveJoint).
 // - Over the latter part of that and a little after (landingFrom..landingTo), the glass turns into the landing
-//   screen's (clear down the middle), which contact keeps. The head turns for contact after that, as contact's
-//   top is 0.4 of a screen below the screen's bottom (updateSection6Effects).
+//   screen's (clear down the middle), which contact keeps. The head turns for contact with the scroll, from
+//   just before LET'S TALK comes into view (updateSection6Effects).
 // - end: just before the bottom of the page, where the reeds stop widening.
 function afterWorkTimeline(L, vh) {
   const top = L.top[4];
   const leave = Number.isFinite(L.catsBottom) ? L.catsBottom - 0.4 * vh : top - 0.45 * vh;
   // The move behind the face: shorter on phones, where the stretch is too (styles.css, .content-section--interlude).
-  // The stretch's height is set so that contact's LET'S TALK comes up just after the glass settles (landingTo).
+  // The stretch's height is set so that contact's LET'S TALK comes up as the glass settles (landingTo).
   const behind = leave + (window.innerWidth <= 768 ? 0.3 : 0.7) * vh;
   const last = L.n - 1;
   const pageEnd = L.top[last] + L.height[last] - vh;
@@ -2699,12 +2701,8 @@ function handleScroll() {
   // Get glass mode configuration for current progress
   const glassModeConfig = getGlassModeForProgress(scrollProgress);
   
-  // Detect section 6 for special camera/model positioning
-  // Trigger effects once section 6 comes into view (binary on/off)
-  const inSection6 = scrollY >= (section5End - window.innerHeight * 0.4);
-  
   // After Work: the glass still covers the face as Work's veil lifts, then goes behind it (and its reeds widen),
-  // then gives way to the landing screen's glass, before the head turns for contact (afterWorkTimeline).
+  // then gives way to the landing screen's glass (afterWorkTimeline).
   const vh = window.innerHeight;
   const T = afterWorkTimeline(L, vh);
   const paneBehind = _smooth(T.leave, T.behind, scrollY);
@@ -2740,7 +2738,7 @@ function handleScroll() {
   updateSaturationForScroll(scrollProgress);
   
   // Section 6: Move camera left and rotate model to face left
-  updateSection6Effects(inSection6);
+  updateSection6Effects(scrollY, L, vh);
   
   // Update current section for reference
   if (scrollY < section1End) {
@@ -2789,16 +2787,15 @@ function handleScroll() {
 }
 
 // Section 6 (LET'S TALK): the scene slides right and the head turns a little, as if the camera orbits.
-// Time-based, so it runs at the same pace on any screen (it used to step a fixed amount per frame, which ran
-// twice as fast on a 120 Hz screen). The move follows a sine in-out over S6_DURATION, then a light smoothing,
-// so a change of direction part-way rounds off instead of snapping.
-const S6_DURATION = 0.6;   // s for the whole move
-const S6_SMOOTH = 0.09;    // s, time constant of the final smoothing
-let s6Linear = 0;          // 0..1 at a steady pace toward the target
+// It follows the scroll: from just before LET'S TALK comes into view (its top S6_FROM_VH screens down the screen)
+// to contact's top reaching the top of the screen, where the nav's jump to contact lands, eased at both ends.
+// A light smoothing, by time, rounds off wheel steps and jumps.
+const S6_FROM_VH = 1.05;
+const S6_SMOOTH = 0.09;    // s, time constant of the smoothing
 let s6Value = 0;           // eased and smoothed: what's applied
 let s6LastMs = 0;
 
-function updateSection6Effects(isActive) {
+function updateSection6Effects(scrollY, L, vh) {
   const maxSceneDelta = 10.0;      // move right by 10 units at 100%
   const maxModelRotY  = -0.315;    // ~-18° at 100% (negative = rotate to the right)
 
@@ -2808,12 +2805,10 @@ function updateSection6Effects(isActive) {
 
   // Phones: the contact section is one column, so the head stays where it is.
   const singleColumn = window.innerWidth <= 768;
-  const target = (isActive && !singleColumn) ? 1 : 0;
-  const step = dt / S6_DURATION;
-  s6Linear += Math.max(-step, Math.min(step, target - s6Linear));
-
-  const eased = 0.5 - 0.5 * Math.cos(Math.PI * s6Linear);
-  s6Value += (eased - s6Value) * (1 - Math.exp(-dt / S6_SMOOTH));
+  const contactTop = L.top[L.n - 1];
+  const from = (Number.isFinite(L.talkTop) ? L.talkTop : contactTop) - S6_FROM_VH * vh;
+  const target = singleColumn ? 0 : _smooth(from, Math.max(from + 0.5 * vh, contactTop), scrollY);
+  s6Value += (target - s6Value) * (1 - Math.exp(-dt / S6_SMOOTH));
 
   scene.position.x = SCENE_BASE_X + maxSceneDelta * s6Value;
   if (GLTFHead) GLTFHead.rotation.y = maxModelRotY * s6Value + _bodyYaw;
