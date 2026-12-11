@@ -9,30 +9,39 @@ const HOVER_TRACKING = '0.016em'; // keep in step with .wc-title's hover letter-
 const desktop = window.matchMedia('(width > 768px)');
 
 function fixLines(title) {
-  if (!title.dataset.text) title.dataset.text = title.textContent.replace(/\s+/g, ' ').trim();
-  const words = title.dataset.text.split(' ').map((w) => {
+  if (!title.dataset.text) {
+    title.dataset.text = title.textContent.replace(/\s+/g, ' ').trim();
+    // The light lead-in words (styles.css, .wc-title__lead) are always the first ones.
+    const lead = title.querySelector('.wc-title__lead');
+    title.dataset.leadWords = lead ? lead.textContent.trim().split(/\s+/).length : 0;
+  }
+  const leadWords = Number(title.dataset.leadWords);
+  const span = (className, text) => {
     const s = document.createElement('span');
-    s.className = 'wc-title__word';
-    s.textContent = w;
+    s.className = className;
+    s.textContent = text;
     return s;
-  });
+  };
+  const words = title.dataset.text.split(' ')
+    .map((w, i) => span(i < leadWords ? 'wc-title__word wc-title__lead' : 'wc-title__word', w));
   title.replaceChildren(...words.flatMap((s, i) => (i ? [' ', s] : [s])));
   title.style.transition = 'none';
   title.style.letterSpacing = HOVER_TRACKING;
   const lines = [];
-  let top = null;
+  let top = -Infinity;
+  // The two weights' words don't share an offsetTop on one line (different fonts), so only a real drop counts.
+  const drop = parseFloat(getComputedStyle(title).fontSize) / 2;
   words.forEach((s) => {
-    if (s.offsetTop !== top) { lines.push([]); top = s.offsetTop; }
-    lines[lines.length - 1].push(s.textContent);
+    if (s.offsetTop - top > drop) { lines.push([]); top = s.offsetTop; }
+    lines[lines.length - 1].push(s);
   });
   title.style.letterSpacing = '';
   void title.offsetWidth; // settle the rest spacing before the transition comes back
   title.style.transition = '';
   title.replaceChildren(...lines.map((l) => {
-    const s = document.createElement('span');
-    s.className = 'wc-title__line';
-    s.textContent = l.join(' ');
-    return s;
+    const line = span('wc-title__line', '');
+    line.append(...l.flatMap((s, i) => (i ? [' ', s] : [s])));
+    return line;
   }));
 }
 

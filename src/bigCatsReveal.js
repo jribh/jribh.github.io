@@ -17,6 +17,22 @@ const getScroller = () => {
     return (window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window;
 };
 
+// One row's scrubbed reveal: uncovered from the bottom while settling from a slight zoom
+function revealRow(row, scrollTrigger) {
+    const stagger = { each: 0.08, from: 'start' };
+    gsap.timeline({
+        defaults: { ease: 'power3.out' },
+        scrollTrigger: {
+            scroller: getScroller(),
+            invalidateOnRefresh: true,
+            // markers: true,
+            ...scrollTrigger,
+        },
+    })
+        .to(row, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1, stagger }, 0)
+        .to(row, { scale: 1, duration: 1.1, ease: 'power2.out', stagger }, 0);
+}
+
 function initBigCatsReveal() {
     const images = document.querySelectorAll('.big-cats-grid .big-cat-image');
 
@@ -48,157 +64,22 @@ function initBigCatsReveal() {
 
     // Build separate scrubbed timelines for each row
     const imagesArray = Array.from(document.querySelectorAll('.big-cats-grid .big-cat-image'));
-    
+
     // Detect if we're in mobile layout (768px and below)
     const isMobile = window.matchMedia('(max-width: 768px)').matches;
-    
-    let firstRow, secondRow, thirdRow, fourthRow;
-    
+
     if (isMobile) {
-        // Mobile: 2 images per row, 4 rows total
-        firstRow = imagesArray.slice(0, 2);   // images 1-2
-        secondRow = imagesArray.slice(2, 4);  // images 3-4
-        thirdRow = imagesArray.slice(4, 6);   // images 5-6
-        fourthRow = imagesArray.slice(6, 8);  // images 7-8
+        // Mobile: 2 images per row, 4 rows. Each row is its own trigger (as the stacked Work cards are):
+        // the grid's top says nothing about where the lower rows are.
+        for (let i = 0; i < imagesArray.length; i += 2) {
+            const row = imagesArray.slice(i, i + 2);
+            revealRow(row, { trigger: row[0].parentNode, start: 'top 85%', end: 'top 35%', scrub: 0.8 });
+        }
     } else {
-        // Desktop: 4 images per row, 2 rows total
-        firstRow = imagesArray.slice(0, 4);   // images 1-4
-        secondRow = imagesArray.slice(4, 8);  // images 5-8
-    }
-
-    // First row timeline
-    const tl1 = gsap.timeline({
-        defaults: { ease: 'power3.out' },
-        scrollTrigger: {
-            trigger: '.big-cats-grid',
-            scroller: getScroller(),
-            start: isMobile ? 'top 85%' : 'top 75%',
-            end: isMobile ? 'top 35%' : 'top 15%',
-            scrub: 1,
-            invalidateOnRefresh: true,
-            // markers: true,
-        },
-    });
-
-    tl1.to(firstRow, {
-        clipPath: 'inset(0% 0% 0% 0%)',
-        webkitClipPath: 'inset(0% 0% 0% 0%)',
-        duration: 1,
-        stagger: {
-            each: 0.08,
-            from: 'start',
-        },
-    }, 0);
-
-    tl1.to(firstRow, {
-        scale: 1,
-        duration: 1.1,
-        ease: 'power2.out',
-        stagger: {
-            each: 0.08,
-            from: 'start',
-        },
-    }, 0);
-
-    // Second row timeline
-    const tl2 = gsap.timeline({
-        defaults: { ease: 'power3.out' },
-        scrollTrigger: {
-            trigger: '.big-cats-grid',
-            scroller: getScroller(),
-            start: isMobile ? 'top 65%' : 'top 45%',
-            end: isMobile ? 'top 45%' : 'top -25%',
-            scrub: 0.8,
-            invalidateOnRefresh: true,
-            // markers: true,
-        },
-    });
-
-    tl2.to(secondRow, {
-        clipPath: 'inset(0% 0% 0% 0%)',
-        webkitClipPath: 'inset(0% 0% 0% 0%)',
-        duration: 1,
-        stagger: {
-            each: 0.08,
-            from: 'start',
-        },
-    }, 0);
-
-    tl2.to(secondRow, {
-        scale: 1,
-        duration: 1.1,
-        ease: 'power2.out',
-        stagger: {
-            each: 0.08,
-            from: 'start',
-        },
-    }, 0);
-
-    // Mobile only: Third and fourth row timelines
-    if (isMobile) {
-        const tl3 = gsap.timeline({
-            defaults: { ease: 'power3.out' },
-            scrollTrigger: {
-                trigger: '.big-cats-grid',
-                scroller: getScroller(),
-                start: 'top 45%',
-                end: 'top 25%',
-                scrub: 0.8,
-                invalidateOnRefresh: true,
-            },
-        });
-
-        tl3.to(thirdRow, {
-            clipPath: 'inset(0% 0% 0% 0%)',
-            webkitClipPath: 'inset(0% 0% 0% 0%)',
-            duration: 1,
-            stagger: {
-                each: 0.08,
-                from: 'start',
-            },
-        }, 0);
-
-        tl3.to(thirdRow, {
-            scale: 1,
-            duration: 1.1,
-            ease: 'power2.out',
-            stagger: {
-                each: 0.08,
-                from: 'start',
-            },
-        }, 0);
-
-        const tl4 = gsap.timeline({
-            defaults: { ease: 'power3.out' },
-            scrollTrigger: {
-                trigger: '.big-cats-grid',
-                scroller: getScroller(),
-                start: 'top 25%',
-                end: 'top 5%',
-                scrub: 0.8,
-                invalidateOnRefresh: true,
-            },
-        });
-
-        tl4.to(fourthRow, {
-            clipPath: 'inset(0% 0% 0% 0%)',
-            webkitClipPath: 'inset(0% 0% 0% 0%)',
-            duration: 1,
-            stagger: {
-                each: 0.08,
-                from: 'start',
-            },
-        }, 0);
-
-        tl4.to(fourthRow, {
-            scale: 1,
-            duration: 1.1,
-            ease: 'power2.out',
-            stagger: {
-                each: 0.08,
-                from: 'start',
-            },
-        }, 0);
+        // Desktop: 4 images per row, 2 rows, both timed from the grid
+        const trigger = '.big-cats-grid';
+        revealRow(imagesArray.slice(0, 4), { trigger, start: 'top 75%', end: 'top 15%', scrub: 1 });
+        revealRow(imagesArray.slice(4, 8), { trigger, start: 'top 45%', end: 'top -25%', scrub: 0.8 });
     }
 
     // Ensure ScrollTrigger calculates after DOM mutations

@@ -3654,6 +3654,7 @@ body.standalone-open .custom-cursor {
     #work-card-song-lyrics .work-card-mobile-title,
     #work-card-remote-touch .work-card-mobile-title,
     #work-card-guardian .work-card-mobile-title {
+        display: block; /* flex (the exploratory cards' old pill) would drop the space after .wc-title__lead */
         background: none;
         padding: 0;
         border-radius: 0;
@@ -4309,7 +4310,8 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 }
 .wc-copy--left { left: calc(var(--wc-inset) + 2.5vw); right: 50%; top: 50%; translate: 0 -50%; }
 .wc-copy--right { left: 42%; right: var(--wc-inset); top: 50%; translate: 0 -50%; }
-.wc-copy--top-right { top: var(--wc-inset-y); right: var(--wc-inset); width: min(30em, 36%); }
+/* As wide as its title on one line; the paragraph keeps its own measure. */
+.wc-copy--top-right { top: var(--wc-inset-y); right: var(--wc-inset); max-width: calc(100% - 2 * var(--wc-inset)); }
 .wc-copy--bottom-left { left: var(--wc-inset); bottom: var(--wc-inset-y); max-width: calc(100% - 2 * var(--wc-inset)); }
 .work-card-exploratory-projects .wc-copy { filter: drop-shadow(0 2px 22px rgb(0 0 0 / 0.38)); }
 .wc-copy--top-right .wc-sub { max-width: 30ch; }
@@ -4326,9 +4328,13 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     color: var(--ink, #fff);
     transition: letter-spacing 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
+/* Two weights: the lead-in ("Redefining") is light, the subject ("Nexus") stays in Anton. Anton has one weight,
+   so the light words are set in Antonio, which has the same cap height. line-height 0 leaves the line's height and
+   baseline to Anton. On the desktop headings and the phone titles. */
+.wc-title__lead { font-family: 'Antonio', 'Anton', sans-serif; font-weight: 300; line-height: 0; }
 .wc-copy--right .wc-title { max-width: 17em; }
-/* Half cards: two short lines at most, kept off the middle of the picture. */
-.work-card-row .wc-title { font-size: var(--wc-title-half); max-width: 6.5em; }
+/* Half cards: smaller. They wrap only when the card is too narrow. */
+.work-card-row .wc-title { font-size: var(--wc-title-half); }
 /* Lines fixed by workCardTitles.js (measured at the hover spacing, so hover never re-breaks them). */
 .wc-title__line { display: block; white-space: nowrap; }
 .wc-title__word { white-space: nowrap; }
@@ -4629,7 +4635,7 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
         --wc-meta: min(calc(3px + 0.625vw), 24px);         /* 15 → 19 → 24 */
         --wc-gap: min(0.94vw, 32px);
     }
-    .wc-copy--top-right { width: min(25vw, 36%); }
+    .wc-copy--top-right .wc-sub { max-width: min(30ch, 25vw); }
 }
 
 .work-card-mobile-sub,
