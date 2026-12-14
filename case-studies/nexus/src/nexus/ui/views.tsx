@@ -64,9 +64,9 @@ export function ChatHub() {
 
 const keys = (...combos: string[][]) => combos;
 const GROUPS: [string, [string, string[][]][]][] = [
-  ["Panels", [["Show or hide all panels", keys(["Ctrl", "Alt", "\\"])], ["Widget settings", keys(["Ctrl", "Alt", "S"])], ["Data", keys(["Ctrl", "Alt", "D"])], ["Ask AI", keys(["Ctrl", "Alt", "A"])]]],
-  ["Editing", [["Undo", keys(["Ctrl", "Z"])], ["Redo", keys(["Ctrl", "Y"], ["Ctrl", "Shift", "Z"])], ["New chart", keys(["Alt", "N"])], ["Delete the selected widget", keys(["Del"])]]],
-  ["Moving around", [["Next widget", keys(["Alt", "→"])], ["Previous widget", keys(["Alt", "←"])], ["Filter the selected widget", keys(["F"])], ["Back from a maximized widget", keys(["Esc"])]]],
+  ["Panels", [["Show or hide all panels", keys(["Ctrl", "Alt", "\\"])], ["Chart settings", keys(["Ctrl", "Alt", "S"])], ["Data", keys(["Ctrl", "Alt", "D"])], ["Ask AI", keys(["Ctrl", "Alt", "A"])]]],
+  ["Editing", [["Undo", keys(["Ctrl", "Z"])], ["Redo", keys(["Ctrl", "Y"], ["Ctrl", "Shift", "Z"])], ["New chart", keys(["Alt", "N"])], ["Delete the selected chart", keys(["Del"])]]],
+  ["Moving around", [["Next chart", keys(["Alt", "→"])], ["Previous chart", keys(["Alt", "←"])], ["Filter the selected chart", keys(["F"])], ["Back from a maximized chart", keys(["Esc"])]]],
   ["Presenting", [["Present, filters read-only", keys(["Ctrl", "Alt", "P"])], ["Stop presenting", keys(["Esc"])], ["This list", keys(["?"])]]],
 ];
 

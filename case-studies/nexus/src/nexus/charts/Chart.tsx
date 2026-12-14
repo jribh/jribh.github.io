@@ -37,7 +37,6 @@ export function Chart({ widget, result }: { widget: Widget; result: Result }) {
   if (widget.chart === "table") return <Table widget={widget} result={result} />;
   return (
     <div class="flex h-full min-h-0 flex-col">
-      {series.length > 1 && <Legend series={series} />}
       <div class="relative min-h-0 flex-1">
         {widget.chart === "line" || widget.chart === "area" || widget.chart === "dot" ? (
           <LineChart widget={widget} result={result} series={series} />
@@ -45,6 +44,7 @@ export function Chart({ widget, result }: { widget: Widget; result: Result }) {
           <BarLike widget={widget} result={result} series={series} />
         )}
       </div>
+      {series.length > 1 && <Legend series={series} />}
     </div>
   );
 }
@@ -56,7 +56,7 @@ function Swatch({ p }: { p: Plotted }) {
 
 function Legend({ series }: { series: Plotted[] }) {
   return (
-    <div class="flex flex-wrap gap-x-6 gap-y-1 px-1 pb-2">
+    <div class="flex flex-wrap gap-x-6 gap-y-1 px-1 pt-2">
       {series.map((p) => (
         <span key={p.label} class="flex items-center gap-1.5 text-[12px] text-nx-fg">
           <Swatch p={p} />
@@ -318,7 +318,7 @@ function Table({ widget, result }: { widget: Widget; result: Result }) {
         </thead>
         <tbody>
           {result.categories.map((c, i) => (
-            <tr key={c.key} class="h-8 border-b border-nx-grid hover:bg-nx-surface-2">
+            <tr key={c.key} class="h-8 border-b border-nx-grid transition-colors hover:bg-nx-surface-2">
               {c.parts.map((p, j) => <td key={j} class="max-w-[160px] truncate px-2">{p}</td>)}
               {result.series.map((s) => <td key={s.key} class="nx-num px-2 text-right">{fmtV({ unit: s.unit, agg: s.value.agg } as Plotted, s.values[i])}</td>)}
             </tr>

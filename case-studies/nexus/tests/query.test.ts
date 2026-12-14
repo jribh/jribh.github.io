@@ -28,7 +28,7 @@ describe("query rules", () => {
         { id: "d", fieldId: "top_sales", kind: "expr", enabled: true },
       ],
     });
-    expect(widgetTitle(hero)).toBe("Sum (Profits), Count (Sales) compared across Date");
+    expect(widgetTitle(hero)).toBe("Sum of Profits, Count of Sales compared across Date");
     const r = runWidget(hero, [], []);
     expect(r.rowCount).toBe(355);
     expect(r.categories.map((c) => c.label)).toEqual(["2019", "2020", "2021", "2022", "2023", "2024", "2025", "2026"]);
@@ -39,10 +39,10 @@ describe("query rules", () => {
     const table = w({
       chart: "table",
       rows: ["location"],
-      values: [{ fieldId: "revenue", agg: "sum" }, { fieldId: "profits", agg: "sum" }, { fieldId: "my_measure", agg: "sum" }],
+      values: [{ fieldId: "revenue", agg: "sum" }, { fieldId: "profits", agg: "sum" }, { fieldId: "delta_1", agg: "sum" }],
       filters: [{ id: "l", fieldId: "location", kind: "values", values: ["Delhi", "Mumbai", "Tokyo"] }],
     });
-    expect(widgetTitle(table)).toBe("Sum (Revenue), Sum (Profits), my_measure compared across Location");
+    expect(widgetTitle(table)).toBe("Sum of Revenue, Sum of Profits, delta_1 compared across Location");
     const r = runWidget(table, dash, page);
     const fmt = r.categories.map((c, i) => [c.label, ...r.series.map((s) => formatValue(s.values[i], s.unit, s.value.agg))]);
     expect(fmt).toEqual([

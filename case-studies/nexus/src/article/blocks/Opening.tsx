@@ -219,7 +219,7 @@ export function AfterPivot() {
     <section class="after-pivot" data-sec="s01">
       <div class="ch-wrap">
         <P center>
-          A dashboard holds pages of widgets. Filters for all 3 levels sat stacked in 1 panel, under labels users had to learn, far from the charts they changed.
+          A dashboard holds pages of charts. Filters for all 3 levels sat stacked in 1 panel, under labels users had to learn, far from the charts they changed.
         </P>
         <div {...withStyle(sda("rv", R.rv), { width: "100%" })}>
           <TimelineDrawing id="P2" timeline="--dg1" class="dg1-wrap" />

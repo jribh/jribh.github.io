@@ -80,7 +80,7 @@ function PageRow() {
       <FilterArea level="page" ownerId={page.id} show={show} />
       {!presenting && (
         <div class="flex shrink-0 items-center gap-2">
-          {page.widgets.length > 1 && <Button size="icon" aria-label="Arrange widgets"><Columns2 size={16} strokeWidth={2} /></Button>}
+          {page.widgets.length > 1 && <Button size="icon" aria-label="Arrange charts"><Columns2 size={16} strokeWidth={2} /></Button>}
           <Button variant="outline" size="sm" onClick={() => api.getState().addWidget()}><Plus size={14} strokeWidth={2.4} />New chart</Button>
         </div>
       )}
@@ -104,7 +104,7 @@ function PageTabs() {
         </div>
       ))}
       {!presenting && (
-        <button type="button" aria-label="New page" onClick={() => api.getState().addPage()} class="flex size-6 items-center justify-center self-center hover:bg-nx-surface-2">
+        <button type="button" aria-label="New page" onClick={() => api.getState().addPage()} class="flex size-6 items-center justify-center self-center transition-colors hover:bg-nx-surface-2">
           <Plus size={16} strokeWidth={2.4} />
         </button>
       )}
@@ -155,7 +155,7 @@ function OldTopBar() {
       </div>
       <label class="flex items-center gap-2 text-[12px] font-semibold"><Switch on disabled label="Auto update" />Auto update</label>
       <Button variant="outline" size="sm" disabled>Apply changes</Button>
-      <Button variant="ink" size="sm" onClick={() => api.getState().addWidget()}><Plus size={14} strokeWidth={2.4} />New Widget</Button>
+      <Button variant="ink" size="sm" onClick={() => api.getState().addWidget()}><Plus size={14} strokeWidth={2.4} />New Chart</Button>
     </div>
   );
 }
@@ -195,7 +195,7 @@ function ConfigurePanel() {
           </div>
         </div>
       ) : (
-        <div class="p-4 text-[12px] text-nx-fg-3">Select a widget to configure it.</div>
+        <div class="p-4 text-[12px] text-nx-fg-3">Select a chart to configure it.</div>
       )}
     </PanelFrame>
   );
@@ -210,11 +210,11 @@ function FilterGroup({ level, ownerId, label, none }: { level: Level; ownerId: s
     <div class="border-b border-nx-line px-4 pt-2.5 pb-3">
       <div class="pb-2"><SectionLabel>{label}</SectionLabel>{n > 0 && <span class="ml-1 text-[11px] font-bold">({n})</span>}</div>
       {none ? (
-        <div class="text-[12px] text-nx-fg-3">Select a widget to see its filters.</div>
+        <div class="text-[12px] text-nx-fg-3">Select a chart to see its filters.</div>
       ) : (
         <>
           <LevelFilterButton level={level} ownerId={ownerId} trigger={(open, ref) => (
-            <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); open(); }} class="flex h-8 w-full items-center border-[1.5px] border-nx-line-strong px-2.5 text-left text-[12px] text-nx-fg-3 hover:bg-nx-surface-2">
+            <button ref={ref} type="button" onClick={(e) => { e.stopPropagation(); open(); }} class="flex h-8 w-full items-center border-[1.5px] border-nx-line-strong px-2.5 text-left text-[12px] text-nx-fg-3 transition-colors hover:bg-nx-surface-2">
               Select Filters<ChevronDown size={14} class="ml-auto text-nx-fg" />
             </button>
           )} />
@@ -233,7 +233,7 @@ function FilterPanel() {
       <div class="nx-scroll min-h-0 flex-1 overflow-y-auto" data-layer="filter-panel">
         <FilterGroup level="dashboard" ownerId="dash" label="Dashboard filters" />
         <FilterGroup level="page" ownerId={pageId} label="Page filters" />
-        <FilterGroup level="widget" ownerId={sel ?? ""} label="Widget filters" none={!sel} />
+        <FilterGroup level="widget" ownerId={sel ?? ""} label="Chart filters" none={!sel} />
       </div>
     </PanelFrame>
   );

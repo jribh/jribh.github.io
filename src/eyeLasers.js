@@ -428,5 +428,6 @@ export function createEyeLasers({ renderer, getCamera, getEyes, getWeight, getCs
   }
   const v2 = new THREE.Vector2();
 
-  return { pass, update, get firing() { return fire; } };
+  // held: s the button has been down (0 when up; the face focuses from the press, before the beams ignite); hot: 0..1.
+  return { pass, update, get firing() { return fire; }, get held() { return heldFor; }, get hot() { return hot; } };
 }

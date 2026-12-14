@@ -64,7 +64,7 @@ export function Approach() {
           col={2}
           icon="A3"
           title={["AI is the", "first way in."]}
-          body="Users type a request and get the dashboard they need. Or they ask ChatHub, the firm's AI chatbot, and get a live Nexus widget in the reply."
+          body="Users type a request and get the dashboard they need. Or they ask ChatHub, the firm's AI chatbot, and get a live Nexus chart in the reply."
         />
       </div>
     </Chapter>
@@ -104,9 +104,9 @@ export function Role() {
 
 const archetypes: { icon: DrawingId; name: string; num: string; share: number; desc: string; stat: ComponentChildren }[] = [
   { icon: "R1", name: "The Reader", num: "~760", share: 76, desc: "Reads dashboards others built", stat: <><b>~79%</b> readers never touch a filter</> },
-  { icon: "R2", name: "The Quick analyst", num: "~200", share: 20, desc: "Checks something fast in one widget", stat: <><b>70-80%</b> of work happens in a single widget</> },
+  { icon: "R2", name: "The Quick analyst", num: "~200", share: 20, desc: "Checks something fast in one chart", stat: <><b>70-80%</b> of work happens in a single chart</> },
   // The photo shows the whole Builder stat in bold red (the copy deck doesn't mark it).
-  { icon: "R3", name: "The Builder", num: "~80", share: 8, desc: "Builds complex multi-page dashboards", stat: <b>Juggles filters across widgets, pages and dashboards</b> },
+  { icon: "R3", name: "The Builder", num: "~80", share: 8, desc: "Builds complex multi-page dashboards", stat: <b>Juggles filters across charts, pages and dashboards</b> },
 ];
 
 export function Archetypes() {
@@ -214,9 +214,9 @@ const rcards = [
     title: "Filters",
     steps: [
       <>Consumers can't understand the <b>current state</b> (filters, sorting) so they misinterpret the view</>,
-      <>Filters, including inherited ones, should be <b>anchored to the widget</b> they affect, not kept in a separate panel</>,
-      <>Users couldn't see which filters a widget was using at a glance</>,
-      <>How might we bring filters closer to the widget and show what's applied upfront?</>,
+      <>Filters, including inherited ones, should be <b>anchored to the chart</b> they affect, not kept in a separate panel</>,
+      <>Users couldn't see which filters a chart was using at a glance</>,
+      <>How might we bring filters closer to the chart and show what's applied upfront?</>,
     ],
   },
   {
@@ -231,12 +231,12 @@ const rcards = [
   },
   {
     n: "03",
-    title: "Widget options",
+    title: "Chart options",
     steps: [
       <>Analysis and formatting options are <b>hard to discover</b></>,
-      <>These options should be <b>reachable from the widget</b>, where the need arises</>,
-      <>Users expected to set up a widget right next to it, not in a separate panel</>,
-      <>How might we bring configuration closer to the widget?</>,
+      <>These options should be <b>reachable from the chart</b>, where the need arises</>,
+      <>Users expected to set up a chart right next to it, not in a separate panel</>,
+      <>How might we bring configuration closer to the chart?</>,
     ],
   },
 ];
@@ -287,7 +287,7 @@ export function AfterStrip() {
   return (
     <section class="after-strip" data-sec="s06">
       <div class="ch-wrap">
-        <P center>Filters and widget options both pointed to the same fix, so it became my first priority:</P>
+        <P center>Filters and chart options both pointed to the same fix, so it became my first priority:</P>
       </div>
     </section>
   );
@@ -301,11 +301,11 @@ export function DockPivot() {
         <h3 class="dock-title">
           <span>Bring configuration</span>
           <span>and filters closer</span>
-          <span>to the widget.</span>
+          <span>to the chart.</span>
         </h3>
         <div class="dock-draw" aria-hidden="true">
           <div class="dock-box" data-box="widget">
-            <em>Widget</em>
+            <em>Chart</em>
             <div class="dock-bars">
               {[0.32, 0.58, 0.42, 0.74, 0.5, 0.86, 0.64, 0.8].map((h, i) => (
                 <span key={i} style={{ height: `${h * 100}%` }} />
@@ -318,7 +318,7 @@ export function DockPivot() {
         </div>
         <div class="dock-caption">
           <span data-cap="before">Before · 3 panels, then the chart</span>
-          <span data-cap="after" style={{ opacity: 0 }}>After · Data, settings and filters on the widget</span>
+          <span data-cap="after" style={{ opacity: 0 }}>After · Data, settings and filters on the chart</span>
         </div>
       </div>
     </section>

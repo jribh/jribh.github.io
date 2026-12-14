@@ -29,10 +29,10 @@ const steps: Step[] = [
     tall: true,
     screens: [
       [
-        `Quick analysts work in a single widget, so that's how a new dashboard starts: 1 empty widget, the Data panel and a clear instruction, "Select fields from the data panel."`,
-        "Hover over the widget, and its controls appear.",
+        `Quick analysts work in a single chart, so that's how a new dashboard starts: 1 empty chart, the Data panel and a clear instruction, "Select fields from the data panel."`,
+        "Hover over the chart, and its controls appear.",
       ],
-      ["Add a second widget, and page filters and layout tools appear. Add a second page, and dashboard filters appear."],
+      ["Add a second chart, and page filters and layout tools appear. Add a second page, and dashboard filters appear."],
     ],
   },
   {
@@ -40,8 +40,8 @@ const steps: Step[] = [
     title: ["Placement", "decides what", "a filter does"],
     tall: true,
     screens: [
-      ["Every filter now sits where it acts, so its position shows its level: dashboard filters in the top bar, page filters next to the page title, and widget filters on the widget. Each level shows a count of what's applied."],
-      ["Filter the dashboard to Asia, and a widget's Country filter still lists all 9 countries. The 6 outside Asia show zero and sit lighter at the bottom, still selectable."],
+      ["Every filter now sits where it acts, so its position shows its level: dashboard filters in the top bar, page filters next to the page title, and chart filters on the chart. Each level shows a count of what's applied."],
+      ["Filter the dashboard to Asia, and a chart's Country filter still lists all 9 countries. The 6 outside Asia show zero and sit lighter at the bottom, still selectable."],
     ],
   },
   {
@@ -56,11 +56,11 @@ const steps: Step[] = [
   },
   {
     n: "11",
-    title: ["Everything", "about a widget,", "in 1 place"],
+    title: ["Everything", "about a chart,", "in 1 place"],
     screens: [
       [
-        "Widget settings opens from the widget. It holds everything about that widget: its data, formatting, analysis and, since testing, its filters.",
-        "Filter chips stay on the widget, and can be hidden when presenting.",
+        "Chart settings opens from the chart. It holds everything about that chart: its data, formatting, analysis and, since testing, its filters.",
+        "Filter chips stay on the chart, and can be hidden when presenting.",
       ],
     ],
   },
@@ -68,7 +68,7 @@ const steps: Step[] = [
     n: "12",
     title: ["What if users", "could just ask?"],
     subhead: "Type a request. Get a dashboard.",
-    screens: [["Ask in the rail for a chart, a dashboard or an answer.", "AI also sits on each widget and in the formula editor."]],
+    screens: [["Ask in the rail for a chart, a dashboard or an answer.", "AI also sits on each chart and in the formula editor."]],
   },
   {
     n: "13",
@@ -76,8 +76,8 @@ const steps: Step[] = [
     screens: [
       [
         "Nexus lives inside ChatHub, the firm's AI chatbot, too, so Readers and Quick analysts can get answers without opening a dashboard.",
-        "Ask a question in ChatHub, and a live Nexus widget comes back in the reply. Users can filter it right there in the chat, see how each number was calculated in a view I designed, and open it in full Nexus when they need more.",
-        "It works because each widget carries its own filters and settings.",
+        "Ask a question in ChatHub, and a live Nexus chart comes back in the reply. Users can filter it right there in the chat, see how each number was calculated in a view I designed, and open it in full Nexus when they need more.",
+        "It works because each chart carries its own filters and settings.",
       ],
     ],
   },
@@ -87,13 +87,13 @@ const steps: Step[] = [
 export const SCENE_LAYERS = [
   ["SceneContentFirst", "The redesigned dashboard: settings and side panel closed, the chart fills the screen"],
   ["SceneGrowing", "A new dashboard that grows controls as it needs them"],
-  ["SceneFilterLevels", "A full dashboard with filters at dashboard, page and widget level"],
-  ["SceneCascade", "A widget's Country filter listing all 9 countries, the 6 outside Asia at zero"],
+  ["SceneFilterLevels", "A full dashboard with filters at dashboard, page and chart level"],
+  ["SceneCascade", "A chart's Country filter listing all 9 countries, the 6 outside Asia at zero"],
   ["SceneValueSearch", "Dashboard filter search for Mumbai, finding the Location field"],
   ["SceneFieldTip", "The Country field card in the Data panel"],
-  ["SceneWidgetSettings", "Widget settings open beside the widget"],
+  ["SceneWidgetSettings", "Chart settings open beside the chart"],
   ["SceneAskAI", "Ask AI answering which group has the highest profits"],
-  ["SceneChatHub", "A live Nexus widget inside a ChatHub reply"],
+  ["SceneChatHub", "A live Nexus chart inside a ChatHub reply"],
 ] as const;
 export const STEP_LAYERS = [[0], [1], [2, 3], [4, 5], [6], [7], [8]];
 

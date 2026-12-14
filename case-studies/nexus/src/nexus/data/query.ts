@@ -5,10 +5,10 @@ import type { Agg, Filter, ValueRef, Widget } from "./model";
 
 const AGG_NAME: Record<Agg, string> = { sum: "Sum", avg: "Average", min: "Min", max: "Max", count: "Count" };
 
-/** "Sum (Profits)"; expressions keep their own name. */
+/** "Sum of Profits"; expressions keep their own name. */
 export function valueLabelOf(v: ValueRef) {
   const f = FIELD[v.fieldId];
-  return f.kind === "expr" ? f.name : `${AGG_NAME[v.agg]} (${f.name})`;
+  return f.kind === "expr" ? f.name : `${AGG_NAME[v.agg]} of ${f.name}`;
 }
 
 /** Is a filter active (does it constrain anything)? */
@@ -134,7 +134,7 @@ export function runWidget(w: Widget, dashFilters: Filter[], pageFilters: Filter[
   };
 }
 
-/** "Sum (Profits), Count (Sales) compared across Date" (copy deck, labels built from data). */
+/** "Sum of Profits, Count of Sales compared across Date" (copy deck, labels built from data). */
 export function widgetTitle(w: Widget): string {
   const vals = w.values.map(valueLabelOf).join(", ");
   const dims = [...w.rows, ...(w.split ? [w.split] : [])].map((id) => FIELD[id].name).join(", ");

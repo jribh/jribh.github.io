@@ -147,7 +147,7 @@ export function presetState(p: Preset): NxState {
       { id: "w3", chart: "line", rows: ["year"], split: null, values: [{ fieldId: "sales", agg: "sum" }], filters: [], avgLine: false, totalRow: false },
       {
         id: "w4", chart: "table", rows: ["location"], split: null,
-        values: [{ fieldId: "revenue", agg: "sum" }, { fieldId: "profits", agg: "sum" }, { fieldId: "my_measure", agg: "sum" }],
+        values: [{ fieldId: "revenue", agg: "sum" }, { fieldId: "profits", agg: "sum" }, { fieldId: "delta_1", agg: "sum" }],
         filters: [
           { id: "w4f1", fieldId: "location", kind: "values", values: ["Delhi", "Mumbai", "Tokyo"] },
           { id: "w4f2", fieldId: "customer", kind: "values", values: [] },
@@ -211,7 +211,7 @@ function mapLevel(s: NxState, level: Level, ownerId: string, f: (fs: Filter[]) =
 
 /** The scripted AI answer (demo.md §6). Fixed text. */
 export const AI_ANSWER: Record<string, string> = {
-  "Which group has the highest profits?": "Macro has the highest Sum (Profits) of any group: $873k. Next are Commodities ($871k) and Rates ($871k).",
+  "Which group has the highest profits?": "Macro has the highest sum of profits of any group: $873k. Next are Commodities ($871k) and Rates ($871k).",
 };
 
 // ---------- Store ----------

@@ -1293,6 +1293,8 @@ function manipulateModel(model, animations) {
     // model.rotation.y -= 0.2;
     // The eyes' gaze, read from the rest pose (before the intro lifts the chin); it starts after the intro.
     eyeLook = createEyeLook(model, { reducedMotion: PREFERS_REDUCED_MOTION });
+    const eyeAims = ['L', 'R'].map((sd) => model.getObjectByName('eyeAim' + sd) || model.getObjectByName('eyeAim.' + sd));
+    if (eyeAims[0] && eyeAims[1]) _expr.bones = eyeAims; // where the eyes are on screen (driveExpressions)
     // Chin pose: slight up during startup, default otherwise
     chin.rotation.x = startupActive ? (Math.PI / 2 - initialChinLiftRad) : Math.PI / 2;
 
@@ -1322,9 +1324,9 @@ function patchHeadMaterial(mat, key) {
       // material's own transform, its texture's (map.matrix). The streaks are grooves: they tilt the normal across
       // themselves (the texture's G, the level's slope), so the scene's lights pick them out; and they move the
       // metal's colour and roughness a little. One mipmapped texture read.
-      const rows = (key === 'Hair' ? BRUSH_ROWS_HAIR : BRUSH_ROWS) / 256 * BRUSH_UV_UNITS;
+      const rows = brush.rows / 256 * BRUSH_UV_UNITS;
       shader.uniforms.brushMap = { value: brushTexture() };
-      shader.uniforms.uBrushScale = { value: new THREE.Vector2(rows / BRUSH_STRETCH, rows) };
+      shader.uniforms.uBrushScale = { value: new THREE.Vector2(rows / brush.stretch, rows) };
       mat.map.updateMatrix();
       shader.uniforms.uBrushUvTransform = { value: mat.map.matrix.clone() };
       shader.vertexShader = 'uniform vec2 uBrushScale;\nuniform mat3 uBrushUvTransform;\nvarying vec2 vBrush;\n' +
@@ -1334,11 +1336,11 @@ function patchHeadMaterial(mat, key) {
       frag = 'uniform sampler2D brushMap;\nvarying vec2 vBrush;\n' + frag.replace('#include <lights_physical_fragment>', `
       {
         vec2 bt = texture2D(brushMap, vBrush).rg - 0.5;
-        diffuseColor.rgb *= 1.0 + ${(BRUSH_COLOUR * brush).toFixed(3)} * bt.x;
-        roughnessFactor = clamp(roughnessFactor * (1.0 + ${(BRUSH_ROUGHNESS * brush).toFixed(3)} * bt.x), 0.04, 1.0);
+        diffuseColor.rgb *= 1.0 + ${brush.colour.toFixed(3)} * bt.x;
+        roughnessFactor = clamp(roughnessFactor * (1.0 + ${brush.roughness.toFixed(3)} * bt.x), 0.04, 1.0);
         // the groove's height change per screen pixel: depth x slope per row (2 bt.y) x rows per pixel (256 per
         // unit of vBrush); then tilted as three's bump map does (perturbNormalArb)
-        vec2 dHdxy = ${(BRUSH_DEPTH * brush * 512).toFixed(5)} * bt.y * vec2(dFdx(vBrush.y), dFdy(vBrush.y));
+        vec2 dHdxy = ${(brush.depth * 512).toFixed(5)} * bt.y * vec2(dFdx(vBrush.y), dFdy(vBrush.y));
         // (names prefixed: three's envmap chunk #defines r1 and others)
         vec3 brSx = dFdx(-vViewPosition), brSy = dFdy(-vViewPosition);
         vec3 brR1 = cross(brSy, normal), brR2 = cross(normal, brSx);
@@ -1365,24 +1367,21 @@ function patchHeadMaterial(mat, key) {
   mat.customProgramCacheKey = () => 'head-' + key + (brush ? '-brush' : '');
 }
 
-// Brushed metal (patchHeadMaterial), desktop only: model units across the brush UVs' 0-1 (tools/head/brush.py UNITS),
-// which materials get it and how strongly (scaling the three below: subtler on the face, bolder on the hair), the
-// streaks' density (rows of the streak texture per model unit), how much longer than wide their pattern is, how deep
-// their grooves are (they tilt the normal) and how much they move the metal's colour and roughness. (Not the
-// sweater: matte near-black under the bottom blur, it showed no streaks, and a sheen only showed its facets.)
 const SWEATER_RIM_COLOUR = 'vec3(0.9, 0.07, 0.04)'; // the red key lights' colour
 const SWEATER_RIM_STRENGTH = 0.5; // raise for a brighter rim
 const SWEATER_RIM_POWER = 3.0; // higher: thinner, only at the very edge
 const SWEATER_BODY_LEVEL = 0.75; // the lit faces' brightness (1 = as the lights leave them); low keeps mostly the silhouette
 const SWEATER_BODY_LEVEL_WASH = SWEATER_BODY_LEVEL * 1.3; // the same while section 2's red wash covers the scene (the room's light is up)
+// Brushed metal (patchHeadMaterial), desktop only: model units across the brush UVs' 0-1 (tools/head/brush.py UNITS),
+// then, per material (a material left out gets none): the streaks' density (rows of the streak texture per model
+// unit), how much longer than wide their pattern is, how deep their grooves are (model units, the head is about 20
+// tall; they tilt the normal) and how much they move the metal's colour and roughness. (Not the sweater: matte
+// near-black under the bottom blur, it showed no streaks, and a sheen only showed its facets.)
 const BRUSH_UV_UNITS = 80;
-const BRUSH = { Face: 0.8, Hair: 0.75 };
-const BRUSH_ROWS = 40;
-const BRUSH_ROWS_HAIR = 90; // finer on the hair than the face
-const BRUSH_STRETCH = 4;
-const BRUSH_DEPTH = 0.008; // model units (the head is about 20 tall)
-const BRUSH_COLOUR = 0.3;
-const BRUSH_ROUGHNESS = 0.25;
+const BRUSH = {
+  Face: { rows: 40, stretch: 4, depth: 0.0064, colour: 0.24, roughness: 0.2 },
+  Hair: { rows: 60, stretch: 4, depth: 0.006, colour: 0.45, roughness: 0.1875 },
+};
 let _brushTexture = null;
 // The streaks: 256 rows, each a random level, high-passed (below) and spread to a fixed contrast; along a row the
 // level wavers a little (so a streak isn't one even line). R is the level, G its slope across the rows (for the
@@ -1733,6 +1732,95 @@ function moveJoint(mouse, joint, degreeLimit, dt, inactive, resizing, returnProg
 
   // The bone gets the cursor look plus the scroll look (updateScrollLook) and the idle drift.
   joint.rotation.set(_cursorLook.x + _scrollLook.x + _idleDrift.x, _cursorLook.y + _scrollLook.y + _idleDrift.y, _cursorLook.z + _scrollLook.z + _idleDrift.z);
+}
+
+// The face answers the visitor (headExpressions.js setTone and react), quietly:
+// - holding the lasers' button: the brows draw down and the lids narrow a little (focus), from the press on, a little
+//   more as the beams get hot; a blink once they are let go after a long burst;
+// - the cursor on an eye or just by it (desktop): a slight squint, that eye more than the other; in about half of
+//   them the other eye's brow lifts a little (a sceptical look); it eases off if the cursor rests there (the face
+//   gets used to it); a quick flick across the eyes makes it blink;
+// - the page starting to move after a rest: sometimes a blink, as eyes blink with a shift of gaze;
+// - arriving at Contact: a soft lift of the brows, now and then.
+// Distances are in eye spacings on screen, so they hold at any size. Cost: two points projected a frame.
+const EXPR_SQUINT_NEAR = 0.25, EXPR_SQUINT_FAR = 0.75; // eye spacings from an eye: full squint inside NEAR, none past FAR
+const EXPR_SQUINT_OTHER = 0.6;                      // the other eye's squint, as a share of the nearer one's
+const EXPR_SQUINT_RESTED = 0.35;                    // the squint's share once the cursor has rested there
+const EXPR_SQUINT_BROW = 0.5;                       // chance of the other brow lifting, once per squint
+const EXPR_FLINCH_SPEED = 2.2;                      // screen heights a second, across the eyes
+const EXPR_SCROLL_STILL = 1.2;                      // s of a still page before a scroll can bring a blink
+const _exprEyes = [new THREE.Vector3(), new THREE.Vector3()];
+const _expr = {
+  bones: null, mouse: { x: NaN, y: NaN }, mouseAt: 0, scroll: NaN, still: 0, held: 0, relax: false, squinting: false,
+  section: -1, helloAt: 0, helloLast: -1e9,
+};
+function driveExpressions(dt, laserBoost) {
+  // From when the head starts following the cursor (the intro's chin settle), not the intro's end: the nav's reveal
+  // runs about 3 s longer, and a face that follows the cursor but ignores it reads as lag.
+  if (!headExpressions || (startupActive && !allowHeadLook)) return;
+  const E = _expr;
+  const now = performance.now();
+  const eyesBusy = laserBoost > 0.02;
+  const held = eyeLasers.held;
+  // Lasers: focus from the press; a blink after a burst of a second or more, once the beams have faded.
+  if (held === 0 && E.held >= 1) E.relax = true;
+  E.held = held;
+  if (E.relax && !eyesBusy) { headExpressions.react('glance'); E.relax = false; }
+  const focus = held > 0 ? 0.75 + 0.25 * eyeLasers.hot : 0;
+
+  // The cursor at the eyes. (eyeAim.L is the character's left eye, on screen right.)
+  let squintL = 0, squintR = 0;
+  if (!IS_TOUCH_DEVICE && allowHeadLook && held === 0 && currentSection !== 3 && !window.__projectOverlayOpen) {
+    if (E.bones) {
+      const w = window.innerWidth, h = window.innerHeight;
+      for (let i = 0; i < 2; i++) {
+        const v = E.bones[i].getWorldPosition(_exprEyes[i]).project(camera);
+        v.set((v.x + 1) * 0.5 * w, (1 - v.y) * 0.5 * h, 0);
+      }
+      const spacing = Math.max(20, _exprEyes[0].distanceTo(_exprEyes[1]));
+      const m = mousecoords;
+      const dL = Math.hypot(m.x - _exprEyes[0].x, m.y - _exprEyes[0].y) / spacing;
+      const dR = Math.hypot(m.x - _exprEyes[1].x, m.y - _exprEyes[1].y) / spacing;
+      const d = Math.min(dL, dR);
+      const nearL = 1 - THREE.MathUtils.smoothstep(dL, EXPR_SQUINT_NEAR, EXPR_SQUINT_FAR);
+      const nearR = 1 - THREE.MathUtils.smoothstep(dR, EXPR_SQUINT_NEAR, EXPR_SQUINT_FAR);
+      const rested = 1 - (1 - EXPR_SQUINT_RESTED) * _clamp01((Date.now() - lastMouseMoveTime - 1500) / 2500);
+      squintL = Math.max(nearL, EXPR_SQUINT_OTHER * nearR) * rested;
+      squintR = Math.max(nearR, EXPR_SQUINT_OTHER * nearL) * rested;
+      // Once per squint, now and then: the other eye's brow lifts.
+      const near = Math.max(nearL, nearR);
+      if (!E.squinting && near > 0.6) {
+        E.squinting = true;
+        if (Math.random() < EXPR_SQUINT_BROW) headExpressions.react(nearL > nearR ? 'browR' : 'browL');
+      } else if (E.squinting && near < 0.1) E.squinting = false;
+      // A flick across the eyes: the cursor's speed between its own moves (not a resize's recentring).
+      if (lastMouseMoveTime !== E.mouseAt && Number.isFinite(E.mouse.x) && dt > 0) {
+        const step = Math.hypot(m.x - E.mouse.x, m.y - E.mouse.y);
+        if (step < 0.5 * w && step / dt > EXPR_FLINCH_SPEED * h && d < 1) headExpressions.react('flinch', { eyesBusy });
+      }
+      E.mouse.x = m.x; E.mouse.y = m.y; E.mouseAt = lastMouseMoveTime;
+    }
+  }
+  headExpressions.setTone(focus, squintL, squintR);
+
+  // The page starting to move after a rest.
+  const y = getCurrentScrollPosition();
+  if (Number.isFinite(E.scroll) && dt > 0) {
+    const speed = Math.abs(y - E.scroll) / dt;
+    if (speed > 0.6 * window.innerHeight) {
+      if (E.still > EXPR_SCROLL_STILL && Math.random() < 0.55) headExpressions.react('glance', { eyesBusy });
+      E.still = 0;
+    } else if (speed < 20) E.still += dt;
+  }
+  E.scroll = y;
+
+  // Arriving at Contact: a soft hello (at most every 30 s, not every time).
+  if (currentSection === 5 && E.section >= 0 && E.section < 5 && now - E.helloLast > 30000 && Math.random() < 0.7) E.helloAt = now + 450;
+  E.section = currentSection;
+  if (E.helloAt && now >= E.helloAt) {
+    E.helloAt = 0;
+    if (currentSection === 5 && headExpressions.react('hello')) E.helloLast = now;
+  }
 }
 
 // The cursor look's cue for the eyes, written by moveJoint (desktop, once the head follows the cursor).
@@ -3217,6 +3305,7 @@ function animate() {
     // Expressions (no blinks while the lasers fire), and the nostrils with the breath once breathing has begun.
     if (headExpressions) {
       headExpressions.breathe(_breathPhase, allowBreathing && !_reduceMotionMQ?.matches ? _chinGain : 0);
+      driveExpressions(delta, laserBoost);
       headExpressions.update(delta, { eyesBusy: laserBoost > 0.02, light: _themeRoom > 0 });
     }
     // The gaze: toward the cursor and ahead of the head while it follows the cursor, looking about otherwise.
@@ -3638,6 +3727,9 @@ async function startStartupSequence(){
       allowHeadLook = true;
       if (chin) startHeadLook(chin);
       startBreathing(); // the body's follow-through rides on this loop, so it starts with the head look
+      // The face and the eyes come alive with the head (the hello, the reactions, the gaze), not at the intro's end.
+      if (headExpressions) headExpressions.start();
+      if (eyeLook) eyeLook.start();
     }
     showSceneThemeSwitch(); // light mode's switch appears as soon as the head responds
   }, null, 'phase4+=1.2'); // When chin animation has completed
@@ -3650,7 +3742,7 @@ async function startStartupSequence(){
   window.__startupDone = true;
   window.dispatchEvent(new Event('portfolio:startup-done'));
   showSceneThemeSwitch(); // (already up on desktop; this covers touch devices and a missing chin)
-  if (headExpressions) headExpressions.start();
+  if (headExpressions) headExpressions.start(); // (already started on desktop with the head look; touch devices here)
   if (eyeLook) eyeLook.start();
   
 

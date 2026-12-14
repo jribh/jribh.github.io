@@ -1,4 +1,4 @@
-// Canvas and widget card (nexus_ui.md §4).
+// Canvas and chart card (nexus_ui.md §4).
 import { useMemo } from "preact/hooks";
 import clsx from "clsx";
 import { ChevronDown, EllipsisVertical, Maximize2, SlidersHorizontal } from "lucide-react";
@@ -47,9 +47,9 @@ export function WidgetCard({ widget: w, embedded }: { widget: Widget; embedded?:
           <div class={clsx("truncate text-[14px] font-medium leading-snug", title ? "text-nx-fg" : "text-nx-fg-3")}>{title || (empty ? "New chart" : "Untitled chart")}</div>
         </button>
         <div class="nx-hover-only flex shrink-0 items-center" data-open={sceneHover ? "" : undefined}>
-          {!empty && <Button size="icon-sm" aria-label="Ask AI about this widget"><Sparkle size={14} /></Button>}
+          {!empty && <Button size="icon-sm" aria-label="Ask AI about this chart"><Sparkle size={14} /></Button>}
           {!isNew && <Button size="icon-sm" aria-label="Maximize"><Maximize2 size={14} strokeWidth={2} /></Button>}
-          <Button size="icon-sm" aria-label="More widget actions"><EllipsisVertical size={14} strokeWidth={2} /></Button>
+          <Button size="icon-sm" aria-label="More chart actions"><EllipsisVertical size={14} strokeWidth={2} /></Button>
         </div>
       </header>
       {chips.length > 0 && (
@@ -92,7 +92,7 @@ function HoverToolbar({ widget: w, filterOnly }: { widget: Widget; filterOnly: b
             <ChevronDown size={12} />
           </Button>
           <Divider />
-          <Button size="icon" aria-label="Widget settings" onClick={(e: Event) => { e.stopPropagation(); api.getState().openSettings(w.id); }}>
+          <Button size="icon" aria-label="Chart settings" onClick={(e: Event) => { e.stopPropagation(); api.getState().openSettings(w.id); }}>
             <SlidersHorizontal size={16} />
           </Button>
           <Divider />
@@ -103,7 +103,7 @@ function HoverToolbar({ widget: w, filterOnly }: { widget: Widget; filterOnly: b
         ownerId={w.id}
         align="center"
         trigger={(open, ref) => (
-          <Button size="icon" aria-label="Filter this widget" ref={ref} onClick={(e: Event) => { e.stopPropagation(); open(); }}>
+          <Button size="icon" aria-label="Filter this chart" ref={ref} onClick={(e: Event) => { e.stopPropagation(); open(); }}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M3 6h18M6.5 12h11M10 18h4" /></svg>
           </Button>
         )}

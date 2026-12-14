@@ -11,10 +11,10 @@ export const button = cva(
   {
     variants: {
       variant: {
-        ink: "bg-nx-ink text-nx-ink-fg hover:bg-nx-fg",
-        outline: "border-[1.5px] border-nx-line-strong bg-nx-surface text-nx-fg hover:bg-nx-surface-2",
-        ghost: "text-nx-fg hover:bg-nx-surface-2",
-        subtle: "bg-nx-surface-2 text-nx-fg hover:bg-nx-surface-3",
+        ink: "bg-nx-ink text-nx-ink-fg hover:bg-nx-fg active:bg-nx-fg",
+        outline: "border-[1.5px] border-nx-line-strong bg-nx-surface text-nx-fg hover:bg-nx-surface-2 active:bg-nx-surface-3",
+        ghost: "text-nx-fg hover:bg-nx-surface-2 active:bg-nx-surface-3",
+        subtle: "bg-nx-surface-2 text-nx-fg hover:bg-nx-surface-3 active:bg-nx-surface-3",
         link: "text-nx-fg hover:underline underline-offset-2",
       },
       size: {
@@ -46,7 +46,7 @@ export function Checkbox({ checked, disabled, onToggle, label }: { checked: bool
       aria-label={label}
       disabled={disabled}
       onClick={(e) => { e.stopPropagation(); onToggle?.(); }}
-      class={clsx("size-3 shrink-0 border-[1.5px] border-nx-line-strong disabled:opacity-40", checked ? "bg-nx-ink" : "bg-transparent")}
+      class={clsx("size-3 shrink-0 border-[1.5px] border-nx-line-strong transition-colors disabled:opacity-40", checked ? "bg-nx-ink" : "bg-transparent enabled:hover:bg-nx-surface-3")}
     />
   );
 }
@@ -60,11 +60,12 @@ export function Switch({ on, disabled, onToggle, label }: { on: boolean; disable
       aria-label={label}
       disabled={disabled}
       onClick={onToggle}
-      class={clsx("relative h-4 w-7 shrink-0 border-[1.5px] border-nx-line-strong disabled:opacity-40", on ? "bg-nx-ink" : "bg-transparent")}
+      class={clsx("relative h-4 w-7 shrink-0 border-[1.5px] border-nx-line-strong transition-colors disabled:opacity-40", on ? "bg-nx-ink" : "bg-transparent enabled:hover:bg-nx-surface-2")}
     >
+      {/* Placed by its corner and moved with transform alone: Tailwind's translate utilities would add to it. */}
       <span
-        class={clsx("absolute top-1/2 left-0 size-2 -translate-y-1/2 transition-[transform,background-color]", on ? "bg-nx-ink-fg" : "bg-nx-ink")}
-        style={{ transform: `translate(${on ? 13 : 2}px, -50%)` }}
+        class={clsx("absolute top-[2px] left-[2px] size-[9px] transition-[transform,background-color] duration-150", on ? "bg-nx-ink-fg" : "bg-nx-ink")}
+        style={{ transform: `translateX(${on ? 12 : 0}px)` }}
       />
     </button>
   );

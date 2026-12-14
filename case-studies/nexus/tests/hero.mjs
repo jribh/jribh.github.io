@@ -31,11 +31,11 @@ const scrollY = () => page.evaluate(() => scrollY);
 let fails = 0;
 const check = async (name, cond) => { const ok = await cond; console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) fails++; };
 
-await check("initial title", (await title()) === "Sum (Profits), Count (Sales) compared across Date");
+await check("initial title", (await title()) === "Sum of Profits, Count of Sales compared across Date");
 await hero.locator('[data-field="country"]').click();
 await check("ticking Country adds it to the title", (await title()).includes("compared across Date, Country"));
 await hero.locator('[data-field="country"]').click();
-await check("unticking restores the title", (await title()) === "Sum (Profits), Count (Sales) compared across Date");
+await check("unticking restores the title", (await title()) === "Sum of Profits, Count of Sales compared across Date");
 
 await hero.getByRole("button", { name: "Line chart" }).click();
 await check("chart-type strip switches to a line", (await hero.locator("svg path[stroke-width='2']").count()) > 0);
@@ -44,13 +44,13 @@ await hero.getByRole("button", { name: "Bar chart" }).click();
 const y0 = await scrollY();
 await hero.getByRole("button", { name: "Dashboard filters" }).click();
 await page.waitForTimeout(200);
-await check("dashboard filter popover opens", await hero.getByText("Search fields and values").count().then(() => hero.locator('input[placeholder="Search fields and values"]').isVisible()));
-await hero.locator('input[placeholder="Search fields and values"]').fill("Mumbai");
+await check("dashboard filter popover opens", hero.locator('[role="dialog"] input[placeholder="Search fields..."]').isVisible());
+await hero.locator('[role="dialog"] input[placeholder="Search fields..."]').fill("Mumbai");
 await page.waitForTimeout(100);
 await check("value-first search marks Location*", (await hero.locator('[role="dialog"]').innerText()).includes("Location*"));
 await check("opening the popover did not move the page", (await scrollY()) === y0);
 await page.keyboard.press("Escape");
-await check("Escape closes it", !(await hero.locator('input[placeholder="Search fields and values"]').isVisible()));
+await check("Escape closes it", !(await hero.locator('[role="dialog"] input[placeholder="Search fields..."]').isVisible()));
 
 await hero.locator('[data-chip$="f2"]').first().click();
 await page.waitForTimeout(150);
@@ -65,7 +65,7 @@ await check("rail switches to Ask AI", (await hero.innerText()).includes("Ask fo
 await hero.getByRole("button", { name: "Data" }).last().click();
 
 await hero.getByRole("button", { name: "New chart" }).click();
-await check("New chart adds a widget", (await hero.locator("[data-widget]").count()) === 2);
+await check("New chart adds a chart", (await hero.locator("[data-widget]").count()) === 2);
 await hero.getByRole("button", { name: "New page" }).click();
 await check("+ adds Page 2 and switches to it", (await hero.locator('[data-layer="page-row"] h2').innerText()) === "Page 2");
 await hero.getByRole("button", { name: "Page 1" }).click();

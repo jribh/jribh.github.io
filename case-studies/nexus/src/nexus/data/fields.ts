@@ -39,7 +39,7 @@ export const FIELDS: Field[] = [
   num("omega", "Omega", "none", "A sample metric, from 50 to 100."),
   num("gamma", "Gamma", "none", "A sample metric, from 0 to 30."),
   { id: "overall_sales", name: "Overall Sales", kind: "expr", expr: "measure", unit: "count", description: "All units sold in view.", formula: "sum([Sales])", group: false, measure: true, filter: false },
-  { id: "my_measure", name: "my_measure", kind: "expr", expr: "measure", unit: "pct", description: "Profit margin: profits as a share of revenue.", formula: "sum([Profits]) / sum([Revenue]) * 100", group: false, measure: true, filter: false },
+  { id: "delta_1", name: "delta_1", kind: "expr", expr: "measure", unit: "pct", description: "Profit margin: profits as a share of revenue.", formula: "sum([Profits]) / sum([Revenue]) * 100", group: false, measure: true, filter: false },
   { id: "top_sales", name: "top_sales", kind: "expr", expr: "filter", unit: "none", description: "Sales of more than 40 units.", formula: "[Sales] > 40", group: false, measure: false, filter: true },
   text("location", "Location", "The city of the booking office.", "org"),
   text("business_unit", "Group", "The group that made the sale.", "org"),

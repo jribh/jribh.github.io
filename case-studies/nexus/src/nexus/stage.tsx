@@ -79,6 +79,9 @@ export function Stage(props: {
       <div
         ref={rootRef}
         class={clsx("nexus-root", props.hostRed && "nx-host-red")}
+        // The portfolio cursor's magnetic hover (a grey box that pulls and grows the control) doesn't suit the
+        // prototype, which draws its own hover fills; the growth also made the filter popover's field list scroll sideways.
+        data-no-magnetic
         data-live={props.live ? "true" : "false"}
         style={{ width, height: designH, transform: `translate(${tx}px, ${ty}px) scale(${k})`, visibility: fw ? "visible" : "hidden" }}
         {...(props.live ? {} : { inert: true })}

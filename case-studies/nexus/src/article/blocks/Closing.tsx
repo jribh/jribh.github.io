@@ -4,9 +4,9 @@ import { PrincipleCard, Slider } from "./Research";
 
 const quotes: { lines: string[]; team: string }[] = [
   { lines: ["Config and filters were", "“too far away from", "each other.”"], team: "Credit" },
-  { lines: ["Need “a single place to", "configure everything", "for the widget”"], team: "Commodities" },
+  { lines: ["Need “a single place to", "configure everything", "for the chart”"], team: "Commodities" },
   {
-    lines: ["“Maybe the config panel", "could act as ‘widget", "control panel’ where we", "could repeat the filters", "for the widget.”"],
+    lines: ["“Maybe the config panel", "could act as ‘chart", "control panel’ where we", "could repeat the filters", "for the chart.”"],
     team: "Bonds",
   },
 ];
@@ -41,14 +41,14 @@ export function Testing() {
           </blockquote>
         ))}
       </div>
-      <P cls="lead" center>So filters joined the configuration panel, now called Widget settings.</P>
+      <P cls="lead" center>So filters joined the configuration panel, now called Chart settings.</P>
       <Slider
         before="SettingsCompareBefore"
         after="SettingsCompareAfter"
         aria="Before and after testing"
         tagBefore="Before testing"
         tagAfter="After testing"
-        demoLabel={["The Configure panel before testing, without filters", "Widget settings after testing, with the widget's filters"]}
+        demoLabel={["The Configure panel before testing, without filters", "Chart settings after testing, with the chart's filters"]}
       />
       <P center>
         Builders use presentation mode to show a dashboard to others. I suggested replacing it with views shared as read-only or editable, but the Commodities team said presenting "helps quickly remove the panels out of the way." So the mode stayed, with 3 ways to show filters:
@@ -152,7 +152,7 @@ export function Impact() {
         </div>
         <div class="impact-col">
           <div class="impact-num">1 in 3</div>
-          <div class="impact-label">new widgets start from a typed request</div>
+          <div class="impact-label">new charts start from a typed request</div>
           <div class="picto" aria-hidden="true">
             <span class="pbox pbox--solid" {...sda("pop", "cover 18% cover 23%", IMP)} />
             <span class="pbox" {...sda("pop", "cover 21% cover 26%", IMP)} />
@@ -161,7 +161,7 @@ export function Impact() {
         </div>
       </div>
       <P center>
-        6 more app teams now embed Nexus in their own tools. Filtering tripled once filters moved next to the charts, and a third of new widgets start from a request typed in Nexus or in ChatHub.
+        6 more app teams now embed Nexus in their own tools. Filtering tripled once filters moved next to the charts, and a third of new charts start from a request typed in Nexus or in ChatHub.
       </P>
     </Chapter>
   );
@@ -177,9 +177,9 @@ export function Future() {
       intro={<P>This phase rebuilt Nexus's structure. The next one builds on it:</P>}
     >
       <div class="cards">
-        <PrincipleCard col={0} icon="F1" title={["Templates and", "reusable widgets"]} body="Start from a proven pattern, reuse widgets across pages and keep standard filter sets." />
+        <PrincipleCard col={0} icon="F1" title={["Templates and", "reusable charts"]} body="Start from a proven pattern, reuse charts across pages and keep standard filter sets." />
         <PrincipleCard col={1} icon="F2" title={["Expression", "manager"]} body="Write, preview and organize expressions in one place, and see what each one depends on." />
-        <PrincipleCard col={2} icon="F3" title={["Deeper AI", "integration"]} body="Bring more of Nexus's features into the widget inside an AI reply, so users rarely need to open Nexus itself." />
+        <PrincipleCard col={2} icon="F3" title={["Deeper AI", "integration"]} body="Bring more of Nexus's features into the chart inside an AI reply, so users rarely need to open Nexus itself." />
       </div>
     </Chapter>
   );
@@ -188,7 +188,7 @@ export function Future() {
 const learnings = [
   ["01", "Don't be afraid to step back and restructure.", "We patched complaints one by one for over a year before stepping back to rethink the whole layout. I'd take that step sooner."],
   ["02", "Archetypes, not user groups.", "The same person reads one dashboard and builds another, so I designed for what users come to do, not for teams."],
-  ["03", "Organize around how users think, not how the system is built.", "Nexus grouped controls by type, but users wanted everything about one widget, filters included, in one place."],
+  ["03", "Organize around how users think, not how the system is built.", "Nexus grouped controls by type, but users wanted everything about one chart, filters included, in one place."],
   ["04", "The people who use a feature know what it's for.", "One sentence from a team that relies on presentation mode changed my proposal."],
 ];
 

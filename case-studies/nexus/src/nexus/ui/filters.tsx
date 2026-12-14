@@ -190,7 +190,7 @@ export function LevelFilterButton({ level, ownerId, align = "start", label, trig
   const sceneHere = !!scene && scene.level === level && scene.ownerId === ownerId;
   const isOpen = open || sceneHere;
   const count = useMemo(() => activeCount(levelFilters(api.getState(), level, ownerId)), [dash, level, ownerId]);
-  const name = label ?? (level === "dashboard" ? "Dashboard filters" : level === "page" ? "Page filters" : "Filter this widget");
+  const name = label ?? (level === "dashboard" ? "Dashboard filters" : level === "page" ? "Page filters" : "Filter this chart");
   const close = () => { setOpen(false); if (sceneHere) api.getState().setScene({ ...api.getState().scene, search: null }); };
   return (
     <>
@@ -203,7 +203,7 @@ export function LevelFilterButton({ level, ownerId, align = "start", label, trig
           aria-label={name}
           data-state={isOpen ? "open" : undefined}
           onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}
-          class={clsx("relative flex size-8 shrink-0 items-center justify-center text-nx-fg hover:bg-nx-surface-2", isOpen && "bg-nx-surface-2")}
+          class={clsx("relative flex size-8 shrink-0 items-center justify-center text-nx-fg transition-colors hover:bg-nx-surface-2", isOpen && "bg-nx-surface-2")}
           data-level-button={level}
         >
           <FilterLines size={18} />
@@ -272,16 +272,16 @@ function FilterPopoverBody({ level, ownerId, scene, onDone }: { level: Level; ow
       <div class="flex h-[312px]">
         <div class="flex w-[220px] shrink-0 flex-col border-r border-nx-line">
           <div class="px-3 pt-1">
-            <SearchLine value={query} onInput={setQuery} placeholder="Search fields and values" />
+            <SearchLine value={query} onInput={setQuery} placeholder="Search fields..." />
           </div>
-          <div class="nx-scroll min-h-0 flex-1 overflow-y-auto py-1">
+          <div class="nx-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1">
             {matches.length === 0 && <div class="p-3 text-[12px] text-nx-fg-3">Nothing matches "{query}".</div>}
             {matches.map(({ f, byValue }) => (
               <button
                 key={f.id}
                 type="button"
                 onClick={() => setSel(f.id)}
-                class={clsx("flex h-7 w-full items-center gap-2 border-l-[3px] pl-2.5 pr-3 text-[13px] hover:bg-nx-surface-2", sel === f.id ? "border-nx-ink bg-nx-surface-2" : "border-transparent")}
+                class={clsx("flex h-7 w-full items-center gap-2 border-l-[3px] pl-2.5 pr-3 text-[13px] transition-colors hover:bg-nx-surface-2", sel === f.id ? "border-nx-ink bg-nx-surface-2" : "border-transparent")}
               >
                 <Glyph field={f} />
                 <span class="min-w-0 truncate">
@@ -295,7 +295,7 @@ function FilterPopoverBody({ level, ownerId, scene, onDone }: { level: Level; ow
             ))}
           </div>
           <div class="flex h-9 shrink-0 items-center gap-2 border-t border-nx-line px-3 text-[11px]">
-            <span>*Include field values</span>
+            <span>Include field values</span>
             <span class="ml-auto"><Switch on={withValues} onToggle={() => setWithValues((v) => !v)} label="Include field values" /></span>
           </div>
         </div>
@@ -345,7 +345,7 @@ export function ValueList({ fieldId, above, selected, onChange, maxH }: { fieldI
               aria-selected={selected.includes(v.value)}
               title={v.count === 0 ? "Filtered out by a filter above. You can still select it." : undefined}
               onClick={() => toggle(v.value)}
-              class={clsx("flex h-7 cursor-pointer items-center gap-2.5 px-3 text-[13px] hover:bg-nx-surface-2", v.count === 0 && "opacity-55")}
+              class={clsx("flex h-7 cursor-pointer items-center gap-2.5 px-3 text-[13px] transition-colors hover:bg-nx-surface-2", v.count === 0 && "opacity-55")}
             >
               <Checkbox checked={selected.includes(v.value)} onToggle={() => toggle(v.value)} label={v.label} />
               <span class="min-w-0 truncate">{v.label}</span>

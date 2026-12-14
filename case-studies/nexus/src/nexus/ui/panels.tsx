@@ -1,4 +1,4 @@
-// Panels (nexus_ui.md §6): Data, field card, Widget settings, Ask AI, rail.
+// Panels (nexus_ui.md §6): Data, field card, Chart settings, Ask AI, rail.
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import clsx from "clsx";
@@ -56,7 +56,7 @@ export function DataPanel({ old }: { old?: boolean }) {
       <div class="nx-scroll min-h-0 flex-1 overflow-y-auto pr-1 pb-3" data-layer="data-panel">
         {top.map((f) => <FieldRow key={f.id} field={f} checked={usesField(w, f.id)} disabled={!w} onToggle={() => toggle(f.id)} tip={tip === f.id} old={old} />)}
         {(org.length > 0 || !q) && (
-          <div class="flex h-[25px] items-center gap-1.5 pr-2 hover:bg-nx-surface-2">
+          <div class="flex h-[25px] items-center gap-1.5 pr-2 transition-colors hover:bg-nx-surface-2">
             <button type="button" class="flex h-full w-[15px] items-center justify-end" aria-label="Organization" onClick={() => api.getState().toggleFolder("Organization")}>
               <Caret open={orgOpen} />
             </button>
@@ -67,7 +67,7 @@ export function DataPanel({ old }: { old?: boolean }) {
         )}
         {orgOpen && org.map((f) => <FieldRow key={f.id} field={f} indent checked={usesField(w, f.id)} disabled={!w} onToggle={() => toggle(f.id)} tip={tip === f.id} old={old} />)}
       </div>
-      {!w && <div class="border-t border-nx-line px-4 py-2 text-[11px] text-nx-fg-3">Select a widget to add fields to it.</div>}
+      {!w && <div class="border-t border-nx-line px-4 py-2 text-[11px] text-nx-fg-3">Select a chart to add fields to it.</div>}
     </PanelFrame>
   );
 }
@@ -75,7 +75,7 @@ export function DataPanel({ old }: { old?: boolean }) {
 function FieldRow({ field, checked, disabled, onToggle, indent, tip, old }: { field: Field; checked: boolean; disabled: boolean; onToggle: () => void; indent?: boolean; tip: boolean; old?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <div ref={ref} class="flex h-[25px] cursor-pointer items-center gap-1.5 pr-2 text-[13px] hover:bg-nx-surface-2" style={{ paddingLeft: indent ? 54 : 21 }} onClick={() => !disabled && onToggle()} data-field={field.id}>
+    <div ref={ref} class="flex h-[25px] cursor-pointer items-center gap-1.5 pr-2 text-[13px] transition-colors hover:bg-nx-surface-2" style={{ paddingLeft: indent ? 54 : 21 }} onClick={() => !disabled && onToggle()} data-field={field.id}>
       <Checkbox checked={checked} disabled={disabled} onToggle={onToggle} label={field.name} />
       <span class="ml-1 flex w-6 justify-center">
         <GlyphOnly field={field} />
@@ -126,7 +126,7 @@ function FieldCard({ field: f }: { field: Field }) {
   );
 }
 
-// ---------- Widget settings ----------
+// ---------- Chart settings ----------
 export function ChartStrip({ widget }: { widget: Widget }) {
   const api = useNxApi();
   return (
@@ -142,7 +142,7 @@ export function ChartStrip({ widget }: { widget: Widget }) {
             class={clsx(
               "flex flex-1 items-center justify-center",
               i < 5 && "border-r-[1.5px] border-nx-line-strong",
-              widget.chart === t ? "bg-nx-ink text-nx-ink-fg" : "text-nx-fg hover:bg-nx-surface-2",
+              widget.chart === t ? "bg-nx-ink text-nx-ink-fg" : "text-nx-fg transition-colors hover:bg-nx-surface-2",
               t === "donut" && "cursor-default",
             )}
           >
@@ -173,7 +173,7 @@ const AddBtn = ({ label, onClick }: { label: string; onClick?: (e: Event) => voi
 
 function Pill({ children, onRemove }: { children: ComponentChildren; onRemove: () => void }) {
   return (
-    <div class="nx-pill flex h-[29px] items-center gap-2 border-l-[3px] border-nx-ink bg-nx-surface-2 pr-1 pl-2 text-[13px]">
+    <div class="nx-pill flex h-[29px] items-center gap-2 border-l-[3px] border-nx-ink bg-nx-surface-2 pr-1 pl-2 text-[13px] transition-colors hover:bg-nx-surface-3">
       <Grip w={8} h={12} class="shrink-0 text-nx-line" />
       <span class="min-w-0 truncate">{children}</span>
       <button type="button" aria-label="Remove" onClick={onRemove} class="nx-pill-x ml-auto flex size-5 shrink-0 items-center justify-center text-nx-fg-3 hover:text-nx-fg">
@@ -198,7 +198,7 @@ export function SettingsPanel() {
     <div class="flex h-full w-[292px] shrink-0 flex-col pt-[18px] pr-[19px] pb-4 pl-1" data-layer="settings-panel">
       <div class="flex min-h-0 flex-1 flex-col border-[1.5px] border-nx-line-strong bg-nx-surface" style={{ boxShadow: "8px 8px 0 0 #e7b7b4" }}>
         <header class="flex h-12 shrink-0 items-center pr-2 pl-4">
-          <h3 class="flex-1 text-[16px] font-bold">{final ? "Widget settings" : "Configure"}</h3>
+          <h3 class="flex-1 text-[16px] font-bold">{final ? "Chart settings" : "Configure"}</h3>
           <Button size="icon" aria-label="Close panel" onClick={() => st.closeSettings()}><X size={16} strokeWidth={2.2} /></Button>
         </header>
         <ChartStrip widget={w} />
@@ -225,7 +225,7 @@ export function SettingsPanel() {
             <Section
               label="Filters"
               count={w.filters.length}
-              action={<LevelFilterButton level="widget" ownerId={w.id} align="end" trigger={(open, ref) => <Button size="icon-sm" ref={ref} aria-label="Add a widget filter" onClick={(e: Event) => { e.stopPropagation(); open(); }}><Plus size={14} strokeWidth={2.2} /></Button>} />}
+              action={<LevelFilterButton level="widget" ownerId={w.id} align="end" trigger={(open, ref) => <Button size="icon-sm" ref={ref} aria-label="Add a chart filter" onClick={(e: Event) => { e.stopPropagation(); open(); }}><Plus size={14} strokeWidth={2.2} /></Button>} />}
             >
               {w.filters.length > 0 && w.filters.map((f) => <FilterChip key={f.id} filter={f} level="widget" ownerId={w.id} wide />)}
             </Section>
@@ -249,7 +249,7 @@ export function SettingsPanel() {
 
 // ---------- Ask AI ----------
 const BUILD = ["Revenue by country as a bar chart", "A dashboard of profits in Asia", "Sales by year and continent"];
-const UNDERSTAND = ["Which group has the highest profits?", "Are there unusual quarters in profits?", "Summarize this widget"];
+const UNDERSTAND = ["Which group has the highest profits?", "Are there unusual quarters in profits?", "Summarize this chart"];
 
 export function AskAIPanel() {
   const api = useNxApi();
@@ -270,7 +270,7 @@ export function AskAIPanel() {
               <div key={label as string} class="flex flex-col gap-1.5">
                 <SectionLabel>{label}</SectionLabel>
                 {(items as string[]).map((t) => (
-                  <button key={t} type="button" class="border-[1.5px] border-nx-line-strong px-2.5 py-1.5 text-left text-[12px] text-nx-fg hover:bg-nx-surface-2">{t}</button>
+                  <button key={t} type="button" class="border-[1.5px] border-nx-line-strong px-2.5 py-1.5 text-left text-[12px] text-nx-fg transition-colors hover:bg-nx-surface-2">{t}</button>
                 ))}
               </div>
             ))}
@@ -300,7 +300,7 @@ export function AskAIPanel() {
       </div>
       <div class="p-4">
         <div class="flex items-end gap-2 border-[1.5px] border-nx-line-strong bg-nx-surface px-2.5 py-2 focus-within:bg-nx-surface-2">
-          <textarea rows={2} readOnly class="max-h-28 min-h-9 flex-1 resize-none bg-transparent text-[13px] leading-snug" placeholder={sel ? "Ask about this widget, or build anything" : "Ask or build anything"} />
+          <textarea rows={2} readOnly class="max-h-28 min-h-9 flex-1 resize-none bg-transparent text-[13px] leading-snug" placeholder={sel ? "Ask about this chart, or build anything" : "Ask or build anything"} />
           <Button variant="ink" size="icon-sm" aria-label="Send" disabled><ArrowUp size={14} /></Button>
         </div>
         <p class="mt-2 text-center text-[10px] text-nx-fg-3">AI can make mistakes. Check important numbers.</p>
