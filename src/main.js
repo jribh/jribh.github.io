@@ -1376,12 +1376,14 @@ const SWEATER_BODY_LEVEL_WASH = SWEATER_BODY_LEVEL * 1.3; // the same while sect
 // Brushed metal (patchHeadMaterial), desktop only: model units across the brush UVs' 0-1 (tools/head/brush.py UNITS),
 // then, per material (a material left out gets none): the streaks' density (rows of the streak texture per model
 // unit), how much longer than wide their pattern is, how deep their grooves are (model units, the head is about 20
-// tall; they tilt the normal) and how much they move the metal's colour and roughness. (Not the sweater: matte
-// near-black under the bottom blur, it showed no streaks, and a sheen only showed its facets.)
+// tall; they tilt the normal) and how much they move the metal's colour and roughness. The sweater is matte (no
+// sheen to streak), so its streaks are mostly in its colour; they run level round it and on across its facets
+// (brush.py sweater()), and the bump breaks up its red rim a little, as in the user's Blender render.
 const BRUSH_UV_UNITS = 80;
 const BRUSH = {
   Face: { rows: 40, stretch: 4, depth: 0.0064, colour: 0.24, roughness: 0.2 },
   Hair: { rows: 60, stretch: 4, depth: 0.006, colour: 0.45, roughness: 0.1875 },
+  Sweater: { rows: 36, stretch: 4, depth: 0.008, colour: 1.6, roughness: 0 },
 };
 let _brushTexture = null;
 // The streaks: 256 rows, each a random level, high-passed (below) and spread to a fixed contrast; along a row the
@@ -1766,7 +1768,7 @@ function moveJoint(mouse, joint, degreeLimit, dt, inactive, resizing, returnProg
 //   more as the beams get hot; a blink once they are let go after a long burst;
 // - the cursor on an eye or just by it (desktop): a slight squint, that eye more than the other; in about half of
 //   them the other eye's brow lifts a little (a sceptical look); it eases off if the cursor rests there (the face
-//   gets used to it); a quick flick across the eyes makes it blink;
+//   gets used to it); a quick flick right across the eyes makes it blink (at most every 9 s, headExpressions.js);
 // - the page starting to move after a rest: sometimes a blink, as eyes blink with a shift of gaze;
 // - arriving at Contact: a soft lift of the brows, now and then.
 // Distances are in eye spacings on screen, so they hold at any size. Cost: two points projected a frame.
@@ -1823,7 +1825,7 @@ function driveExpressions(dt, laserBoost) {
       // A flick across the eyes: the cursor's speed between its own moves (not a resize's recentring).
       if (lastMouseMoveTime !== E.mouseAt && Number.isFinite(E.mouse.x) && dt > 0) {
         const step = Math.hypot(m.x - E.mouse.x, m.y - E.mouse.y);
-        if (step < 0.5 * w && step / dt > EXPR_FLINCH_SPEED * h && d < 1) headExpressions.react('flinch', { eyesBusy });
+        if (step < 0.5 * w && step / dt > EXPR_FLINCH_SPEED * h && d < 0.6) headExpressions.react('flinch', { eyesBusy });
       }
       E.mouse.x = m.x; E.mouse.y = m.y; E.mouseAt = lastMouseMoveTime;
     }
@@ -1835,7 +1837,7 @@ function driveExpressions(dt, laserBoost) {
   if (Number.isFinite(E.scroll) && dt > 0) {
     const speed = Math.abs(y - E.scroll) / dt;
     if (speed > 0.6 * window.innerHeight) {
-      if (E.still > EXPR_SCROLL_STILL && Math.random() < 0.55) headExpressions.react('glance', { eyesBusy });
+      if (E.still > EXPR_SCROLL_STILL && Math.random() < 0.4) headExpressions.react('glance', { eyesBusy });
       E.still = 0;
     } else if (speed < 20) E.still += dt;
   }
@@ -3522,7 +3524,7 @@ async function startStartupSequence(){
   // Disable CSS transition on hero logo to prevent clash with GSAP animation
   if (navbarLogoHero) navbarLogoHero.style.transition = 'none';
   gsap.set(navbarLogoHero, { opacity: 0 }); // Only hide hero logo opacity (no scale transform)
-  const homeLogo = document.querySelector('.home-logo'); // phones: the logo above the head
+  const homeLogo = document.querySelector('.home-logo__img'); // phones: the logo above the head (homeLogo.js moves its wrapper)
   gsap.set(homeLogo, { opacity: 0 });
   gsap.set(bottomBarLeft, { opacity: 0, x: -12 });
   gsap.set(bottomBarRight, { opacity: 0, x: 12 });

@@ -32,7 +32,8 @@ const LOOKS = {
   browsUp: { clip: 'Expr_BrowsUp', attack: 0.3, hold: 0.8, release: 0.6, strength: 0.9 },
   browL: { clip: 'Expr_BrowsUp', side: 'L', attack: 0.32, hold: 1.1, release: 0.65, strength: 1 },
   browR: { clip: 'Expr_BrowsUp', side: 'R', attack: 0.32, hold: 1.1, release: 0.65, strength: 1 },
-  blink: { clip: 'Expr_Blink', attack: 0.058, hold: 0.03, release: 0.108, strength: 1, easeA: easeIn, easeR: easeOut },
+  // About a quarter of a second, as a relaxed blink: the lids close quickly and open more slowly.
+  blink: { clip: 'Expr_Blink', attack: 0.07, hold: 0.04, release: 0.14, strength: 1, easeA: easeIn, easeR: easeOut },
   // The lips part a little (the jaw drops a hair, the upper lip lifts) and close again, unhurried.
   lipsPart: { clip: 'Expr_LipsPart', attack: 0.7, hold: 0.8, release: 0.8, strength: 0.5 },
 };
@@ -46,10 +47,16 @@ const TONE = {
 };
 const TONE_IN = 5, TONE_OUT = 2.2; // 1/s: settling into the tone, and out of it
 
-// Cues from the page (react): the look played, and how long the random looks then wait (s).
+// Blinks: the timer's spread (s; about seven a minute, as someone looking at a screen), and the least time between
+// two blinks that aren't a double (s). The page's cues only bring a blink forward; they never add to the rate.
+const BLINK_EVERY = [5, 10];
+const BLINK_GAP = 2.5;
+
+// Cues from the page (react): the look played, how long the random looks then wait (s), and for blinks, how long the
+// same cue then waits before it can blink again (s): a cursor circling the eyes shouldn't keep them blinking.
 const REACTIONS = {
-  flinch: { look: 'blink', opts: { attack: 0.046, hold: 0.04, release: 0.12 }, quiet: 3 },
-  glance: { look: 'blink', quiet: 0 },
+  flinch: { look: 'blink', opts: { attack: 0.05, hold: 0.04, release: 0.13 }, quiet: 3, cooldown: 9 },
+  glance: { look: 'blink', quiet: 0, cooldown: 4 },
   hello: { look: 'browsUp', opts: { strength: 0.55, hold: 0.5, release: 0.7 }, quiet: 6 },
   // A squint with one brow up (the other eye's): a sceptical look.
   browL: { look: 'browL', opts: { strength: 0.55, attack: 0.4, hold: 1.4, release: 0.8 }, quiet: 4 },
@@ -121,7 +128,9 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   let autoOn = true; // blinks and the idle looks (__headExpr.auto(false) holds them, for tests)
   const idleOn = !reducedMotion;
   let dirty = false;
-  let nextBlink = rand(2.5, 4.5);
+  let nextBlink = rand(3, 5);
+  const lastCue = {}; // reaction name -> time it last blinked (s, on the face's clock)
+  let clock = 0;
   let nextIdle = rand(5, 8);
   let lastIdle = null;
   const pending = []; // [delay, look, opts]
@@ -171,11 +180,14 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     }
     nextBlink -= dt;
     if (nextBlink <= 0) {
-      if (!eyesBusy && !active.some((a) => a.name === 'blink')) {
-        play('blink');
-        if (Math.random() < 0.1) pending.push([0.32, 'blink']); // now and then a double blink
+      if (sinceBlink < BLINK_GAP) nextBlink = BLINK_GAP - sinceBlink + rand(0.5, 2); // one has just happened
+      else {
+        if (!eyesBusy && !active.some((a) => a.name === 'blink')) {
+          play('blink');
+          if (Math.random() < 0.07) pending.push([0.36, 'blink']); // now and then a double blink
+        }
+        nextBlink = rand(...BLINK_EVERY);
       }
-      nextBlink = rand(4.5, 10);
     }
     if (!idleOn) return;
     nextIdle -= dt;
@@ -209,9 +221,9 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   function music(amount = 0) { toneTo.music = clamp01(amount); }
   function beat({ bar = false, surge = false } = {}) {
     if (!started || !autoOn) return;
-    if (nextBlink < 1.2 && !lastEyesBusy && !eyesShut && sinceBlink > 1.5 && !active.some((a) => a.name === 'blink')) {
+    if (nextBlink < 1.2 && !lastEyesBusy && !eyesShut && sinceBlink > BLINK_GAP && !active.some((a) => a.name === 'blink')) {
       play('blink');
-      nextBlink = rand(4.5, 10);
+      nextBlink = rand(...BLINK_EVERY);
     }
     if (reducedMotion || busy()) return;
     const attention = tone.focus + tone.squintL + tone.squintR > 0.1; // the visitor has the face's attention
@@ -227,14 +239,17 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     }
   }
 
-  // A cue from the page. Blinks don't stack (none within 0.6 s of the last), and the random blink waits after one.
+  // A cue from the page. A blink comes only BLINK_GAP after the last and once per cue's cooldown, and stands in for
+  // the timer's next one (which starts over), so cues move blinks rather than add them.
   function react(name, { eyesBusy = false } = {}) {
     const r = REACTIONS[name];
     if (!r || !started || !autoOn) return false;
     if (r.look === 'blink') {
-      if (eyesBusy || eyesShut || sinceBlink < 0.6) return false;
+      if (eyesBusy || eyesShut || sinceBlink < BLINK_GAP) return false;
+      if (r.cooldown && clock - (lastCue[name] ?? -1e9) < r.cooldown) return false;
       if (!play('blink', r.opts)) return false;
-      nextBlink = Math.max(nextBlink, rand(3, 6));
+      lastCue[name] = clock;
+      nextBlink = rand(...BLINK_EVERY);
     } else {
       if (reducedMotion || busy() || !play(r.look, r.opts)) return false;
     }
@@ -276,6 +291,7 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   function update(delta, { eyesBusy = false, light = false } = {}) {
     const dt = Math.min(Math.max(delta || 0, 0), 0.1); // a hidden tab or a long frame shouldn't skip a look
     sinceBlink += dt;
+    clock += dt;
     musicLookWait = Math.max(0, musicLookWait - dt);
     lastLight = light; lastEyesBusy = eyesBusy;
     if (started && autoOn) schedule(dt, eyesBusy, light);

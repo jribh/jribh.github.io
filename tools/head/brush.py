@@ -1,4 +1,4 @@
-"""The brush UVs of the face and the hair: a second UV layer ('Brush'), which the site's brushed metal reads in place
+"""The brush UVs of the face, the hair and the sweater: a second UV layer ('Brush'), which the site's brushed metal reads in place
 of each mesh's own UVs, so its streaks follow each surface rather than one direction across the whole mesh.
 
     blender -b blender_head/head_v2.blend --python tools/head/brush.py   (writes the layers and saves, to look at them)
@@ -21,16 +21,22 @@ anyway) is laid out on its own; on the hair, each UV island (a strip of a strand
   are solved on the mesh itself (flow_field): the values at the vertices whose gradients, triangle by triangle, best
   match the flow. A straight strip that runs upright (the nose's sides) takes the upright layout (below) instead, so
   its streaks run on into its neighbours'.
-  On the hair, V is harmonic across the strip (0 on one side, 1 on the other, free near the ends), so the streaks
-  follow the strand's both sides and bend with it; U is the distance from one end.
+  On the hair, the same flow layout, with each long side drawn a little toward one streak (HAIR_HOLD), so the
+  streaks follow the strand and bend with it, straight from one triangle to the next. (V harmonic across the strip,
+  0 on one side and 1 on the other, kept them inside the edges but kinked them at every diagonal: wavy streaks on the
+  wide front strands. It is still the fallback.)
 - A ring (two borders: the band round the chin) runs round: V is harmonic from the inner border to the outer.
 - A small facet longer than it is wide (AXIS, AXIS_AREA: the brow plates' faces), flat or, lying sideways, gently
   curved (AXIS_BULGE: the lower lip's), runs straight along its long axis.
 - Anything else on the face (the forehead, the nose, broad planes) streaks upright: U is height and V the angle round
-  the head times the surface's distance from its axis. Anything else on the hair keeps its own UVs (whose U already
+  the head times the surface's distance from its axis. Where that spaces the streaks unevenly (UNEVEN: the axis runs
+  through the front of the neck, so they fanned out from a point and the neck looked smooth), they run straight up
+  the surface instead, evenly spaced (flow_field along the upright). Anything else on the hair keeps its own UVs (whose U already
   runs along the strand), scaled to model units.
 V is scaled so that its streaks keep one spacing on average over each surface. The texture tiles, so the surfaces'
 layouts may overlap: each is moved by a random offset, which also sets neighbouring surfaces' streaks apart.
+The sweater is one layout over all of it (sweater()): its streaks run level, round the body, and carry on across its
+facets, as in the user's render (a surface at a time showed the low-poly facets).
 """
 import bpy, bmesh, math, heapq, random
 import numpy as np
@@ -198,6 +204,8 @@ FLOW_CAP = 1.0     # strip widths round each end left free in the flow (the cap 
 CORNER = 45.0      # degrees: a border turning more than this is a corner (where a strip's side may end)
 CORNER_SPAN = 0.5  # strip widths either side over which a turn is measured
 FLOW_ALIGN = 20.0  # in the flow layout, how much more a streak turned off the flow costs than uneven spacing
+HAIR_HOLD = 1.0    # a hair strip's sides drawn toward one streak each (flow_field's hold, per strip width): more
+                   # keeps streaks off the edges but bends them between triangles again (4: kinks up a third)
 
 
 def side_vectors(P, sides, width):
@@ -337,11 +345,13 @@ def straight(P, side_a, side_b, width):
     return True
 
 
-def flow_field(P, tris, flow):
+def flow_field(P, tris, flow, sides=(), hold=0.0):
     """U and V for a strip whose streaks should run along flow (a vector per vertex): the values at the vertices whose gradients,
     triangle by triangle (as the GPU interpolates them), best match it: V's gradient across the flow and U's along
     it, a streak turned off the flow costing FLOW_ALIGN times more than uneven spacing. Solved on the mesh itself,
-    so its streaks bend with the flow and can't zigzag from one triangle to the next. Returns u, v (V's gradient
+    so its streaks bend with the flow and can't zigzag from one triangle to the next. With sides (runs of vertices)
+    and hold, each side is also drawn toward one streak (V's change along it costs hold per unit of length, against
+    the flow's cost per unit of area), so streaks don't run out across a strip's edges. Returns u, v (V's gradient
     averages 1: model units), or None."""
     n = len(P)
     KU = np.zeros((n, n)); KV = np.zeros((n, n)); bu = np.zeros(n); bv = np.zeros(n)
@@ -362,6 +372,13 @@ def flow_field(P, tris, flow):
         KU[np.ix_(ix, ix)] += w * (FLOW_ALIGN * np.outer(gm, gm) + np.outer(gd, gd)); bu[ix] += w * gd
     if wsum <= 0:
         return None
+    for sd in sides:
+        for a, b in zip(sd[:-1], sd[1:]):
+            ln = float(np.linalg.norm(P[b] - P[a]))
+            if ln < 1e-9:
+                continue
+            w = hold / ln  # (v_a - v_b)^2 / ln^2, over the edge's length
+            KV[a, a] += w; KV[b, b] += w; KV[a, b] -= w; KV[b, a] -= w
     out = []
     for K, bb in ((KU, bu), (KV, bv)):
         K = K + 1e-9 * wsum * np.eye(n); K[0, :] = 0; K[0, 0] = 1; bb = bb.copy(); bb[0] = 0  # one value held
@@ -377,7 +394,7 @@ STRAIGHT = 12.0      # degrees: a strip whose sides turn less than this is strai
 STRAIGHT_SMOOTH = 2.5  # strip widths the sides are smoothed over for that
 END = 1.5            # strip widths at each end of a side that the test leaves out (they turn round the end)
 UPRIGHT_ANGLE = 20.0  # degrees: a strip that runs this close to upright takes the upright layout
-KINDS = ('upright', 'strip', 'ring', 'axis', 'own', 'flow')  # (for debug)
+KINDS = ('upright', 'strip', 'ring', 'axis', 'own', 'flow', 'up-flow')  # (for debug)
 
 
 def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
@@ -431,6 +448,18 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
                     if fl is not None:
                         u, v = fl
                         return {l: (float(u[ix[l.vert]]), float(v[ix[l.vert]])) for f in faces for l in f.loops}, 'flow'
+                else:
+                    # A hair strip: along its flow too, its long sides each drawn a little toward one streak
+                    # (HAIR_HOLD). V held at 0 and 1 along the sides (below) bent the streaks at every triangle's
+                    # diagonal, 5-9 degrees from one triangle to the next on the wide front strands, which read as
+                    # wavy; this bends them 2-4 degrees, and a streak leaves a side only where the strand narrows.
+                    cap = lambda i: min(d1[i], d2[i]) < FLOW_CAP * width
+                    flow = flow_tangents(verts, tris, P, lp, side_a, side_b, width, cap)
+                    held = [[i for i in sd if not cap(i)] for sd in (side_a, side_b)]
+                    fl = flow_field(P, tris, flow, held, HAIR_HOLD * width) if flow is not None else None
+                    if fl is not None:
+                        u, v = fl
+                        return {l: (float(u[ix[l.vert]]), float(v[ix[l.vert]])) for f in faces for l in f.loops}, 'flow'
                 fixed = {i: 0.0 for i in side_a[1:-1] if not near(i)}
                 fixed.update({i: 1.0 for i in side_b[1:-1] if not near(i)})
                 if 0.0 in fixed.values() and 1.0 in fixed.values():
@@ -471,7 +500,52 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
         if (bulge < 0.1 or bulge < AXIS_BULGE and abs(a1[2]) < 0.5) and ev[-1] > AXIS * AXIS * max(ev[-2], 1e-12):
             a2 = np.cross(nrm, a1)
             return {l: (float(Q[ix[l.vert]] @ a1), float(Q[ix[l.vert]] @ a2)) for f in faces for l in f.loops}, 'axis'
-    return upright(faces, M, P, axis), 'upright'
+    out = upright(faces, M, P, axis)
+    if len(verts) <= MAX_SOLVE and uneven(P, tris, np.array([out[next(l for l in v.link_loops if l.face in fs)][1] for v in verts])):
+        # The head's axis runs through or near the surface (the front of the neck): angles round it fan out from a
+        # point, packed near it and far apart elsewhere, and the surface looked smooth. Streaks run straight up the
+        # surface instead, evenly spaced (flow_field along the upright, projected onto it).
+        fl = flow_field(P, tris, upright_flow(verts, M))
+        if fl is not None:
+            u, v = fl
+            return {l: (float(u[ix[l.vert]]), float(v[ix[l.vert]])) for f in faces for l in f.loops}, 'up-flow'
+    return out, 'upright'
+
+
+UNEVEN = (0.6, 1.6)  # the upright layout's streak spacing over a surface (10th and 90th percentiles, against its mean)
+
+
+def uneven(P, tris, v):
+    """Whether V's gradient (the streaks' density) varies over the surface more than UNEVEN allows."""
+    g, w = [], []
+    for a, b, c in tris:
+        n = np.cross(P[b] - P[a], P[c] - P[a]); A2 = np.linalg.norm(n)
+        if A2 < 1e-10:
+            continue
+        n /= A2
+        gr = (v[a] * np.cross(n, P[c] - P[b]) + v[b] * np.cross(n, P[a] - P[c]) + v[c] * np.cross(n, P[b] - P[a])) / A2
+        g.append(np.linalg.norm(gr)); w.append(A2)
+    if not g:
+        return False
+    g, w = np.array(g), np.array(w)
+    o = np.argsort(g); cw = np.cumsum(w[o]) / w.sum()
+    p10, p90 = g[o][np.searchsorted(cw, 0.1)], g[o][min(len(g) - 1, np.searchsorted(cw, 0.9))]
+    m = float((g * w).sum() / w.sum())
+    return p10 < UNEVEN[0] * m or p90 > UNEVEN[1] * m
+
+
+def upright_flow(verts, M):
+    """Per vertex, the way up along the surface: the upright projected onto it (by the vertex's normal); where the
+    surface lies nearly flat, front to back along it instead (which is upright on the screen)."""
+    N = M.to_3x3().inverted().transposed()
+    out = []
+    for v in verts:
+        n = np.array(N @ v.normal); n /= max(np.linalg.norm(n), 1e-12)
+        d = np.array([0.0, 0.0, 1.0]) - n * n[2]
+        if np.linalg.norm(d) < 0.3:
+            d = np.array([0.0, 1.0, 0.0]) - n * n[1]
+        out.append(d / max(np.linalg.norm(d), 1e-12))
+    return np.array(out)
 
 
 def round_dir(x, axis):
@@ -528,10 +602,16 @@ def upright(faces, M, P, axis):
     return out
 
 
+def sweater(bm, M):
+    """The sweater's layout: V is height and U runs across the body (x), both in model units, so the streaks are level
+    lines round it, unbroken from one facet to the next. (Along a streak U only sets where its slight waver falls.)"""
+    return {l: ((M @ l.vert.co).x, (M @ l.vert.co).z) for f in bm.faces for l in f.loops}
+
+
 def apply(ob=None, seed=7, debug=None):
-    """Writes the layer on the face and the hair (or on ob alone). Returns UNITS."""
+    """Writes the layer on the face, the hair and the sweater (or on ob alone). Returns UNITS."""
     if ob is None:
-        for name in ('Face', 'Hair'):
+        for name in ('Face', 'Hair', 'Sweater'):
             apply(bpy.data.objects[name], seed, debug if name == 'Face' else None)
         return UNITS
     hair = ob.name == 'Hair'
@@ -540,6 +620,19 @@ def apply(ob=None, seed=7, debug=None):
     bm = bmesh.new(); bm.from_mesh(me)
     # before any loop is held: adding a layer moves them
     bl = bm.loops.layers.uv.get(LAYER) or bm.loops.layers.uv.new(LAYER)
+    if ob.name == 'Sweater':
+        uv = sweater(bm, M)
+        u0 = min(c[0] for c in uv.values()); v0 = min(c[1] for c in uv.values())
+        span = max(max(c[0] for c in uv.values()) - u0, max(c[1] for c in uv.values()) - v0)
+        if span > UNITS:
+            raise SystemExit('brush UVs: the sweater spans %.1f model units, more than UNITS (%g)' % (span, UNITS))
+        for l, (u, v) in uv.items():
+            l[bl].uv = ((u - u0) / UNITS, (v - v0) / UNITS)
+        bm.to_mesh(me); bm.free()
+        me.uv_layers.active = me.uv_layers['UVMap']
+        me.uv_layers['UVMap'].active_render = True
+        print('brush UVs on Sweater: level, %.1f model units across' % span)
+        return UNITS
     tris_of = {}
     for t in bm.calc_loop_triangles():
         tris_of.setdefault(t[0].face, []).append(t)

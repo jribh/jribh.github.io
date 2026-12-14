@@ -86,8 +86,8 @@
 </div>
 
 <!-- Phones only: the logo above the head. Absolute on the document, so it scrolls away with the first screen; outside
-     #content so it sits above the top edge's blur. -->
-<img src="src/assets/logo.svg" alt="" aria-hidden="true" class="home-logo" />
+     #content so it sits above the top edge's blur, and blurs away through it as the copy does (homeLogo.js). -->
+<div class="home-logo" aria-hidden="true"><img src="src/assets/logo.svg" alt="" class="home-logo__img" /></div>
 
 <div id="content">
     <section id="home" class="content-section" data-section="1">
@@ -674,6 +674,7 @@
 <script type="module" src="./src/gsapButtonFlair.js"></script>
 <script type="module" src="./src/logoTestAnim.js"></script>
 <script type="module" src="./src/beyondSvgAnim.js"></script>
+<script type="module" src="./src/homeLogo.js"></script>
 <script type="module" src="./src/eyeCandyAnim.js"></script>
 <script type="module" src="./src/contactReturnBtn.js"></script>
 <script type="module" src="./src/contactArrowAnimation.js"></script>
