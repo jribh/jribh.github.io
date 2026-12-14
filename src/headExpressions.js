@@ -12,6 +12,11 @@
 // few cues the page sends (react): a flinch, a blink as the page starts to move, a soft hello. Each holds the random
 // looks back for a while, so the face reads as answering the visitor rather than doing its own thing.
 //
+// With the music (main.js, from headGroove.js: music() and beat()): the lids relax a little while the head grooves,
+// blinks fall on the beat (one due within about a second is taken on the next beat), now and then a bar's first
+// beat brings a soft lift of the brows or a parting of the lips, and the music coming back after a break a fuller
+// lift of the brows.
+//
 // Cost: none while the face is at rest (between breaths' flares too). While an expression plays, a few dozen bone transforms per frame on the
 // CPU; the face is skinned on the GPU every frame anyway, so the GPU does the same work as before.
 import * as THREE from 'three';
@@ -37,6 +42,7 @@ const LOOKS = {
 const TONE = {
   focus: { brow: -0.32, lids: 0.12 },
   squint: { brow: -0.14, lids: 0.13 },
+  music: { brow: 0, lids: 0.07 }, // both eyes, by how much the head grooves
 };
 const TONE_IN = 5, TONE_OUT = 2.2; // 1/s: settling into the tone, and out of it
 
@@ -122,10 +128,12 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   const sides = (entries) => ({ L: entries.filter((e) => e.side !== 'R'), R: entries.filter((e) => e.side === 'R') });
   const browPose = sides(poses.Expr_BrowsUp || []);
   const lidPose = sides(poses.Expr_Blink || []);
-  const TONES = ['focus', 'squintL', 'squintR'];
-  const toneTo = { focus: 0, squintL: 0, squintR: 0 };
-  const tone = { focus: 0, squintL: 0, squintR: 0 };
+  const TONES = ['focus', 'squintL', 'squintR', 'music'];
+  const toneTo = { focus: 0, squintL: 0, squintR: 0, music: 0 };
+  const tone = { focus: 0, squintL: 0, squintR: 0, music: 0 };
   let sinceBlink = 99; // s since the last blink began
+  let musicLookWait = 4; // s before a bar can bring a look
+  let lastLight = false, lastEyesBusy = false;
 
   function play(name, opts = {}) {
     const look = LOOKS[name];
@@ -197,6 +205,28 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     toneTo.squintR = clamp01(squintR);
   }
 
+  // The music: how much the head grooves (0..1, already eased in headGroove.js), and each of its beats.
+  function music(amount = 0) { toneTo.music = clamp01(amount); }
+  function beat({ bar = false, surge = false } = {}) {
+    if (!started || !autoOn) return;
+    if (nextBlink < 1.2 && !lastEyesBusy && !eyesShut && sinceBlink > 1.5 && !active.some((a) => a.name === 'blink')) {
+      play('blink');
+      nextBlink = rand(4.5, 10);
+    }
+    if (reducedMotion || busy()) return;
+    const attention = tone.focus + tone.squintL + tone.squintR > 0.1; // the visitor has the face's attention
+    if (surge && !attention) {
+      play('browsUp', { strength: 0.7, attack: 0.22, hold: 0.45, release: 0.6 });
+      musicLookWait = rand(6, 10);
+      nextIdle = Math.max(nextIdle, 5);
+    } else if (bar && musicLookWait <= 0 && !attention && Math.random() < 0.22) {
+      if (!lastLight && Math.random() < 0.3) play('lipsPart', { strength: rand(0.35, 0.5), attack: 0.35, hold: rand(0.6, 1.2), release: 0.7 });
+      else play('browsUp', { strength: rand(0.3, 0.45), attack: 0.2, hold: 0.25, release: 0.55 });
+      musicLookWait = rand(6, 10);
+      nextIdle = Math.max(nextIdle, 5);
+    }
+  }
+
   // A cue from the page. Blinks don't stack (none within 0.6 s of the last), and the random blink waits after one.
   function react(name, { eyesBusy = false } = {}) {
     const r = REACTIONS[name];
@@ -246,13 +276,15 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   function update(delta, { eyesBusy = false, light = false } = {}) {
     const dt = Math.min(Math.max(delta || 0, 0), 0.1); // a hidden tab or a long frame shouldn't skip a look
     sinceBlink += dt;
+    musicLookWait = Math.max(0, musicLookWait - dt);
+    lastLight = light; lastEyesBusy = eyesBusy;
     if (started && autoOn) schedule(dt, eyesBusy, light);
     for (const k of TONES) {
       const to = started ? toneTo[k] : 0;
       tone[k] += (to - tone[k]) * (1 - Math.exp(-(to > tone[k] ? TONE_IN : TONE_OUT) * dt));
       if (to === 0 && tone[k] < 1e-3) tone[k] = 0;
     }
-    const toneOn = tone.focus + tone.squintL + tone.squintR > 0;
+    const toneOn = tone.focus + tone.squintL + tone.squintR + tone.music > 0;
     if (!active.length && flareW < 1e-3 && !toneOn) {
       if (dirty) {
         for (const b of bones.values()) { b.bone.position.copy(b.p0); b.bone.quaternion.copy(b.q0); b.bone.scale.copy(b.s0); }
@@ -274,8 +306,8 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     if (toneOn) {
       for (const sd of ['L', 'R']) {
         const sq = tone['squint' + sd];
-        const brow = TONE.focus.brow * tone.focus + TONE.squint.brow * sq;
-        const lids = (TONE.focus.lids * tone.focus + TONE.squint.lids * sq) * Math.max(0, 1 - blinkW);
+        const brow = TONE.focus.brow * tone.focus + TONE.squint.brow * sq + TONE.music.brow * tone.music;
+        const lids = (TONE.focus.lids * tone.focus + TONE.squint.lids * sq + TONE.music.lids * tone.music) * Math.max(0, 1 - blinkW);
         if (brow) applyPose(browPose[sd], brow);
         if (lids > 1e-4) applyPose(lidPose[sd], lids);
       }
@@ -336,5 +368,5 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     get flare() { return flareW; }, // the nostrils' flare this frame (0 between breaths)
   };
 
-  return { update, start, play, react, setTone, stop, closeEyes, openEyes, breathe, available };
+  return { update, start, play, react, setTone, music, beat, stop, closeEyes, openEyes, breathe, available };
 }

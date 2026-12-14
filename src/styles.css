@@ -4332,6 +4332,11 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
    so the light words are set in Antonio, which has the same cap height. line-height 0 leaves the line's height and
    baseline to Anton. On the desktop headings and the phone titles. */
 .wc-title__lead { font-family: 'Antonio', 'Anton', sans-serif; font-weight: 300; line-height: 0; }
+/* The two longest names take two lines, the lead-in on its own, then the subject. Not on phones. */
+@media (width > 768px) {
+    #work-card-spacetime .wc-title__lead,
+    #work-card-song-lyrics .wc-title__lead { display: block; line-height: 1; margin-bottom: 0.14em; }
+}
 .wc-copy--right .wc-title { max-width: 17em; }
 /* Half cards: smaller. They wrap only when the card is too narrow. */
 .work-card-row .wc-title { font-size: var(--wc-title-half); }
@@ -4581,7 +4586,7 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     #beyond-pretty-container > .bp-layer {
         flex-direction: column;
         justify-content: center;
-        gap: 0.4em;
+        gap: 1.2em;
     }
     .content-section[data-section="2"] .beyond-svg,
     .content-section[data-section="2"] .pretty-svg {
@@ -4638,9 +4643,6 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .wc-copy--top-right .wc-sub { max-width: min(30ch, 25vw); }
 }
 
-.work-card-mobile-sub,
-.work-card-mobile-meta { display: none; }
-
 @media (width <= 768px) {
     .work-card-mobile-footer {
         padding: 64px 20px 18px;
@@ -4658,35 +4660,34 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
         font-size: clamp(24px, 7.4vw, 30px);
         line-height: 1;
     }
-    .work-card-mobile-sub {
-        display: block;
-        margin: 6px 0 0;
-        max-width: 32ch;
-        font: 400 14.5px/1.38 var(--font-body);
-        color: rgb(255 255 255 / 0.84);
-        text-wrap: balance;
-    }
-    .work-card-mobile-meta {
-        display: block;
-        margin: 10px 0 0;
-        font: 600 10.5px/1.2 'Archivo', var(--font-body);
-        letter-spacing: 0.2em;
-        text-transform: uppercase;
-        color: rgb(255 255 255 / 0.62);
-    }
-    .work-card-mobile-meta span { margin: 0 0.7em; }
 
-    /* Scroll-in (workCardTitles.js adds .wc-reveal, then .is-in per card): the name wipes up, the line and the
-       meta follow 60 ms apart. Without the script, or with reduced motion, the words are simply there. */
+    /* Scroll-in (workCardTitles.js adds .wc-reveal, then .is-in per card): the name wipes up. Without the script,
+       or with reduced motion, it is simply there. */
     .wc-reveal .work-card-mobile-footer > * {
         transition: opacity 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1), clip-path 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
     }
     .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-title { clip-path: inset(0 0 100% 0); transform: translateY(35%); }
     .wc-reveal .work-card-mobile.is-in .work-card-mobile-title { clip-path: inset(-0.2em -0.1em -0.2em -0.1em); }
-    .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-sub { opacity: 0; transform: translateY(8px); }
-    .wc-reveal .work-card-mobile:not(.is-in) .work-card-mobile-meta { opacity: 0; }
-    .wc-reveal .work-card-mobile-sub { transition-delay: 60ms; }
-    .wc-reveal .work-card-mobile-meta { transition-delay: 120ms; }
+}
+
+/* Phones: the logo at the top centre of the first screen, above the head. Absolute on the document, so it scrolls away
+   with the page; above the top edge's blur and tint (z 6, 7), below the nav. Centred in the empty space above the hair:
+   on phones the scene's vertical framing is fixed (updateOrthoFrustum in main.js), the hair's top about 29% down the
+   screen, so its middle at 15%. main.js fades it in with the nav after the intro. */
+.home-logo { display: none; }
+@media (width <= 768px) {
+    .home-logo {
+        display: block;
+        position: absolute;
+        top: calc(15vh - 48px);
+        top: calc(15svh - 48px);
+        left: 50%;
+        width: 96px;
+        height: auto;
+        transform: translateX(-50%);
+        pointer-events: none;
+        z-index: 8;
+    }
 }
 
 /* ---------- Light mode (temporary switch, sceneTheme.js) ---------- */
@@ -4743,9 +4744,11 @@ html.theme-light .theme-switch { color: rgb(22 22 24 / 0.78); } /* as the social
 html.theme-light .navbar__link { color: rgb(22 22 24 / 0.52); }
 html.theme-light .navbar__link:hover,
 html.theme-light .navbar__link.is-active { color: #161618; }
+/* The logo's pale parts in ink and the i's dot kept red, as the curtains logo (.curtains-logo-ink). */
 html.theme-light .navbar__logo,
-html.theme-light .navbar__logo-hero { filter: brightness(0) opacity(0.9); }
+html.theme-light .navbar__logo-hero { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
 html.theme-light .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
+html.theme-light .home-logo { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
 html.theme-light .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
 html.theme-light .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
 html.theme-light .music-wave__a,
@@ -4829,12 +4832,20 @@ html.theme-anim .site-rail__halo {
         background-color var(--theme-dur) var(--theme-ease), border-color var(--theme-dur) var(--theme-ease), stroke var(--theme-dur) var(--theme-ease),
         opacity 0.4s ease !important;
 }
-/* The copy: colours only (its reveals animate opacity and transforms inline, every frame; left alone). */
+/* The copy: colours only. Not filter: the reveals (textAnimations.js) write a blur inline every frame, and with a
+   filter transition each write restarted it, so a reveal still running as the page flips (a quick scroll to the
+   footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it. */
 html.theme-anim .content-section:is([data-section="3"], [data-section="6"]),
 html.theme-anim .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
 html.theme-anim :is(.veil__dark, .work-heading, .work-heading__rule) {
-    transition: color var(--theme-dur) var(--theme-ease), filter var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
+    transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
+}
+/* (Inside the sections with .content-section, to outweigh the rule above.) */
+html.theme-anim :is(.home-logo, .contact-return-icon),
+html.theme-anim .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
+    .contact-form-submit-icon, .curtains-logo-ink) {
+    transition: filter var(--theme-dur) var(--theme-ease) !important;
 }
 /* The screen's edge colours, when the scene isn't drawing (screenEdges.js follows it as it draws). */
 html.theme-anim .screen-edge__tint { transition: background-color var(--theme-dur) var(--theme-ease); }

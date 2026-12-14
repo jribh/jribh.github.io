@@ -14,6 +14,7 @@ import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { createHeadExpressions } from './headExpressions.js';
+import { createHeadGroove } from './headGroove.js';
 import { createEyeLook } from './eyeLook.js';
 import { createScreenEdges } from './screenEdges.js';
 
@@ -1595,6 +1596,27 @@ function updateIdleDrift(dt, wanted) {
   _idleDrift.x = -u; _idleDrift.y = -r / 2.5; _idleDrift.z = -r;
 }
 
+// --- The music ---
+// While the music plays, the head nods on its beat and sways a little every two beats (headGroove.js), and the face
+// takes the beats (headExpressions.js: blinks on the beat, now and then a soft look on a bar's first beat). Another
+// layer on the bone like the idle drift, so the cursor look is untouched. Full where the music is full (the landing
+// screens and contact), about a third behind copy, where the music is quieter too. Reduced motion: none.
+const headGroove = createHeadGroove();
+let _grooveSurge = false;
+function updateGroove(dt) {
+  const on = isAudioPlaying && analyser && dataArray && !_reduceMotionMQ?.matches && !window.__projectOverlayOpen;
+  if (on) analyser.getByteFrequencyData(dataArray); // (the frame's data, if the lights or the button already read it)
+  // The analyser runs ahead of the speakers by the output's latency; the frame shows about one frame late.
+  const latency = audioContext ? (audioContext.outputLatency || 0) + (audioContext.baseLatency || 0) - 0.016 : 0;
+  const scale = 0.35 + 0.65 * _clamp01((currentSpotlightIntensity - 0.4) / 0.6);
+  const o = headGroove.update(dt, on ? dataArray : null, { scale, latency, gain: gainNode ? gainNode.gain.value : 1 });
+  if (!headExpressions) return;
+  headExpressions.music(o.amount);
+  if (o.surge) _grooveSurge = true; // (the face answers it on the next beat)
+  if (o.beat) { headExpressions.beat({ bar: o.bar, surge: _grooveSurge }); _grooveSurge = false; }
+}
+const _groove = headGroove.out;
+
 function startHeadLook() {
   // Take over from wherever the bone is (the intro leaves it at rest), minus the scroll layer.
   if (chin) {
@@ -1651,6 +1673,7 @@ function _headLookRAF() {
 
     updateScrollLook(dt);
     updateIdleDrift(dt, inactive);
+    updateGroove(dt);
     moveJoint(targetCoords, chin, DEGREE_LIMIT, dt, inactive, resizing, returnProgress);
   }
 
@@ -1667,6 +1690,7 @@ function startBreathingOnly(){
   const loop = (now = performance.now()) => {
     updateScrollLook((now - last) / 1000);
     updateIdleDrift((now - last) / 1000, true);
+    updateGroove((now - last) / 1000);
     last = now;
     doBreathing();
     requestAnimationFrame(loop);
@@ -1730,8 +1754,11 @@ function moveJoint(mouse, joint, degreeLimit, dt, inactive, resizing, returnProg
   _eyeCue.lead.y = (targetRotationX - _cursorLook.x) / reach;
   _eyeCue.idle = inactive || resizing;
 
-  // The bone gets the cursor look plus the scroll look (updateScrollLook) and the idle drift.
-  joint.rotation.set(_cursorLook.x + _scrollLook.x + _idleDrift.x, _cursorLook.y + _scrollLook.y + _idleDrift.y, _cursorLook.z + _scrollLook.z + _idleDrift.z);
+  // The bone gets the cursor look plus the scroll look (updateScrollLook), the idle drift and the music (updateGroove).
+  joint.rotation.set(
+    _cursorLook.x + _scrollLook.x + _idleDrift.x + _groove.x,
+    _cursorLook.y + _scrollLook.y + _idleDrift.y + _groove.y,
+    _cursorLook.z + _scrollLook.z + _idleDrift.z + _groove.z);
 }
 
 // The face answers the visitor (headExpressions.js setTone and react), quietly:
@@ -1877,7 +1904,7 @@ function doBreathing() {
     _chinStartMs = null;
   }
 
-  const shoulderOffset = Math.sin(_breathPhase + SHOULDER_PHASE) * SHOULDER_BREATH_AMPL * _shoulderGain;
+  const shoulderOffset = Math.sin(_breathPhase + SHOULDER_PHASE) * SHOULDER_BREATH_AMPL * _shoulderGain + _groove.shoulder;
   _chinBreathOffset = Math.sin(_breathPhase) * CHIN_BREATH_AMPL_RAD * _chinGain;
 
   // The head's look as the body feels it: turn to screen right (+), in units of the cursor's reach.
@@ -1903,9 +1930,9 @@ function doBreathing() {
     // Keep Y/Z as-is; head-follow would normally manage those when enabled.
     // Touch: no cursor look, but the head still turns with the scroll (updateScrollLook).
     if (IS_TOUCH_DEVICE) {
-      chin.rotation.x += _scrollLook.x + _idleDrift.x;
-      chin.rotation.y = _scrollLook.y + _idleDrift.y;
-      chin.rotation.z = _scrollLook.z + _idleDrift.z;
+      chin.rotation.x += _scrollLook.x + _idleDrift.x + _groove.x;
+      chin.rotation.y = _scrollLook.y + _idleDrift.y + _groove.y;
+      chin.rotation.z = _scrollLook.z + _idleDrift.z + _groove.z;
     }
   }
 }
@@ -2577,7 +2604,12 @@ function fluteScaleForScroll(y, L, vh, T) {
 }
 
 function getGlassModeForProgress(scrollProgress) {
-  
+  // Phones: the pane is whole (uWhole, no split) and comes up on the way into screen 2 rather than screen 3, so
+  // BEYOND PRETTY (the page's own SVGs there) already stands on the glass. The shader eases it (smoothstep).
+  if (window.innerWidth <= 768) {
+    const t = _clamp01(scrollProgress * 3);
+    return { splitScreen: t > 0, boundary: 0.5, effectProgress: t, rightSideProgress: 1.0 };
+  }
   if (scrollProgress <= 1/3) {
     // First third: transitioning from page 1 to page 2
     // No glass effect yet
@@ -3490,6 +3522,8 @@ async function startStartupSequence(){
   // Disable CSS transition on hero logo to prevent clash with GSAP animation
   if (navbarLogoHero) navbarLogoHero.style.transition = 'none';
   gsap.set(navbarLogoHero, { opacity: 0 }); // Only hide hero logo opacity (no scale transform)
+  const homeLogo = document.querySelector('.home-logo'); // phones: the logo above the head
+  gsap.set(homeLogo, { opacity: 0 });
   gsap.set(bottomBarLeft, { opacity: 0, x: -12 });
   gsap.set(bottomBarRight, { opacity: 0, x: 12 });
   // Prepare performance HUD for a subtle top-down fade-in
@@ -3675,6 +3709,8 @@ async function startStartupSequence(){
     }
   }, 'navReveal+=0.36'); // 3x of 120ms
   
+  tl.to(homeLogo, { opacity: 1, duration: 2.4, ease: 'power2.out' }, 'navReveal+=0.36');
+
   // Bottom bar left section slides in from left
   tl.to(bottomBarLeft, { 
     opacity: 1, 
