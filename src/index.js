@@ -137,6 +137,7 @@ import { updateVeil } from './backgroundVeil.js';
 import { setSceneCalmTarget } from './sceneCalm.js';
 import { setRailContext, holdRail, releaseRail } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
+import { ONE_COLUMN } from './layout.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const docTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
@@ -217,15 +218,16 @@ function updateNavbarOnScroll(scrollY = null) {
 	// shaded more behind the middle of the screen than at its edges (#dark-overlay), keeps the copy legible.
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
 	// under the blur). The empty stretch after Work: clear, so leaving Work racks the head back into focus (the glass
-	// still covers it there for a while: main.js). Contact: on phones, for the form.
+	// still covers it there for a while: main.js). Contact: where it is one column (phones, tablets in portrait,
+	// ≤1024px: layout.js ONE_COLUMN), for the form, which lies over the head there; About too.
 	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
-		const isMobile = window.innerWidth <= 768;
+		const oneColumn = ONE_COLUMN.matches;
 		let calm = 0, scrim = 0;
 		// Phones keep it light (main.js also eases the scene's own settling there): mostly the focus pull.
-		if (current.id === 'about') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.15 : 0; }
+		if (current.id === 'about') { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.15 : 0; }
 		else if (current.id === 'work') { calm = 1; scrim = 0.2; }
-		else if (current.id === 'contact') { calm = isMobile ? 1 : 0; scrim = isMobile ? 0.35 : 0; }
+		else if (current.id === 'contact') { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
 		darkOverlay.classList.toggle('is-visible', scrim > 0);
 		setStyle(darkOverlay, 'opacity', scrim);

@@ -2831,7 +2831,8 @@ body.standalone-open .custom-cursor {
         margin: 2em 0;
     }
     .pd-project-image { margin: 2em 0; }
-    .pd-project-image--full-width,
+    /* Never wider than the screen less a margin (58em, from 1280px down, is all of a portrait tablet's width). */
+    .pd-project-image--full-width { width: min(58em, calc(100vw - 4em)); }
     .lit-review-item {
         flex-direction: column;
         gap: 1.5em;
@@ -4596,8 +4597,16 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
 }
 /* Phone layout: the page's own words show (in front of the scene, not drawn in it), BEYOND over PRETTY, centred
    and much larger. Height sets each word's size: the smaller of a width that keeps BEYOND (the wider, 631:500)
-   inside the screen and a share of its height that leaves room for EYE CANDY above. */
-@media (width <= 768px) {
+   inside the screen and a share of its height that leaves room for EYE CANDY above. Portrait tablets take it too
+   (layout.js STACKED): side by side, the head (as wide as the screen there) hid most of both words. */
+@media (768px < width <= 1100px) and (orientation: portrait) {
+    .content-section[data-section="2"] .section-row--top,
+    .content-section[data-section="2"] .section-row--middle { justify-content: center; }
+    .content-section[data-section="2"] .section-row--middle { margin: 0; }
+    .content-section[data-section="2"] .section-heading-eyecandy { margin: 0; }
+    .content-section[data-section="2"] .section-row--bottom { justify-content: center; text-align: center; }
+}
+@media (width <= 768px), (width <= 1100px) and (orientation: portrait) {
     #beyond-pretty-container > .bp-layer {
         flex-direction: column;
         justify-content: center;
@@ -4867,4 +4876,26 @@ html.theme-anim .content-section :is(.btn-link img, .contact-return-icon, .conta
 html.theme-anim .screen-edge__tint { transition: background-color var(--theme-dur) var(--theme-ease); }
 html.theme-anim #dark-overlay {
     transition: opacity 1200ms ease, --scrim-0 var(--theme-dur) var(--theme-ease), --scrim-1 var(--theme-dur) var(--theme-ease), --scrim-2 var(--theme-dur) var(--theme-ease);
+}
+
+/* Short landscape screens (a phone turned sideways, ~390-500px tall, and very short windows): everything sized in
+   em steps down with the body's size, so the bottom bar and the headings leave room for the page. */
+@media (width > 768px) and (height <= 540px) {
+    body { font-size: 10px; }
+    .performance-hud { display: none; }
+}
+
+/* About on landscape tablets and small laptops (1025-1280px): the right column, a fifth of the page (2.5 of 12
+   columns), held only a few words of its large text a line. It takes in the outer margin instead (away from
+   the face, which lies left of it), and the text steps down a little. */
+@media (1024px < width <= 1280px) {
+    .section-content--enterprise {
+        padding-left: calc(100% / 12 + 0.5em);
+        padding-right: calc(100% / 12 + 0.5em);
+    }
+    .enterprise-right { width: calc(100% * 3 / 10); }
+    .enterprise-right .body-default { font-size: 1.6em; }
+    /* Contact's form a column further left, in line with About's copy, so the head beside it (main.js
+       updateSection6Effects) clears its right edge. */
+    .content-section[data-section="6"] .section-content { grid-column: 2 / 6; }
 }

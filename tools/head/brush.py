@@ -30,13 +30,13 @@ anyway) is laid out on its own; on the hair, each UV island (a strip of a strand
   curved (AXIS_BULGE: the lower lip's), runs straight along its long axis.
 - Anything else on the face (the forehead, the nose, broad planes) streaks upright: U is height and V the angle round
   the head times the surface's distance from its axis. Where that spaces the streaks unevenly (UNEVEN: the axis runs
-  through the front of the neck, so they fanned out from a point and the neck looked smooth), they run straight up
-  the surface instead, evenly spaced (flow_field along the upright). Anything else on the hair keeps its own UVs (whose U already
-  runs along the strand), scaled to model units.
+  through the front of the neck, so they fanned out from a point and the neck looked smooth), they run up the
+  surface instead, evenly spaced, along its edges that run upward (edge_flow), or straight up it. Anything else
+  on the hair keeps its own UVs (whose U already runs along the strand), scaled to model units.
 V is scaled so that its streaks keep one spacing on average over each surface. The texture tiles, so the surfaces'
 layouts may overlap: each is moved by a random offset, which also sets neighbouring surfaces' streaks apart.
-The sweater is one layout over all of it (sweater()): its streaks run level, round the body, and carry on across its
-facets, as in the user's render (a surface at a time showed the low-poly facets).
+The sweater is brushed a flat panel at a time (sweater()): straight streaks along each panel's edge that runs most
+nearly down, so they come down the collar and run out along the shoulders.
 """
 import bpy, bmesh, math, heapq, random
 import numpy as np
@@ -503,9 +503,12 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
     out = upright(faces, M, P, axis)
     if len(verts) <= MAX_SOLVE and uneven(P, tris, np.array([out[next(l for l in v.link_loops if l.face in fs)][1] for v in verts])):
         # The head's axis runs through or near the surface (the front of the neck): angles round it fan out from a
-        # point, packed near it and far apart elsewhere, and the surface looked smooth. Streaks run straight up the
-        # surface instead, evenly spaced (flow_field along the upright, projected onto it).
-        fl = flow_field(P, tris, upright_flow(verts, M))
+        # point, packed near it and far apart elsewhere, and the surface looked smooth. Streaks run up the surface
+        # instead, evenly spaced, along its edges that run upward (edge_flow: the neck's faces narrow toward the
+        # collar, and its streaks slant with them), or, with no such edge, straight up it.
+        up = upright_flow(verts, M)
+        flow = edge_flow(verts, tris, P, [[ix[v] for v in lp] for lp in border(faces) or []], up)
+        fl = flow_field(P, tris, up if flow is None else flow)
         if fl is not None:
             u, v = fl
             return {l: (float(u[ix[l.vert]]), float(v[ix[l.vert]])) for f in faces for l in f.loops}, 'up-flow'
@@ -546,6 +549,42 @@ def upright_flow(verts, M):
             d = np.array([0.0, 1.0, 0.0]) - n * n[1]
         out.append(d / max(np.linalg.norm(d), 1e-12))
     return np.array(out)
+
+
+EDGE_FLOW = 45.0  # degrees: a border running this close to the upright (along the surface) guides edge_flow
+EDGE_SPAN = 0.6   # model units either side of a border vertex over which its direction is measured
+
+
+def edge_flow(verts, tris, P, loops, up):
+    """A flow along a surface's edges that run upward: at each border vertex whose border runs within EDGE_FLOW of up
+    (per vertex), the border's direction, pointed up; inside, the harmonic blend of those, so the streaks run along
+    each such edge near it and turn smoothly from one to the next. Corners (the border turning more than CORNER
+    within EDGE_SPAN) and edges running across (the caps) are left free. None if fewer than 3 vertices qualify."""
+    vec = {}
+    for lp in loops:
+        m = len(lp)
+        if m < 3:
+            continue
+        Q = P[lp]
+        seg = np.linalg.norm(np.roll(Q, -1, 0) - Q, axis=1)
+        for k in range(m):
+            b, d = k, 0.0
+            while d < EDGE_SPAN and k - b < m - 1:
+                b -= 1; d += seg[b % m]
+            f, d = k, 0.0
+            while d < EDGE_SPAN and f - k < m - 1:
+                d += seg[f % m]; f += 1
+            t0, t1 = Q[k] - Q[b % m], Q[f % m] - Q[k]
+            l0, l1 = np.linalg.norm(t0), np.linalg.norm(t1)
+            if l0 < 1e-9 or l1 < 1e-9 or float(t0 @ t1) < math.cos(math.radians(CORNER)) * l0 * l1:
+                continue
+            t = t0 / l0 + t1 / l1; t /= max(np.linalg.norm(t), 1e-12)
+            c = float(t @ up[lp[k]])
+            if abs(c) >= math.cos(math.radians(EDGE_FLOW)):
+                vec[lp[k]] = t if c > 0 else -t
+    if len(vec) < 3:
+        return None
+    return harmonic(verts, tris, P, vec)
 
 
 def round_dir(x, axis):
@@ -602,10 +641,60 @@ def upright(faces, M, P, axis):
     return out
 
 
+SWEATER_OUT = 0.3   # how much the sweater's streaks lean outward, away from the neck, against running straight down
+SWEATER_FLAT = 2.0  # degrees: faces meeting flatter than this are one panel
+
+
 def sweater(bm, M):
-    """The sweater's layout: V is height and U runs across the body (x), both in model units, so the streaks are level
-    lines round it, unbroken from one facet to the next. (Along a streak U only sets where its slight waver falls.)"""
-    return {l: ((M @ l.vert.co).x, (M @ l.vert.co).z) for f in bm.faces for l in f.loops}
+    """The sweater's layout: each flat panel (faces meeting at less than SWEATER_FLAT) brushed on its own, in straight
+    streaks parallel to its edge that runs most nearly down and a little outward (SWEATER_OUT: down the collar, out
+    over the shoulders and down the body), so they follow its edges; two panels that both take the edge they share
+    streak the same way across it. (One field solved over the whole sweater bent them at every crease
+    and fanned them out from the collar: wavy, and unevenly spaced.) Returns a list of {loop: (u, v)}, one per panel,
+    in model units."""
+    cx = MIRROR_X
+    cy = float(np.mean([(M @ v.co).y for v in bm.verts]))
+    N = M.to_3x3().inverted().transposed()
+    seen, out = set(), []
+    for f0 in bm.faces:
+        if f0 in seen:
+            continue
+        panel, stack = [], [f0]; seen.add(f0)
+        while stack:
+            f = stack.pop(); panel.append(f)
+            for e in f.edges:
+                if len(e.link_faces) == 2 and math.degrees(e.calc_face_angle()) < SWEATER_FLAT:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g); stack.append(g)
+        nrm = sum((np.array(N @ f.normal) * f.calc_area() for f in panel), np.zeros(3))
+        nrm /= max(np.linalg.norm(nrm), 1e-12)
+        pf = set(panel)
+        c = np.mean([tuple(M @ v.co) for f in panel for v in f.verts], 0)
+        r = np.array([c[0] - cx, c[1] - cy, 0.0]); r /= max(np.linalg.norm(r), 1e-12)
+        flow = np.array([0.0, 0.0, -1.0]) + SWEATER_OUT * r
+        flow -= nrm * float(flow @ nrm)
+        if np.linalg.norm(flow) < 1e-6:
+            flow = r - nrm * float(r @ nrm)  # (a level panel: straight outward)
+        flow /= max(np.linalg.norm(flow), 1e-12)
+        # its border edges, the one best along the flow (by how well it lines up, and its length) sets the direction
+        best, d = -1.0, flow
+        for f in panel:
+            for e in f.edges:
+                if sum(g in pf for g in e.link_faces) != 1:
+                    continue
+                t = np.array(tuple(M @ e.verts[1].co)) - np.array(tuple(M @ e.verts[0].co))
+                t -= nrm * float(t @ nrm); lt = float(np.linalg.norm(t))
+                if lt < 1e-9:
+                    continue
+                cs = float(t @ flow) / lt
+                score = cs * cs * cs * cs * lt
+                if score > best:
+                    best, d = score, (t if cs > 0 else -t) / lt
+        w = np.cross(nrm, d)
+        out.append({l: (float(np.array(tuple(M @ l.vert.co)) @ d), float(np.array(tuple(M @ l.vert.co)) @ w))
+                    for f in panel for l in f.loops})
+    return out
 
 
 def apply(ob=None, seed=7, debug=None):
@@ -621,31 +710,22 @@ def apply(ob=None, seed=7, debug=None):
     # before any loop is held: adding a layer moves them
     bl = bm.loops.layers.uv.get(LAYER) or bm.loops.layers.uv.new(LAYER)
     if ob.name == 'Sweater':
-        uv = sweater(bm, M)
-        u0 = min(c[0] for c in uv.values()); v0 = min(c[1] for c in uv.values())
-        span = max(max(c[0] for c in uv.values()) - u0, max(c[1] for c in uv.values()) - v0)
-        if span > UNITS:
-            raise SystemExit('brush UVs: the sweater spans %.1f model units, more than UNITS (%g)' % (span, UNITS))
-        for l, (u, v) in uv.items():
-            l[bl].uv = ((u - u0) / UNITS, (v - v0) / UNITS)
-        bm.to_mesh(me); bm.free()
-        me.uv_layers.active = me.uv_layers['UVMap']
-        me.uv_layers['UVMap'].active_render = True
-        print('brush UVs on Sweater: level, %.1f model units across' % span)
-        return UNITS
-    tris_of = {}
-    for t in bm.calc_loop_triangles():
-        tris_of.setdefault(t[0].face, []).append(t)
-    co = np.array([tuple(M @ v.co) for v in bm.verts])
-    axis = (MIRROR_X, float(co[:, 1].mean()))
-    layouts, kinds = [], {}
-    uvl = bm.loops.layers.uv['UVMap']
-    for faces in (uv_islands(bm, uvl) if hair else regions(bm)):
-        uv, kind = lay_out(faces, M, tris_of, axis, hair, uvl)
-        layouts.append(uv); kinds[kind] = kinds.get(kind, 0) + 1
-        if debug:
-            for f in faces:
-                debug[f.index] = KINDS.index(kind)
+        layouts = sweater(bm, M)
+        kinds = {'panel': len(layouts)}
+    else:
+        tris_of = {}
+        for t in bm.calc_loop_triangles():
+            tris_of.setdefault(t[0].face, []).append(t)
+        co = np.array([tuple(M @ v.co) for v in bm.verts])
+        axis = (MIRROR_X, float(co[:, 1].mean()))
+        layouts, kinds = [], {}
+        uvl = bm.loops.layers.uv['UVMap']
+        for faces in (uv_islands(bm, uvl) if hair else regions(bm)):
+            uv, kind = lay_out(faces, M, tris_of, axis, hair, uvl)
+            layouts.append(uv); kinds[kind] = kinds.get(kind, 0) + 1
+            if debug:
+                for f in faces:
+                    debug[f.index] = KINDS.index(kind)
     # Into the texture's square: one scale for all (UNITS model units across it), each surface at its own random
     # place. The site reads the layer in model units, so UNITS is fixed (main.js BRUSH_UV_UNITS).
     span = max(max(max(c[0] for c in uv.values()) - min(c[0] for c in uv.values()),

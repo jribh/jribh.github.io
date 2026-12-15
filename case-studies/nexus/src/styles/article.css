@@ -198,7 +198,9 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .intro-group--data { gap: clamp(36px, 6vh, 64px); timeline-scope: --ic; }
 .intro-group--does { gap: clamp(28px, 4.5vh, 48px); timeline-scope: --bfs; }
 .intro-lead { font: 400 clamp(17px, 1.35vw, 20px)/1.6 var(--sans); max-width: 58ch; }
-.icon-tiles { display: grid; grid-template-columns: repeat(auto-fit, 136px); justify-content: center; row-gap: 28px; width: 100%; view-timeline: --ic; }
+/* The row may reach into the side gutters, so the five tiles (680px) stay on one line down to a 680px screen: inside the
+   gutters, an 820px portrait iPad was 4px short and left "Fund metrics" alone on a second row. */
+.icon-tiles { display: grid; grid-template-columns: repeat(auto-fit, 136px); justify-content: center; row-gap: 28px; width: calc(100% + 2 * var(--gutter)); max-width: 100vw; view-timeline: --ic; }
 .icon-tile {
   display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 12px;
   border-left: 1px solid rgba(216, 19, 42, .45);

@@ -17,6 +17,7 @@ import { createHeadExpressions } from './headExpressions.js';
 import { createHeadGroove } from './headGroove.js';
 import { createEyeLook } from './eyeLook.js';
 import { createScreenEdges } from './screenEdges.js';
+import { STACKED, ONE_COLUMN } from './layout.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
@@ -413,9 +414,21 @@ function bgTopColors() {
   return [BG_TOP_COLOR[k], BG_TOP_COLOR_SCROLLED[k]];
 }
 
+// A unit plane that reaches `k` of its width further out on each side, its UVs running on past 0..1 to match:
+// everything a shader draws by UV stays where it was, and the extra covers what the scene's shift at contact
+// uncovers (updateSection6Effects). Off screen it costs nothing: the rasteriser clips it.
+function widePlane(k) {
+  const geo = new THREE.PlaneGeometry(1 + 2 * k, 1, 1, 1);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (1 + 2 * k) - k);
+  return geo;
+}
+
 function createGradientBackground() {
   if (_bgGrad) return;
-  const geo = new THREE.PlaneGeometry(1, 1, 1, 1);
+  // The room moves with the scene, so at contact (shifted right) its left edge came into view where the screen is
+  // narrow for its height (4:3 and portrait tablets): half a plane's width more on each side covers any shift.
+  const geo = widePlane(0.5);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
   uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
@@ -632,9 +645,8 @@ function positionGradientBackgroundFromFrustum() {
   if (!_bgGrad) return;
   const fw = (camera.right - camera.left);
   const fh = (camera.top - camera.bottom);
-  // Increase bleed significantly to cover scene movement in section 6 (scene moves +8 units)
-  // Need extra coverage on the left side when scene shifts right
-  const bleed = 1.4; // Increased from 1.06 to ensure full coverage
+  // A margin round the frame (the plane also reaches half its width further out at the sides: widePlane).
+  const bleed = 1.4;
   _bgGrad.scale.set(fw * bleed, fh * bleed, 1);
   // Counter the scene's position so the background stays centered on the camera
   const cx = (camera.left + camera.right) * 0.5;
@@ -1373,17 +1385,30 @@ const SWEATER_RIM_STRENGTH = 0.5; // raise for a brighter rim
 const SWEATER_RIM_POWER = 3.0; // higher: thinner, only at the very edge
 const SWEATER_BODY_LEVEL = 0.75; // the lit faces' brightness (1 = as the lights leave them); low keeps mostly the silhouette
 const SWEATER_BODY_LEVEL_WASH = SWEATER_BODY_LEVEL * 1.3; // the same while section 2's red wash covers the scene (the room's light is up)
-// Brushed metal (patchHeadMaterial), desktop only: model units across the brush UVs' 0-1 (tools/head/brush.py UNITS),
-// then, per material (a material left out gets none): the streaks' density (rows of the streak texture per model
-// unit), how much longer than wide their pattern is, how deep their grooves are (model units, the head is about 20
-// tall; they tilt the normal) and how much they move the metal's colour and roughness. The sweater is matte (no
-// sheen to streak), so its streaks are mostly in its colour; they run level round it and on across its facets
-// (brush.py sweater()), and the bump breaks up its red rim a little, as in the user's Blender render.
+// Brushed metal (patchHeadMaterial), desktop only, in dark mode (phones and light mode never draw it: judge changes
+// on desktop, dark). Tune each material on its own line of BRUSH; save and reload, no model rebuild needed. A material
+// left out gets no streaks at all.
+//   rows       how dense the streaks are (rows of the streak texture per model unit). Higher: finer, tighter
+//              streaks; too high and they blur into a flat sheen, too low and they turn into broad bands.
+//   stretch    how much longer than wide the pattern is. Higher: longer, smoother streaks, less change along each.
+//   depth      how deep the grooves are (model units; the head is about 20 tall). They tilt the normal, so the
+//              lights pick them out. Higher: more relief, more highlight on the streaks, the rim light broken up more.
+//   colour     how much the streaks darken and lighten the surface's colour. Higher: visible stripes even where no
+//              light catches them.
+//   roughness  how much the streaks change the sheen. Higher: a stronger difference in shine between streaks (0: none).
+// Overall strength: the face and hair are shiny metal, so depth and roughness do most of the work (raise them for
+// stronger streaks, lower them for subtler ones). The sweater is matte and dark, so it relies on colour (hence 1.6);
+// raise its depth to break up its red rim more.
+// The streaks' direction is not set here: it is baked into the model's brush UVs by tools/head/brush.py (the
+// sweater: each flat panel straight along its edge that runs most nearly down, down the collar and out over the
+// shoulders) and needs `npm run head:build` after a change. BRUSH_UV_UNITS is the model units across those UVs' 0-1
+// and must match brush.py's UNITS: leave it alone.
 const BRUSH_UV_UNITS = 80;
 const BRUSH = {
+  // rows, stretch, depth, colour, roughness: see above
   Face: { rows: 40, stretch: 4, depth: 0.0064, colour: 0.24, roughness: 0.2 },
-  Hair: { rows: 60, stretch: 4, depth: 0.006, colour: 0.45, roughness: 0.1875 },
-  Sweater: { rows: 36, stretch: 4, depth: 0.008, colour: 1.6, roughness: 0 },
+  Hair: { rows: 50, stretch: 4, depth: 0.006, colour: 0.7, roughness: 0.2 },
+  Sweater: { rows: 24, stretch: 4, depth: 0.008, colour: 1.6, roughness: 0.2 },
 };
 let _brushTexture = null;
 // The streaks: 256 rows, each a random level, high-passed (below) and spread to a fixed contrast; along a row the
@@ -2606,9 +2631,10 @@ function fluteScaleForScroll(y, L, vh, T) {
 }
 
 function getGlassModeForProgress(scrollProgress) {
-  // Phones: the pane is whole (uWhole, no split) and comes up on the way into screen 2 rather than screen 3, so
-  // BEYOND PRETTY (the page's own SVGs there) already stands on the glass. The shader eases it (smoothstep).
-  if (window.innerWidth <= 768) {
+  // Phones and portrait tablets (layout.js STACKED): the pane is whole (uWhole, no split) and comes up on the way
+  // into screen 2 rather than screen 3, so BEYOND PRETTY (the page's own SVGs there) already stands on the glass.
+  // The shader eases it (smoothstep).
+  if (STACKED.matches) {
     const t = _clamp01(scrollProgress * 3);
     return { splitScreen: t > 0, boundary: 0.5, effectProgress: t, rightSideProgress: 1.0 };
   }
@@ -2918,15 +2944,18 @@ let s6Value = 0;           // eased and smoothed: what's applied
 let s6LastMs = 0;
 
 function updateSection6Effects(scrollY, L, vh) {
-  const maxSceneDelta = 10.0;      // move right by 10 units at 100%
+  // Right by 10 units on 16:10 and wider, into the middle of the space beside the form; on narrower screens
+  // (4:3 tablets) the same share of the frame's width, or the head ran off the right edge.
+  const maxSceneDelta = Math.min(10.0, 0.195 * (camera.right - camera.left));
   const maxModelRotY  = -0.315;    // ~-18° at 100% (negative = rotate to the right)
 
   const now = performance.now();
   const dt = s6LastMs ? Math.min(0.05, (now - s6LastMs) / 1000) : 1 / 60;
   s6LastMs = now;
 
-  // Phones: the contact section is one column, so the head stays where it is.
-  const singleColumn = window.innerWidth <= 768;
+  // Where contact is one column (phones, portrait tablets, ≤1024px), the head stays where it is: the copy lies
+  // over it and the scene steps back (index.js).
+  const singleColumn = ONE_COLUMN.matches;
   const contactTop = L.top[L.n - 1];
   const from = (Number.isFinite(L.talkTop) ? L.talkTop : contactTop) - S6_FROM_VH * vh;
   const target = singleColumn ? 0 : _smooth(from, Math.max(from + 0.5 * vh, contactTop), scrollY);
@@ -2992,13 +3021,14 @@ let _bottomBandPass = null; // the same blur over its band only, when the scene 
 }
 
 // EYE CANDY, BEYOND PRETTY and the tagline: drawn after the glass, behind the head (sceneText.js). Side by side
-// only: in the phone layout (≤768px) the page shows its own words, in front of the scene (animate() switches).
+// only: stacked (phones and portrait tablets, layout.js) the page shows its own words, in front of the scene
+// (animate() switches).
 const sceneText = createSceneText({
   camera, renderer,
   getDepthTarget: () => animate._depthRT || null,
 });
 composer.addPass(sceneText.pass);
-const sceneTextWanted = () => window.innerWidth > 768;
+const sceneTextWanted = () => !STACKED.matches;
 sceneText.setEnabled(sceneTextWanted());
 
 // Embers rising through the middle of the scene, on the hair's wind (embers.js): a back layer in the scene, under
@@ -3107,7 +3137,7 @@ function placeLightFog() {
   }
   const fw = camera.right - camera.left, fh = camera.top - camera.bottom;
   const h = fh * 0.34;
-  _lightFog.scale.set(fw * 1.4, h, 1);
+  _lightFog.scale.set(fw * 3, h, 1); // wide enough to cover the scene's shift at contact on any screen
   _lightFog.position.set((camera.left + camera.right) * 0.5 - (scene.position?.x || 0), camera.bottom + h * 0.5 - (scene.position?.y || 0), 99);
 }
 
@@ -3451,11 +3481,11 @@ function animate() {
     if (_bottomBlurPass) _bottomBlurPass.enabled = !band || animate._frames <= 3;
     if (_bottomBandPass) _bottomBandPass.enabled = band;
   }
-  // Phones (single column, as index.js decides): a light settling of the tones, and no split in the glass.
+  // Phones: a light settling of the tones. Phones and portrait tablets (layout.js STACKED): no split in the glass.
   // Desktop: the focus pull alone, with no darkening.
   const phoneLayout = window.innerWidth <= 768;
   // (No settling in light mode: on a pale room it greyed the picture.)
-  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 * (1 - _themeRoom) : 0, whole: phoneLayout ? 1 : 0 });
+  setPhoneLook(_bottomBlurEffect, _reedEffect, { tone: phoneLayout ? 0.3 * (1 - _themeRoom) : 0, whole: STACKED.matches ? 1 : 0 });
 
   // Feed depth texture to reeded shader
   if (_reedEffect) {
