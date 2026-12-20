@@ -93,6 +93,8 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Opening a project must keep the home page's scroll position, 3D scene and music state.
 - Don't scroll during the intro: it cancels the head's zoom-out and upsets later scroll animations.
 - `.htmlnanorc` disables SVG minification on purpose. With it on, elements after an inline SVG were dropped from the build.
+- `svgo.config.json` turns off `cleanupNumericValues` on purpose. Parcel's SVG optimiser replaces any attribute value that contains the letters `new` with just `new`, which wipes out pictures embedded as base64 (blank in the build, fine on the dev server). It turns off `convertTransform` too, which rounds where those pictures sit by up to 2 px. Embed pictures in SVGs as WebP, at the size they are shown.
+- The project pages' pictures are WebP, each the smallest file that looks the same as its source (SSIMULACRA2 of 90 or more, no 8×8 block's colour off by more than 4/255). Screenshots with small coloured type and the banners' grain need near-lossless (sharp `nearLossless`, 40–80): plain lossy WebP halves the colour resolution and dulls them. The PNG sources are in git's history.
 - `three` (0.130.0) and `postprocessing` (6.29.3) are pinned. Don't upgrade them as a side effect.
 - Adding or reordering a project means updating both `index.htm` and `src/projects.js`.
 - The contact form sends real email through EmailJS (`src/contactForm.js`). Don't submit it while testing.

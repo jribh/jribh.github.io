@@ -2351,6 +2351,15 @@ body.standalone-open .custom-cursor {
     display: inline;
 }
 
+/* A link beside the date: the body's link button at the subheader's size, on the date's baseline, its padding (the
+   touch area) not adding to the line's height or its gap. */
+.project-details-content .pd-type-subheader:has(.pd-link-button) { align-items: baseline; }
+
+.project-details-content .pd-type-subheader .pd-link-button {
+    margin: -0.6em -0.8em;
+    font-size: 0.8em;
+}
+
 .project-details-content .pd-type-h2 {
     margin: 2em 0 1em;
     font-size: 3em;
@@ -3532,6 +3541,7 @@ body.standalone-open .custom-cursor {
     .project-details-content .pd-type-h4 { font-size: 1.2em; }
     .project-details-content .pd-type-body { font-size: 1.2em; }
     .project-details-content .pd-type-subheader { font-size: 1em; justify-content: flex-start;}
+    .project-details-content .pd-type-subheader .pd-link-button { font-size: 0.9em; }
     .project-details-content .pd-type-quote {
         font-size: 1em;
         padding-left: 1em;
