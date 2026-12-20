@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
+import { iridUniforms, IRID_COVER_GLSL } from '../iridescence.js';
 
 // ---------------- Fluted glass ----------------
 //
@@ -177,6 +178,10 @@ uniform float uFluteScale; // reed width × this (it breathes with the page: mai
 // 3 and Work); 1 at the landing and contact screens' depth, behind the face, so the face stays clear ("what I
 // craft" onward, side by side: main.js). Changed only under Work's veil, so the pane never passes through the face.
 uniform float uPaneBehind;
+// The pane gives way where the scroll's iridescent light has reached: section 2's room draws its own reeds, behind
+// everything (iridescence.js).
+uniform float uIridGlass;
+${IRID_COVER_GLSL}
 ${PYR_GLSL}
 
 // Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
@@ -279,6 +284,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       effectT = mix(base, effectT, rsp);
       cover *= rsp;
     }
+  }
+  if (uIridGlass > 0.5) {
+    vec3 edge;
+    effectT *= 1.0 - iridZoneAt(uv * uIridRes, 0.0, edge);
   }
   if (effectT < 0.002) {
     outputColor = inputColor;
@@ -427,6 +436,8 @@ export function createReededPass(camera){
       ['uWhole', new THREE.Uniform(0)],
       ['uFluteScale', new THREE.Uniform(1)],
       ['uPaneBehind', new THREE.Uniform(0)],
+      ['uIridGlass', new THREE.Uniform(0)],
+      ...['uIridOn', 'uIridZone', 'uIridPick', 'uIridTurn', 'uIridTime', 'uIridRes'].map((k) => [k, iridUniforms[k]]),
       ...pyramidUniforms(),
     ])
   });
@@ -694,6 +705,12 @@ export function setGlassFluteScale(glass, scale){
 export function setGlassPaneBehind(glass, amount){
   const u = glass?.uniforms.get('uPaneBehind');
   if (u) u.value = amount;
+}
+
+/** Whether section 2's iridescent light is on screen (main.js, each frame): the pane gives way to it. */
+export function setGlassZone(glass, on){
+  const u = glass?.uniforms.get('uIridGlass');
+  if (u) u.value = on ? 1 : 0;
 }
 
 /** How far the scene steps back behind copy, 0..1 (main.js, each frame): the bottom blur and the glass. */

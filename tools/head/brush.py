@@ -25,6 +25,9 @@ anyway) is laid out on its own; on the hair, each UV island (a strip of a strand
   streaks follow the strand and bend with it, straight from one triangle to the next. (V harmonic across the strip,
   0 on one side and 1 on the other, kept them inside the edges but kinked them at every diagonal: wavy streaks on the
   wide front strands. It is still the fallback.)
+- A small flat facet with two long, nearly parallel edges (EDGE_PAIR: the brow plates' long faces) runs along them,
+  blended from one to the other. (As a strip, the long lower face of a plate took the flow of two other runs of its
+  border, and its streaks crossed its long edges at 15 degrees.)
 - A ring (two borders: the band round the chin) runs round: V is harmonic from the inner border to the outer.
 - A small facet longer than it is wide (AXIS, AXIS_AREA: the brow plates' faces), flat or, lying sideways, gently
   curved (AXIS_BULGE: the lower lip's), runs straight along its long axis.
@@ -50,6 +53,9 @@ HAIR_STRIP_WIDTH = 4.0  # the same for the hair's strips
 AXIS = 1.6         # a flat surface this many times longer than wide (spread along its axes) streaks along its length
 AXIS_AREA = 4.0    # if no larger than this (model units squared)
 AXIS_BULGE = 0.25  # and flat (bulging less than 0.1 of its size), or bulging less than this and lying sideways
+EDGE_PAIR = 12.0   # degrees: a small flat facet whose two longest straight edges run this close to parallel streaks along them
+EDGE_PAIR_LONG = 0.5  # if the shorter of the two is at least this share of the longer
+EDGE_STRAIGHT = 15.0  # degrees: an edge is straight while its steps keep within this of its direction
 MAX_SOLVE = 1500   # vertices: a larger surface is laid out upright (no harmonic solve)
 CAP = 0.5          # border points within this many strip widths of an end are free (not on either side)
 MIRROR_X = -0.48   # the face's middle; the head's upright axis passes through it
@@ -318,6 +324,35 @@ def flow_tangents(verts, tris, P, lp, side_a, side_b, width, free):
     return None if best is None else best[1]
 
 
+def edge_pair(P, lp):
+    """The two longest straight runs of a facet's border (lp), as vertex runs pointing the same way, if they run nearly
+    parallel and are both long (EDGE_PAIR, EDGE_PAIR_LONG); else None."""
+    m = len(lp)
+    step = [P[lp[(i + 1) % m]] - P[lp[i]] for i in range(m)]
+    unit = [s / max(np.linalg.norm(s), 1e-12) for s in step]
+    cs = math.cos(math.radians(EDGE_STRAIGHT))
+    first = next((i for i in range(m) if float(unit[i - 1] @ unit[i]) < cs), None)  # (start at a corner)
+    if first is None:
+        return None
+    runs, cur = [], [lp[first]]
+    way = np.zeros(3)
+    for k in range(m):
+        i = (first + k) % m
+        if len(cur) > 1 and float(unit[i] @ way) < cs * np.linalg.norm(way):
+            runs.append(cur); cur = [lp[i]]; way = np.zeros(3)
+        cur.append(lp[(i + 1) % m]); way = way + step[i]
+    runs.append(cur)
+    if len(runs) < 3:
+        return None
+    ends = lambda r: P[r[-1]] - P[r[0]]
+    a, b = sorted(runs, key=lambda r: -np.linalg.norm(ends(r)))[:2]
+    la, lb = np.linalg.norm(ends(a)), np.linalg.norm(ends(b))
+    c = float(ends(a) @ ends(b)) / max(la * lb, 1e-12)
+    if lb < EDGE_PAIR_LONG * la or abs(c) < math.cos(math.radians(EDGE_PAIR)):
+        return None
+    return a, (b if c > 0 else b[::-1])
+
+
 def main_edge(P, side_a, side_b, width):
     """The direction at x of a strip's main edge (its longer side, smoothed over its width), at the edge's nearest
     point: what decides whether the strip runs upright."""
@@ -394,7 +429,14 @@ STRAIGHT = 12.0      # degrees: a strip whose sides turn less than this is strai
 STRAIGHT_SMOOTH = 2.5  # strip widths the sides are smoothed over for that
 END = 1.5            # strip widths at each end of a side that the test leaves out (they turn round the end)
 UPRIGHT_ANGLE = 20.0  # degrees: a strip that runs this close to upright takes the upright layout
-KINDS = ('upright', 'strip', 'ring', 'axis', 'own', 'flow', 'up-flow')  # (for debug)
+KINDS = ('upright', 'strip', 'ring', 'axis', 'own', 'flow', 'up-flow', 'edges')  # (for debug)
+
+
+def flat_bulge(P, faces, M, area):
+    """How far a surface bulges from its own plane, as a share of its size."""
+    nrm = sum((np.array(tuple(f.normal)) * f.calc_area() for f in faces), np.zeros(3))
+    nrm = np.array(M.to_3x3().inverted().transposed() @ Vector(nrm)); nrm /= max(np.linalg.norm(nrm), 1e-12)
+    return float(np.abs((P - P.mean(0)) @ nrm).max()) / float(np.sqrt(max(area, 1e-12)))
 
 
 def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
@@ -412,6 +454,20 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
         adj[a].append((b, l)); adj[b].append((a, l))
     loops = border(faces)
     kind = 'upright'
+
+    rim = [ix[v] for v in loops[0]] if loops and len(loops) == 1 else None
+
+    def along_edges():
+        # A small flat facet with two long edges side by side (a brow plate's long faces): along them, blended across.
+        if hair or area > AXIS_AREA or rim is None or flat_bulge(P, faces, M, area) >= 0.1:
+            return None
+        pair = edge_pair(P, rim)
+        if not pair:
+            return None
+        vec = side_vectors(P, pair, area / max(np.linalg.norm(P[pair[0][-1]] - P[pair[0][0]]), 1e-9))
+        fl = flow_field(P, tris, harmonic(verts, tris, P, vec)) if len(vec) >= 3 else None
+        return {l: (float(fl[0][ix[l.vert]]), float(fl[1][ix[l.vert]])) for f in faces for l in f.loops} if fl else None
+
     if loops is not None and len(verts) <= MAX_SOLVE and area > 1e-6:
         loops = [[ix[v] for v in lp] for lp in loops]
         if len(loops) == 2 and not hair:
@@ -444,6 +500,9 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
                             >= math.cos(math.radians(UPRIGHT_ANGLE))
                             or long_upright(P, tris, axis)):
                         return upright(faces, M, P, axis), 'upright'
+                    uv = along_edges()
+                    if uv:
+                        return uv, 'edges'
                     fl = flow_field(P, tris, flow) if flow is not None else None
                     if fl is not None:
                         u, v = fl
@@ -498,6 +557,9 @@ def lay_out(faces, M, tris_of, axis, hair=False, uvl=None):
         a1 = evec[:, -1]
         # flat, or gently curved and lying sideways (the lower lip's facets: upright streaks would cross them)
         if (bulge < 0.1 or bulge < AXIS_BULGE and abs(a1[2]) < 0.5) and ev[-1] > AXIS * AXIS * max(ev[-2], 1e-12):
+            uv = along_edges()
+            if uv:
+                return uv, 'edges'
             a2 = np.cross(nrm, a1)
             return {l: (float(Q[ix[l.vert]] @ a1), float(Q[ix[l.vert]] @ a2)) for f in faces for l in f.loops}, 'axis'
     out = upright(faces, M, P, axis)

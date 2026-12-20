@@ -1,0 +1,48 @@
+/* The eyes' switch (eyeSwitch.js, temporary), in the look of the face rig's beside it. */
+.eye-switch {
+    position: fixed;
+    top: 4em; /* (phones; elsewhere eyeSwitch.js sets both) */
+    left: 1em;
+    translate: 0 -50%;
+    z-index: 10600;
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    padding: 0.5em;
+    border: none;
+    background: none;
+    color: #fff;
+    font: 400 1rem var(--font-body);
+    white-space: nowrap;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.4s ease;
+}
+.eye-switch.is-shown { opacity: 1; pointer-events: auto; }
+.eye-switch__label { opacity: 0.6; transition: opacity 0.2s ease; }
+.eye-switch:hover .eye-switch__label,
+.eye-switch[aria-checked='true'] .eye-switch__label { opacity: 1; }
+.eye-switch__track {
+    box-sizing: border-box;
+    width: 2em;
+    height: 1.15em;
+    padding: 0.15em;
+    border-radius: 1em;
+    background: rgb(128 128 136 / 0.5);
+    transition: background-color 0.2s ease;
+}
+.eye-switch__knob {
+    display: block;
+    width: 0.85em;
+    height: 0.85em;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s ease;
+}
+.eye-switch[aria-checked='true'] .eye-switch__track { background: var(--primary-main); }
+.eye-switch[aria-checked='true'] .eye-switch__knob { transform: translateX(0.85em); }
+.eye-switch:focus-visible { outline: 1px solid currentColor; border-radius: 0.6em; }
+html.theme-light-top .eye-switch { color: #161618; }
+body.project-overlay-open .eye-switch,
+html.face-rig-on .eye-switch { display: none; }

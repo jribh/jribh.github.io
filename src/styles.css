@@ -16,6 +16,13 @@
     /* Secondary */
     --secondary-main: #9997FE;
 
+    /* Light mode (sceneTheme.js): its accent type takes BEYOND PRETTY's brown, the E as light mode inks it
+       (sceneText.js), deeper for small type; its fields and button a soft slate, the head's cool grey. */
+    --light-accent: #8E6D71;
+    --light-accent-deep: #6B4E52;
+    --light-slate: 70 74 98; /* rgb channels: rgb(var(--light-slate) / a) */
+    --light-slate-deep: #474A63;
+
     /* Text (on dark backgrounds) */
     --text-primary: rgb(255 255 255 / 1);   /* 100% */
     --text-secondary: rgb(255 255 255 / 0.5); /* 50% */
@@ -1278,10 +1285,10 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     gap: 2rem;
 }
 
-/* Beyond and Pretty SVGs - responsive heights starting at 12em, reducing by 2em at each breakpoint */
+/* As large as the room beside the head allows: from the page's margin in to the hair, whose strands they run behind. */
 .beyond-svg,
 .pretty-svg {
-    height: 32em;
+    height: min(46vh, calc((41.4 * var(--vw) - 17vh) * 0.79));
     width: auto;
     pointer-events: none;
     display: block;
@@ -2583,10 +2590,6 @@ body.standalone-open .custom-cursor {
     }
     .heading-h2 { font-size: 6em; }
     .content-section[data-section="2"] .section-word { font-size: 28em; }
-    .beyond-svg,
-    .pretty-svg {
-        height: 24em;
-    }
 
     .section-content--enterprise {
         padding-top: 10em;
@@ -2637,10 +2640,6 @@ body.standalone-open .custom-cursor {
     
     .big-cats-section { gap: 3em; }
     .work-cards { padding-bottom: 3em; }
-    .beyond-svg,
-    .pretty-svg {
-        height: 20em;
-    }
 
     .work-subheader-text { font-size: 1.6em; }
 
@@ -2691,10 +2690,6 @@ body.standalone-open .custom-cursor {
 
     .content-section[data-section="6"] .section-content { 
         grid-column: 3 / 7;
-    }
-    .beyond-svg,
-    .pretty-svg {
-        height: 18em;
     }
 
     .content-section[data-section="2"] .section-content {
@@ -2787,12 +2782,6 @@ body.standalone-open .custom-cursor {
         padding-right: 0;
     }
 
-    .beyond-svg,
-    .pretty-svg {
-        height: 14em;
-    }
-
-    /* Keep equal heights on tablet as well */
     #beyond-pretty-container { gap: 1.25rem; }
 
     .contact-form { max-width: none; }
@@ -4605,33 +4594,68 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     gap: inherit;
     width: 100%;
 }
-/* Phone layout: the page's own words show (in front of the scene, not drawn in it), BEYOND over PRETTY, centred
-   and much larger. Height sets each word's size: the smaller of a width that keeps BEYOND (the wider, 631:500)
-   inside the screen and a share of its height that leaves room for EYE CANDY above. Portrait tablets take it too
-   (layout.js STACKED): side by side, the head (as wide as the screen there) hid most of both words. */
-@media (768px < width <= 1100px) and (orientation: portrait) {
-    .content-section[data-section="2"] .section-row--top,
-    .content-section[data-section="2"] .section-row--middle { justify-content: center; }
-    .content-section[data-section="2"] .section-row--middle { margin: 0; }
-    .content-section[data-section="2"] .section-heading-eyecandy { margin: 0; }
-    .content-section[data-section="2"] .section-row--bottom { justify-content: center; text-align: center; }
-}
-@media (width <= 768px), (width <= 1100px) and (orientation: portrait) {
-    #beyond-pretty-container > .bp-layer {
+/* Portrait phones and tablets (layout.js COVER): section 2 as a magazine's cover. BEYOND PRETTY runs across the top in one
+   line, from margin to margin, and the head stands in front of its feet (main.js updateCover sinks it a little where
+   the screen is short). One over the other, or either side of the head, the head hid most of both words. The two
+   drawings side by side are 2.377 times as wide as they are tall, so the width sets their height, up to a share of
+   the screen's. They start below the frosted band along the top (.screen-edge--top). */
+@media (width <= 1100px) and (orientation: portrait) {
+    .content-section[data-section="2"] {
+        --cover-side: 1em;
+        --cover-gap: 0.9em;
+        --cover-top: calc(env(safe-area-inset-top, 0px) + 112px);
+    }
+    .content-section[data-section="2"] > .section-content {
         flex-direction: column;
+        justify-content: flex-start;
+        gap: 0.8em;
+        padding: var(--cover-top) 0 0;
+    }
+    .content-section[data-section="2"] .section-row--top,
+    .content-section[data-section="2"] .section-row--middle { justify-content: center; margin: 0; }
+    .content-section[data-section="2"] .section-heading-eyecandy { margin: 0; }
+    #beyond-pretty-container > .bp-layer {
         justify-content: center;
-        gap: 1.2em;
+        gap: var(--cover-gap);
     }
     .content-section[data-section="2"] .beyond-svg,
     .content-section[data-section="2"] .pretty-svg {
-        height: min(62vw, 27svh, 26em);
+        height: min((100vw - 2 * var(--cover-side) - var(--cover-gap)) / 2.377, 30svh);
     }
-    /* Centred on the screen, so EYE CANDY clears the frosted band along the top (.screen-edge--top). */
+}
+/* A small phone on its side: either side of the head, as on wider screens. */
+@media (width <= 768px) and (orientation: landscape) {
+    .content-section[data-section="2"] .section-row--top { justify-content: flex-start; }
+    #beyond-pretty-container { justify-content: space-between; }
+    .content-section[data-section="2"] .beyond-svg,
+    .content-section[data-section="2"] .pretty-svg {
+        height: min(46vh, calc((41.4 * var(--vw) - 17vh) * 0.79));
+    }
+}
+/* Portrait tablets: the line above the words runs from margin to margin too, EYE CANDY at its left end and the tagline
+   at its right. */
+@media (768px < width <= 1100px) and (orientation: portrait) {
+    .content-section[data-section="2"] {
+        --cover-side: max(2.4em, clamp(16px, 2.6vw, 36px) + 38px); /* (clear of the side strips and their label) */
+        --cover-gap: 1.6em;
+    }
     .content-section[data-section="2"] > .section-content {
-        flex-direction: column;
-        justify-content: center;
-        padding-top: 0;
+        position: relative;
+        gap: 1.1em;
     }
+    .content-section[data-section="2"] .section-row--top {
+        justify-content: flex-start;
+        padding: 0 var(--cover-side);
+    }
+    .content-section[data-section="2"] .section-row--bottom {
+        display: block;
+        position: absolute;
+        top: calc(var(--cover-top) + 0.4em);
+        right: var(--cover-side);
+        width: auto;
+        text-align: left;
+    }
+    .content-section[data-section="2"] .section-tagline { margin: 0; }
 }
 
 
@@ -4723,48 +4747,97 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
         z-index: 8;
     }
     .home-logo__img { display: block; width: 100%; height: auto; }
+    /* A blurred copy over it: homeLogo.js crossfades the two row by row as the logo passes into the top edge
+       (adding light, so the crossfade never dims). Hidden until then. Padded, as its mask clips to its box and would
+       cut the blur's halo square. */
+    .home-logo { isolation: isolate; }
+    .home-logo__img--soft {
+        position: absolute;
+        top: -24px;
+        left: -24px;
+        padding: 24px;
+        box-sizing: content-box;
+        visibility: hidden;
+        mix-blend-mode: plus-lighter;
+        filter: invert(0) hue-rotate(0deg) saturate(1) opacity(1) blur(8px);
+    }
 }
 
-/* ---------- Light mode (temporary switch, sceneTheme.js) ---------- */
-/* The switch: an icon at the top right, like the social icons (size, colour, the cursor's magnetic hover), shown once
-   the intro is done. A sun in dark mode, a moon in light mode; they turn into each other with the theme. */
+/* ---------- Scene modes (temporary switch, sceneTheme.js) ---------- */
+/* The switch: three icons in a row at the top right (dark, iridescent, light), like the social icons (size, colour,
+   the cursor's magnetic hover), shown once the intro is done. Resting the pointer on one picks it (no click needed).
+   The mode shown is at full strength, the others dimmed; the iridescent glint fills with a soft spectrum when it is
+   the mode. */
 :root {
     --theme-dur: 0.8s;  /* sceneTheme.js DURATION */
     --theme-ease: cubic-bezier(0.65, 0, 0.35, 1); /* its ease, in and out */
 }
 .theme-switch {
-    /* Its glyph's right edge on the social icons' (the bottom bar's inset, per width below), its middle on the fps
-       readout's line (top 30px, padded 0.35em, about 1.2em tall). The button's own padding is the hit area. */
+    /* The last glyph's right edge on the social icons' (the bottom bar's inset, per width below), their middles on
+       the fps readout's line (top 30px, padded 0.35em, about 1.2em tall). The buttons' own padding is the hit area. */
     --theme-glyph: 1.5em;
     --theme-inset: 4em;
+    --theme-pad: 0.55em;
     position: fixed;
-    top: calc(30px + 0.35em + 0.6em - var(--theme-glyph) / 2 - 0.8em);
-    right: calc(var(--theme-inset) - 0.8em);
+    top: calc(30px + 0.35em + 0.6em - var(--theme-glyph) / 2 - var(--theme-pad));
+    right: calc(var(--theme-inset) - var(--theme-pad));
     z-index: 10600;
     display: flex;
     align-items: center;
-    justify-content: center;
-    padding: 0.8em;
-    border: none;
-    background: none;
+    gap: 0.15em;
     color: #fff;
-    cursor: pointer;
     opacity: 0;
+    pointer-events: none;
     transition: opacity 0.5s ease, color var(--theme-dur) var(--theme-ease);
 }
-.theme-switch.is-shown { opacity: 1; }
-.theme-switch:focus-visible { outline: 1px solid currentColor; outline-offset: -0.2em; border-radius: 0.6em; }
+.theme-switch.is-shown { opacity: 1; pointer-events: auto; }
+.theme-switch__option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--theme-pad);
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0.42;
+    transition: opacity 0.35s ease;
+}
+.theme-switch__option:hover,
+.theme-switch__option.is-active { opacity: 1; }
+.theme-switch__option:focus-visible { outline: 1px solid currentColor; outline-offset: -0.2em; border-radius: 0.6em; }
+/* The mode shown: a small dot under its glyph. */
+.theme-switch__option::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--theme-pad) - 0.5em);
+    width: 0.22em;
+    height: 0.22em;
+    margin-left: -0.11em;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0;
+    transform: scale(0.4);
+    transition: opacity 0.35s ease, transform 0.35s ease;
+}
+.theme-switch__option.is-active::after { opacity: 0.9; transform: none; }
 .theme-switch__glyph {
     display: block;
     width: var(--theme-glyph);
     height: var(--theme-glyph);
     fill: currentColor;
-    transition: opacity var(--theme-dur) var(--theme-ease), transform var(--theme-dur) var(--theme-ease);
+    transition: transform 0.35s ease;
 }
-.theme-switch__glyph--moon { position: absolute; opacity: 0; transform: rotate(-90deg) scale(0.6); }
-html.theme-light .theme-switch__glyph--sun { opacity: 0; transform: rotate(90deg) scale(0.6); }
-html.theme-light .theme-switch__glyph--moon { opacity: 1; transform: none; }
-.theme-switch.is-loading .theme-switch__glyph { animation: themeSwitchWait 0.8s ease-in-out infinite alternate; }
+.theme-switch__option:hover .theme-switch__glyph { transform: scale(1.08); }
+.theme-switch__option--dark .theme-switch__glyph { transform: scale(0.92); }
+.theme-switch__option--dark:hover .theme-switch__glyph { transform: scale(1); }
+/* (Plain colour, not a gradient: the first gradient-filled shape on the page cost the browser a tenth of a second, in the
+   middle of the scroll into section 2, which lights this glyph.) */
+.theme-switch__option--iridescent.is-active,
+.theme-switch__option--iridescent:hover { color: #d9c9ff; }
+.theme-switch__option.is-loading .theme-switch__glyph { animation: themeSwitchWait 0.8s ease-in-out infinite alternate; }
 @keyframes themeSwitchWait { from { opacity: 0.35; } to { opacity: 1; } }
 body.project-overlay-open .theme-switch { display: none; }
 @media (width <= 1440px) { .theme-switch { --theme-glyph: 1.4em; --theme-inset: 3em; } }
@@ -4772,72 +4845,96 @@ body.project-overlay-open .theme-switch { display: none; }
 @media (width <= 1024px) { .theme-switch { --theme-inset: 2em; } }
 @media (width > 900px) { .theme-switch { --theme-inset: calc(clamp(16px, 2.6vw, 36px) + 48px); } }
 @media (width <= 768px) {
-    .theme-switch { top: calc(env(safe-area-inset-top, 0px) + 26px - 0.8em); right: calc(26px - 0.8em); }
+    .theme-switch {
+        --theme-glyph: 1.3em;
+        top: calc(env(safe-area-inset-top, 0px) + 26px - var(--theme-pad));
+        right: calc(26px - var(--theme-pad));
+        gap: 0;
+    }
 }
-/* Over the pale scene the nav, the strips and the switch turn to ink (Work's veil is pale too in light mode). */
-html.theme-light .theme-switch { color: rgb(22 22 24 / 0.78); } /* as the social icons */
-html.theme-light .navbar__link { color: rgb(22 22 24 / 0.52); }
-html.theme-light .navbar__link:hover,
-html.theme-light .navbar__link.is-active { color: #161618; }
+/* Over the pale scene the nav, the strips and the switch turn to ink (Work's veil is pale too in light mode). Three
+   classes, for where on the screen it is light: theme-light-foot (the nav, and Contact's copy, which comes up with the
+   light), theme-light (the middle) and theme-light-top. They differ only while Contact's light is on its way up or down
+   (sceneTheme.js, dawn.js). */
+html.theme-light-top .theme-switch { color: rgb(22 22 24 / 0.78); } /* as the social icons */
+html.theme-light-foot .navbar__link { color: rgb(22 22 24 / 0.52); }
+html.theme-light-foot .navbar__link:hover,
+html.theme-light-foot .navbar__link.is-active { color: #161618; }
 /* The logo's pale parts in ink and the i's dot kept red, as the curtains logo (.curtains-logo-ink). */
-html.theme-light .navbar__logo,
-html.theme-light .navbar__logo-hero { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
-html.theme-light .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
-html.theme-light .home-logo__img { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
-html.theme-light .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
-html.theme-light .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
-html.theme-light .music-wave__a,
-html.theme-light .music-wave__c { stroke: #161618; }
-html.theme-light .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
-html.theme-light .performance-hud__label { color: rgb(22 22 24 / 0.5); }
-html.theme-light .performance-hud__value { color: #161618; }
-html.theme-light .performance-hud__details { color: rgb(22 22 24 / 0.55); }
+html.theme-light-foot .navbar__logo,
+html.theme-light-foot .navbar__logo-hero { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
+html.theme-light-foot .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
+html.theme-light-top .home-logo__img { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
+html.theme-light-top .home-logo__img--soft { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9) blur(8px); }
+html.theme-light-foot .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
+html.theme-light-foot .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
+html.theme-light-foot .music-wave__a,
+html.theme-light-foot .music-wave__c { stroke: #161618; }
+html.theme-light-foot .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
+html.theme-light-top .performance-hud__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light-top .performance-hud__value { color: #161618; }
+html.theme-light-top .performance-hud__details { color: rgb(22 22 24 / 0.55); }
 html.theme-light .site-rail__line--l { background: rgb(22 22 24 / 0.16); }
 html.theme-light .site-rail__line--r { background: rgb(22 22 24 / 0.12); }
 html.theme-light .site-rail__progress { background: rgb(22 22 24 / 0.55); }
-html.theme-light .site-rail__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light-top .site-rail__label { color: rgb(22 22 24 / 0.5); }
 html.theme-light .site-rail__dot { background: rgb(22 22 24 / 0.42); }
 html.theme-light .site-rail__item:hover .site-rail__dot { background: #161618; }
 html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
 @media (width <= 768px) {
-    html.theme-light .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
+    html.theme-light-foot .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
 }
 /* The page's copy over the pale scene: About, "what I craft" (its page lines, shown without WebGL) and Contact take
    ink (color too: what inherits takes the computed colour, not the token). Work's veil turns pale and its headings
    take ink; its cards keep their own colours. Section 2's words are drawn in the scene (sceneText.js, which reads
    their colours and inks them itself), and on phones its own SVGs are red, which read on the pale room. */
-html.theme-light .content-section:is([data-section="3"], [data-section="6"]) {
+:is(html.theme-light .content-section[data-section="3"], html.theme-light-foot .content-section[data-section="6"]) {
     --text-primary: #161618;
     --text-secondary: rgb(22 22 24 / 0.6);
     --text-tertiary: rgb(22 22 24 / 0.36);
     --primary-lightest: #5C2219; /* "And then some.", the craft lines: a deep oxblood */
-    --primary-light: var(--primary-dark); /* coral is too faint on ivory: the links, "Down" */
+    --primary-main: var(--light-accent); /* the headings (LET'S TALK) in brown, not orange */
+    --primary-dark: var(--light-accent-deep);
+    --primary-light: var(--primary-dark); /* small type needs the deeper brown: the links, "Down" */
     color: var(--text-primary);
 }
+html.theme-light-foot .contact-footer__link { color: var(--primary-dark); }
 html.theme-light .veil__dark { background: #EEE7DE; } /* the room's colour (main.js THEME.fadeLight) */
 html.theme-light .work-heading { color: rgb(22 22 24 / 0.55); }
 html.theme-light .work-heading__rule { background: rgb(22 22 24 / 0.22); }
+html.theme-light .work-heading__title { color: var(--light-accent); }
 html.theme-light .big-cats-heading { background-image: linear-gradient(135deg, #6E1A12 0%, #D92A1A 55%, #F25A4C 100%); }
 html.theme-light .enterprise-right .body-default .text-reveal-word { text-shadow: none; }
 html.theme-light .btn-link img {
-    /* #D92A1A, as the label (the icons are coral SVGs) */
-    filter: brightness(0) saturate(100%) invert(19%) sepia(88%) saturate(4300%) hue-rotate(356deg) brightness(91%) contrast(95%);
+    /* --light-accent-deep (#6B4E52), as the label (the icons are coral SVGs) */
+    filter: brightness(0) saturate(100%) invert(25%) sepia(12%) saturate(1318%) hue-rotate(302deg) brightness(103%) contrast(71%);
 }
-html.theme-light .contact-return-btn { background: rgb(22 22 24 / 0.07); }
-html.theme-light .contact-return-btn:hover { background: rgb(22 22 24 / 0.12); }
-html.theme-light .contact-return-icon,
-html.theme-light .contact-email-icon,
-html.theme-light .contact-copy-icon,
-html.theme-light .contact-form-submit-icon { filter: brightness(0); }
-/* The send button's hover fill: ink with ivory type, where the dark page has white with black type. */
-html.theme-light .button__flair:before { background-color: #161618; }
-html.theme-light .button.is-on-white .button__label { color: #F4EFE8; }
-html.theme-light .button.is-on-white .contact-form-submit-icon { filter: brightness(0) invert(1); }
-html.theme-light .form-message--success { color: rgb(21 110 52); background: rgba(34, 197, 94, 0.1); }
-html.theme-light .form-message--error { color: rgb(170 30 30); background: rgba(239, 68, 68, 0.08); }
+html.theme-light-foot .contact-return-btn { background: rgb(22 22 24 / 0.07); }
+html.theme-light-foot .contact-return-btn:hover { background: rgb(22 22 24 / 0.12); }
+html.theme-light-foot .contact-return-icon,
+html.theme-light-foot .contact-email-icon,
+html.theme-light-foot .contact-copy-icon,
+html.theme-light-foot .contact-form-submit-icon { filter: brightness(0); }
+/* The form: soft slate fills in place of the outlines (fields and the send button), a brown edge on focus. */
+html.theme-light-foot .contact-form-input {
+    background: rgb(var(--light-slate) / 0.08);
+    border-color: transparent;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+html.theme-light-foot .contact-form-input:hover { background: rgb(var(--light-slate) / 0.11); border-color: transparent; }
+html.theme-light-foot .contact-form-input:focus { background: rgb(var(--light-slate) / 0.12); border-color: rgb(107 78 82 / 0.5); }
+html.theme-light-foot .contact-form-input::placeholder { color: rgb(22 22 24 / 0.4); }
+html.theme-light-foot .contact-form-submit { background: rgb(var(--light-slate) / 0.14); }
+html.theme-light-foot .contact-form-submit.button--stroke:after { border-color: transparent; }
+/* The send button's hover fill: a deep slate with ivory type, where the dark page has white with black type. */
+html.theme-light-foot .button__flair:before { background-color: var(--light-slate-deep); }
+html.theme-light-foot .button.is-on-white .button__label { color: #F4EFE8; }
+html.theme-light-foot .button.is-on-white .contact-form-submit-icon { filter: brightness(0) invert(1); }
+html.theme-light-foot .form-message--success { color: rgb(21 110 52); background: rgba(34, 197, 94, 0.1); }
+html.theme-light-foot .form-message--error { color: rgb(170 30 30); background: rgba(239, 68, 68, 0.08); }
 /* The logo's pale parts in ink, its red kept red. On a wrapper: the logo's reveal animates its own filter (a blur). */
 .curtains-logo-ink { display: inline; }
-html.theme-light .curtains-logo-ink { filter: invert(1) hue-rotate(180deg) saturate(1.3); }
+html.theme-light-foot .curtains-logo-ink { filter: invert(1) hue-rotate(180deg) saturate(1.3); }
 /* Phones' scrim behind About and Contact: pale, as the room. */
 html.theme-light #dark-overlay {
     --scrim-0: #EEE7DE; --scrim-1: rgb(238 231 222 / 0.82); --scrim-2: rgb(238 231 222 / 0.45);
@@ -4872,7 +4969,7 @@ html.theme-anim .site-rail__halo {
    footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it. */
 html.theme-anim .content-section:is([data-section="3"], [data-section="6"]),
 html.theme-anim .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
-html.theme-anim :is(.veil__dark, .work-heading, .work-heading__rule) {
+html.theme-anim :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }

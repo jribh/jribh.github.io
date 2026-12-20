@@ -1,5 +1,6 @@
-// The head's expressions: raised brows (both, or one; the forehead rides up with them), blinks and a slight parting of
-// the lips, now and then while the page is open; and the nostrils, flaring a little with each breath (breathe()).
+// The head's expressions: raised brows (both, or one; the forehead rides up with them) and blinks, now and then while the
+// page is open; and the nostrils, flaring a little with each breath (breathe()). The mouth stays shut: the model also
+// has a pose that parts the lips (Expr_LipsPart), which the site never plays.
 //
 // The poses are authored in Blender (blender_head/head_v2.blend, built by tools/head): each Expr_* clip holds a
 // rest key and the full expression. Here a pose is the difference between the two, per bone, added on top of the
@@ -14,8 +15,7 @@
 //
 // With the music (main.js, from headGroove.js: music() and beat()): the lids relax a little while the head grooves,
 // blinks fall on the beat (one due within about a second is taken on the next beat), now and then a bar's first
-// beat brings a soft lift of the brows or a parting of the lips, and the music coming back after a break a fuller
-// lift of the brows.
+// beat brings a soft lift of the brows, and the music coming back after a break a fuller one.
 //
 // Cost: none while the face is at rest (between breaths' flares too). While an expression plays, a few dozen bone transforms per frame on the
 // CPU; the face is skinned on the GPU every frame anyway, so the GPU does the same work as before.
@@ -34,8 +34,6 @@ const LOOKS = {
   browR: { clip: 'Expr_BrowsUp', side: 'R', attack: 0.32, hold: 1.1, release: 0.65, strength: 1 },
   // About a quarter of a second, as a relaxed blink: the lids close quickly and open more slowly.
   blink: { clip: 'Expr_Blink', attack: 0.07, hold: 0.04, release: 0.14, strength: 1, easeA: easeIn, easeR: easeOut },
-  // The lips part a little (the jaw drops a hair, the upper lip lifts) and close again, unhurried.
-  lipsPart: { clip: 'Expr_LipsPart', attack: 0.7, hold: 0.8, release: 0.8, strength: 0.5 },
 };
 
 // The tone's poses at full focus or squint: BrowsUp's weight (negative: down) and the blink's (the lids narrowing).
@@ -63,13 +61,14 @@ const REACTIONS = {
   browR: { look: 'browR', opts: { strength: 0.55, attack: 0.4, hold: 1.4, release: 0.8 }, quiet: 4 },
 };
 
-// Now and then, while idle: [look, chance]. No parting of the lips in light mode (update's light).
-const IDLE = [['browsUp', 0.34], ['browL', 0.23], ['browR', 0.23], ['lipsPart', 0.2]];
+// Now and then, while idle: [look, chance].
+const IDLE = [['browsUp', 0.42], ['browL', 0.29], ['browR', 0.29]];
+const UNUSED = new Set(['Expr_LipsPart']); // in the model, never played
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const _dq = new THREE.Quaternion();
 
-function readPose(model, clip) {
+export function readPose(model, clip) {
   const entries = [];
   for (const track of clip.tracks) {
     const dot = track.name.lastIndexOf('.');
@@ -106,7 +105,7 @@ function readPose(model, clip) {
 export function createHeadExpressions(model, clips, { reducedMotion = false } = {}) {
   model.updateMatrixWorld(true); // readPose places the bones
   const poses = {};
-  for (const clip of clips) if (clip.name.startsWith('Expr_')) poses[clip.name] = readPose(model, clip);
+  for (const clip of clips) if (clip.name.startsWith('Expr_') && !UNUSED.has(clip.name)) poses[clip.name] = readPose(model, clip);
 
   // Every bone some pose moves, with its rest transform and this frame's sum.
   const bones = new Map();
@@ -142,7 +141,7 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
   const tone = { focus: 0, squintL: 0, squintR: 0, music: 0 };
   let sinceBlink = 99; // s since the last blink began
   let musicLookWait = 4; // s before a bar can bring a look
-  let lastLight = false, lastEyesBusy = false;
+  let lastEyesBusy = false;
 
   function play(name, opts = {}) {
     const look = LOOKS[name];
@@ -173,7 +172,7 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
 
   const busy = () => active.some((a) => a.name !== 'blink');
 
-  function schedule(dt, eyesBusy, light) {
+  function schedule(dt, eyesBusy) {
     for (let i = pending.length - 1; i >= 0; i--) {
       pending[i][0] -= dt;
       if (pending[i][0] <= 0) { play(pending[i][1], pending[i][2]); pending.splice(i, 1); }
@@ -194,13 +193,12 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     if (nextIdle <= 0) {
       if (tone.focus + tone.squintL + tone.squintR > 0.1) nextIdle = rand(2, 4); // the visitor has its attention
       else if (!busy()) {
-        const looks = light ? IDLE.filter(([n]) => n !== 'lipsPart') : IDLE;
-        const total = looks.reduce((sum, [, p]) => sum + p, 0);
+        const total = IDLE.reduce((sum, [, p]) => sum + p, 0);
         let pick = null;
         for (let tries = 0; tries < 4 && (!pick || pick === lastIdle); tries++) {
           let r = Math.random() * total;
-          pick = looks[looks.length - 1][0];
-          for (const [n, p] of looks) { if ((r -= p) < 0) { pick = n; break; } }
+          pick = IDLE[IDLE.length - 1][0];
+          for (const [n, p] of IDLE) { if ((r -= p) < 0) { pick = n; break; } }
         }
         play(pick, { strength: LOOKS[pick].strength * rand(0.8, 1.05), hold: LOOKS[pick].hold * rand(0.8, 1.3) });
         lastIdle = pick;
@@ -232,8 +230,7 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
       musicLookWait = rand(6, 10);
       nextIdle = Math.max(nextIdle, 5);
     } else if (bar && musicLookWait <= 0 && !attention && Math.random() < 0.22) {
-      if (!lastLight && Math.random() < 0.3) play('lipsPart', { strength: rand(0.35, 0.5), attack: 0.35, hold: rand(0.6, 1.2), release: 0.7 });
-      else play('browsUp', { strength: rand(0.3, 0.45), attack: 0.2, hold: 0.25, release: 0.55 });
+      play('browsUp', { strength: rand(0.3, 0.45), attack: 0.2, hold: 0.25, release: 0.55 });
       musicLookWait = rand(6, 10);
       nextIdle = Math.max(nextIdle, 5);
     }
@@ -288,13 +285,13 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     flareW = Math.max(0, gain) * breathAmp * smooth(f);
   }
 
-  function update(delta, { eyesBusy = false, light = false } = {}) {
+  function update(delta, { eyesBusy = false } = {}) {
     const dt = Math.min(Math.max(delta || 0, 0), 0.1); // a hidden tab or a long frame shouldn't skip a look
     sinceBlink += dt;
     clock += dt;
     musicLookWait = Math.max(0, musicLookWait - dt);
-    lastLight = light; lastEyesBusy = eyesBusy;
-    if (started && autoOn) schedule(dt, eyesBusy, light);
+    lastEyesBusy = eyesBusy;
+    if (started && autoOn) schedule(dt, eyesBusy);
     for (const k of TONES) {
       const to = started ? toneTo[k] : 0;
       tone[k] += (to - tone[k]) * (1 - Math.exp(-(to > tone[k] ? TONE_IN : TONE_OUT) * dt));
@@ -370,6 +367,14 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     eyesShut = null;
   }
 
+  /** Everything stopped and the face at rest at once (the face rig takes it over, faceRigEditor.js). */
+  function rest() {
+    stop();
+    for (const k of TONES) tone[k] = 0;
+    for (const b of bones.values()) { b.bone.position.copy(b.p0); b.bone.quaternion.copy(b.q0); b.bone.scale.copy(b.s0); }
+    dirty = false;
+  }
+
   const available = Object.keys(LOOKS).filter((n) => poses[LOOKS[n].clip]);
   // Console and test hook, as window.__perfDebug: __headExpr.play('browsUp', { hold: 99 }), .stop(), .auto(false).
   window.__headExpr = {
@@ -384,5 +389,5 @@ export function createHeadExpressions(model, clips, { reducedMotion = false } = 
     get flare() { return flareW; }, // the nostrils' flare this frame (0 between breaths)
   };
 
-  return { update, start, play, react, setTone, music, beat, stop, closeEyes, openEyes, breathe, available };
+  return { update, start, play, react, setTone, music, beat, stop, rest, closeEyes, openEyes, breathe, available };
 }

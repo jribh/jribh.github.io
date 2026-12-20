@@ -3,7 +3,7 @@ import beyondSvgUrl from 'url:./assets/beyond_svg.svg';
 import prettySvgUrl from 'url:./assets/pretty_svg.svg';
 import beyondBaseUrl from 'url:./assets/beyond_base.svg';
 import prettyBaseUrl from 'url:./assets/pretty_base.svg';
-import { STACKED } from './layout.js';
+import { COVER } from './layout.js';
 
 
 // ============================================================================
@@ -111,9 +111,9 @@ window.BEYOND_ANIMATION_CONFIG = BEYOND_ANIMATION_CONFIG;
 window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
 
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
-// Stacked (phones and portrait tablets) the words show already drawn (the page's own copy is what's seen there;
-// side by side the 3D scene's copy, sceneText.js, follows the drawing).
-const STATIC = STACKED;
+// On phones and portrait tablets the words are already drawn: they come up from behind the head, which would hide the
+// drawing. On wider screens they draw themselves as they scroll in.
+const STATIC = COVER;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 

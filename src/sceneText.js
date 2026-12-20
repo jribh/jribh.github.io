@@ -1,5 +1,5 @@
-// EYE CANDY, BEYOND PRETTY and the tagline are drawn into the 3D scene's picture, in the middle of the head's
-// hair: some strands pass in front of them, others behind (textZ). They're drawn in a pass of their own after the glass (and
+// EYE CANDY, BEYOND PRETTY and the tagline are drawn into the 3D scene's picture, behind the head and all its
+// hair (textZ). They're drawn in a pass of their own after the glass (and
 // before the grain), so the reeds and their frost never touch them â€” nor smear them into the reeds around them
 // â€” and the scene's colour grade leaves their colours as designed. What covers them is decided against the
 // scene's depth (the target main.js renders for the glass), as if they stood at textZ. As they near the top of
@@ -19,12 +19,13 @@
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
+import { iridUniforms, IRID_LIGHT_GLSL } from './iridescence.js';
 
-// Where the text stands in depth (the camera is at z 200, the glass at about z 0, the background plane at z âˆ’80):
-// level with the glass, in the middle of the hair. The sculpted foreground strands sweep over the words and
-// the warm back strands pass behind them, and as the hair moves in the wind, strands drift in and out of the
-// letters.
-let textZ = -0.5;
+// Where the text stands in depth (the camera is at z 200, the background plane at z -80): behind the head and all its
+// hair, in front of the room. The glass hair sees the words through a layer of their own (LAYER_SCALE of the
+// picture's size) and bends them (iridescence.js, iridThroughGlass).
+let textZ = -50;
+const LAYER_SCALE = 0.5;
 
 // Progressive blur near the top of the screen, per pixel: none below BLUR_FROM, growing to BLUR_MAX_VH at
 // BLUR_TO (the screen's top edge). Screen fractions from the top. If the words rest higher than BLUR_FROM, the
@@ -76,6 +77,11 @@ const frag = /* glsl */`
   uniform vec2 uLightPos;        // the chamfer's light, in screen 0..1 (y up)
   uniform vec2 uViewPx;          // the canvas in CSS px
   uniform float uLightLift;      // the light's height above the page, CSS px
+  uniform float uLayer;          // 1: drawing the layer the glass hair sees (nothing covers the words, no bevel)
+  uniform float uSmall;          // 1: small type (the tagline)
+  uniform float uSilver;         // 1: silver letters (section 2's iridescent light), 0: the page's own colours
+  uniform float uIridTime;
+  ${IRID_LIGHT_GLSL}
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -140,6 +146,23 @@ const frag = /* glsl */`
     if (i == 3) return vec2(-D, D); if (i == 4) return vec2(-1.0, 0.0); if (i == 5) return vec2(-D, -D);
     if (i == 6) return vec2(0.0, -1.0); return vec2(D, -D);
   }
+  // Foil letters: the colours of the lights round the head in their order, aqua, blue, violet, rose and a little coral,
+  // left to right and leaning within each letter, so a letter is never one colour; they drift a little with the moving
+  // light and the time. Kept at a middle brightness, so the head in front of them leads. A cool sheen crosses them slowly,
+  // and light is caught in their rounded edges (bevelShade). Flat type (EYE CANDY) has no edges to catch it: it is paler.
+  // (Tried before: a chrome horizon across them, light above and dark below, and bright silver, which both pulled the eye
+  // off the head; dark steel, which looked plain grey.)
+  vec3 silverLetters(vec2 tuv) {
+    float s = vScreen.x + 0.34 * (tuv.y - 0.5) + 0.10 * uIridLight.x + 0.05 * sin(0.23 * uIridTime)
+      + 0.07 * sin(11.0 * vScreen.x - 3.0 * tuv.y + 0.4 * uIridTime) + 0.2 * uIridShift;
+    vec3 c = mix(vec3(0.08, 0.82, 0.82), vec3(0.12, 0.70, 1.00), smoothstep(-0.15, 0.08, s));
+    c = mix(mix(c, vec3(0.18, 0.46, 1.00), smoothstep(0.08, 0.32, s)), vec3(0.56, 0.32, 1.00), smoothstep(0.30, 0.55, s));
+    c = mix(mix(c, vec3(1.00, 0.32, 0.70), smoothstep(0.55, 0.78, s)), vec3(1.00, 0.54, 0.50), smoothstep(0.84, 1.10, s));
+    c *= (uBevel > 0.0 ? 0.62 : 0.85) * (0.86 + 0.28 * tuv.y);
+    float w = fract(1.15 * vScreen.x + 0.16 * tuv.y - 0.6 * uIridLight.x + 0.02 * uIridTime + 0.4 * uIridShift) - 0.5;
+    vec3 q = (w + 0.040 * vec3(1.0, 0.0, -1.0)) / 0.060;
+    return c + 0.26 * exp(-q * q) * (0.30 + c);
+  }
   vec3 bevelShade(vec2 tuv, vec3 c, float amount) {
     vec2 px = uBevel / uTexSize; // the bevel's width, in uv
     // The slope is the gradient of the letter's coverage smoothed by a soft kernel (three rings, weighted toward
@@ -164,7 +187,11 @@ const frag = /* glsl */`
     float diffuse = dot(n, L) - L.z; // brighter or darker than the flat face
     float shine = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * slope;
     c *= 1.0 + diffuse * 0.9 * amount;
-    c += shine * amount * 2.0 * mix(c, vec3(1.0), 0.65);
+    c += shine * amount * 2.0 * mix(mix(c, vec3(1.0), 0.65), 0.35 + 0.9 * iridArc(0.2 + 0.8 * m), 0.5 * uSilver);
+    if (uSilver > 0.001) { // the light in the steel's edges: the sweater's colours, blue to the left, then violet, then rose
+      float lit = 0.22 + 0.78 * max(dot(normalize(n.xy + 1e-5), normalize(L.xy + 1e-5)), 0.0);
+      c += uSilver * amount * m * lit * mix(mix(vec3(0.30, 0.66, 1.0), vec3(0.66, 0.50, 1.0), smoothstep(0.05, 0.5, vScreen.x)), vec3(1.0, 0.42, 0.66), smoothstep(0.5, 0.95, vScreen.x));
+    }
     return c;
   }
   void main() {
@@ -172,13 +199,14 @@ const frag = /* glsl */`
     float rPx;
     vec4 t = textSample(tuv, rPx);
     if (t.a < 0.004) discard;
-    float a = t.a * uOpacity * (1.0 - covered());
+    float a = t.a * uOpacity * (uLayer > 0.5 ? 1.0 : 1.0 - covered());
     if (a < 0.004) discard;
     // Light mode (main.js): the white words in a dark ink, their greys a little lighter than it.
     vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), uInk);
+    if (uSilver > 0.001) c = mix(c, mix(silverLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), uSilver);
     // The chamfer fades as the words blur away, and softens on light mode's ink.
     float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * uInk);
-    if (uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
+    if (uLayer < 0.5 && uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
     gl_FragColor = vec4(c, a);
   }
 `;
@@ -217,9 +245,9 @@ function gradientFor(ctx, svg, ref, colorFallback, { mask = false } = {}) {
   return grad;
 }
 
-function drawMask(mctx, svg, mask) {
+function drawMask(mctx, svg, mask, reveal = null) {
   for (const n of mask.children) {
-    if (n.style && n.style.visibility === 'hidden') continue;
+    if (reveal === null && n.style && n.style.visibility === 'hidden') continue;
     const tag = n.tagName.toLowerCase();
     if (tag === 'path') {
       const d = n.getAttribute('d');
@@ -234,7 +262,7 @@ function drawMask(mctx, svg, mask) {
         mctx.lineJoin = n.getAttribute('stroke-linejoin') || 'miter';
         const dash = parseDash(n.style.strokeDasharray || n.getAttribute('stroke-dasharray'));
         mctx.setLineDash(dash.length ? dash : []);
-        mctx.lineDashOffset = parseFloat(n.style.strokeDashoffset || n.getAttribute('stroke-dashoffset') || '0') || 0;
+        mctx.lineDashOffset = reveal !== null && dash.length ? dash[0] * (1 - reveal) : parseFloat(n.style.strokeDashoffset || n.getAttribute('stroke-dashoffset') || '0') || 0;
         mctx.stroke(p);
         mctx.setLineDash([]);
       }
@@ -268,8 +296,8 @@ function drawFills(ctx, svg, node, color) {
   }
 }
 
-/** Draws an SVG with its masked content onto a canvas of w Ã— h px (color: its currentColor). */
-function drawSvg(svg, canvas, scratch, color) {
+/** Draws an SVG with its masked content onto a canvas of w × h px (color: its currentColor; reveal: how much of its strokes, 0..1, else as they stand). */
+function drawSvg(svg, canvas, scratch, color, reveal = null) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -285,7 +313,7 @@ function drawSvg(svg, canvas, scratch, color) {
     const [mc, cc] = scratch;
     const mctx = mc.getContext('2d'), cctx = cc.getContext('2d');
     for (const x of [mctx, cctx]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.setTransform(sx, 0, 0, sy, -vb.x * sx, -vb.y * sy); }
-    drawMask(mctx, svg, mask);
+    drawMask(mctx, svg, mask, reveal);
     drawFills(cctx, svg, node, color);
     cctx.setTransform(1, 0, 0, 1, 0, 0);
     cctx.globalCompositeOperation = 'destination-in';
@@ -350,6 +378,9 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     uInk: { value: 0 }, uInkColor: { value: new THREE.Color(0x3A2A2D) },
     uLightPos: { value: new THREE.Vector2(LIGHT_REST.x, LIGHT_REST.y) }, uViewPx: { value: new THREE.Vector2(1, 1) },
     uLightLift: { value: 300 }, uBevelDepth: { value: BEVEL_DEPTH },
+    uLayer: { value: 0 },
+    uSilver: { value: 0 },
+    uIridTime: iridUniforms.uIridTime, uIridShift: iridUniforms.uIridShift, uIridLight: iridUniforms.uIridLight,
   };
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
@@ -364,7 +395,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     const tex = new THREE.CanvasTexture(canvas);
     tex.minFilter = THREE.LinearMipmapLinearFilter; // mips: the blur samples a smoother level
     tex.generateMipmaps = true;
-    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 } };
+    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 }, uSmall: { value: it.kind === 'text' ? 1 : 0 } };
     const uniforms = { ...shared, ...own, uOpacity: { value: 1 } };
     const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
     const mesh = new THREE.Mesh(quad, mat);
@@ -383,12 +414,12 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
    * handleResize) and keeps its size while the browser's toolbars come and go, so the window's height (which changes
    * as they do, mid-scroll) put the words too low, stretched them, and made them jump as the toolbar moved.
    */
-  const place = (it, r, pad, box) => {
+  const place = (it, r, pad, box, grow = 1) => {
     const cx = (r.left + r.width / 2 - box.left) / box.width, cy = (r.top + r.height / 2 - box.top) / box.height;
     v.set(cx * 2 - 1, 1 - cy * 2, 0).unproject(camera);
     it.mesh.position.set(v.x, v.y, textZ);
     const worldW = (camera.right - camera.left) / camera.zoom, worldH = (camera.top - camera.bottom) / camera.zoom;
-    it.mesh.scale.set(((r.width + 2 * pad) / box.width) * worldW, ((r.height + 2 * pad) / box.height) * worldH, 1);
+    it.mesh.scale.set(((r.width + 2 * pad) / box.width) * worldW * grow, ((r.height + 2 * pad) / box.height) * worldH * grow, 1);
     it.own.uPadUv.value.set(pad / (r.width + 2 * pad), pad / (r.height + 2 * pad));
   };
 
@@ -454,10 +485,11 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
 
   /** Per frame, before the composer renders. */
   function update() {
-    if (!enabled) return;
+    if (!enabled) { layerOn = false; return; }
     const y = pageY(), now = performance.now();
     if (far.at >= 0 && now - far.at < 500 && far.h === window.innerHeight && Math.abs(y - far.y) < far.room) {
       pass.enabled = false;
+      renderLayer(false);
       return;
     }
     far.at = -1;
@@ -533,11 +565,59 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     if (room > 0 && Number.isFinite(room)) { far.at = now; far.y = y; far.room = room; far.h = H; }
     // Nothing on screen: skip the pass.
     pass.enabled = any;
+    renderLayer(any);
   }
 
-  /** Compiles the planes' shader ahead of their first appearance (main.js, under the loading screen). */
+  // The words alone (nothing covering them), in a layer the size of the picture (LAYER_SCALE), for the glass hair to see
+  // through (iridescence.js iridThroughGlass). Drawn before the scene, only while some of the hair is glass and the
+  // words are on screen.
+  let layerRT = null, layerOn = false;
+  const _size = new THREE.Vector2(), _clear = new THREE.Color();
+  function renderLayer(any) {
+    layerOn = false;
+    if (!any || iridUniforms.uIridOn.value < 0.5) return;
+    renderer.getDrawingBufferSize(_size);
+    const w = Math.max(2, Math.round(_size.x * LAYER_SCALE)), h = Math.max(2, Math.round(_size.y * LAYER_SCALE));
+    if (!layerRT) layerRT = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, stencilBuffer: false });
+    else if (layerRT.width !== w || layerRT.height !== h) layerRT.setSize(w, h);
+    const oldTarget = renderer.getRenderTarget(), oldAlpha = renderer.getClearAlpha(), oldAuto = renderer.autoClear;
+    renderer.getClearColor(_clear);
+    shared.uLayer.value = 1;
+    renderer.setRenderTarget(layerRT);
+    renderer.setClearColor(0x000000, 0);
+    renderer.autoClear = false;
+    renderer.clear(true, false, false);
+    renderer.render(textScene, camera);
+    renderer.setRenderTarget(oldTarget);
+    renderer.setClearColor(_clear, oldAlpha);
+    renderer.autoClear = oldAuto;
+    shared.uLayer.value = 0;
+    layerOn = true;
+  }
+
+  /**
+   * Under the loading screen (main.js): compiles the planes' shader, and draws the words once, half written, on a canvas
+   * of no use after, so the browser has made what it draws them with. (The first masked stroke of EYE CANDY held the
+   * first scroll to section 2 for a tenth of a second.)
+   */
   function prewarm() {
-    try { renderer.compile(textScene, camera); } catch {}
+    try {
+      renderer.compile(textScene, camera);
+      const canvas = document.createElement('canvas');
+      const tex = new THREE.CanvasTexture(canvas);
+      const pr = Math.min(2, renderer.getPixelRatio());
+      for (const it of items) {
+        const el = it.find(), r = el && el.getBoundingClientRect();
+        if (!r || !(r.width > 0)) continue;
+        canvas.width = Math.max(2, Math.round(r.width * pr)); canvas.height = Math.max(2, Math.round(r.height * pr));
+        if (it.kind === 'svg') drawSvg(el, canvas, scratch, '#fff', 0.5);
+        else drawText(el, canvas, pr);
+        tex.dispose();
+        tex.needsUpdate = true;
+        renderer.initTexture(tex); // (drawn when it is needed: now)
+      }
+      tex.dispose();
+    } catch {}
   }
 
   /** Where the text stands in depth (world z): what of the head is in front of it. */
@@ -546,8 +626,15 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  /** Light mode's share (0..1, main.js): the words turn from white to a dark ink. */
-  function setInk(k) { shared.uInk.value = k; }
+  /** How the words look (main.js): silver 0..1 (else the page's own colours), ink 0..1 (a light room's dark ink). */
+  function setLook({ ink = 0, silver = 0 }) { shared.uInk.value = ink; shared.uSilver.value = silver; }
 
-  return { pass, setEnabled, update, setDepth, prewarm, setInk };
+  return {
+    pass, setEnabled, update, setDepth, prewarm, setLook,
+    /** The words' layer for the glass hair (null until first drawn), and whether it holds them this frame. */
+    get layerTexture() { return layerRT ? layerRT.texture : null; },
+    get layerOn() { return layerOn; },
+    /** Where the words stand in depth (world z). */
+    get depth() { return textZ; },
+  };
 }

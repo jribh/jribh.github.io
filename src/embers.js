@@ -20,6 +20,7 @@
 // its depth pass: a spark there would stand in front of everything for the glass and the scene's type.
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
+import { iridUniforms, IRID_COVER_GLSL } from './iridescence.js';
 
 // Counts per layer. Phones and tablets draw fewer; the lower quality tiers (main.js) drop some more.
 const COUNT = { back: 60, front: 9 };
@@ -56,6 +57,9 @@ const LOOK = {
 
 // Hot to cool along a spark's life: yellow-white, orange, a dull red.
 const HOT = 0xFFD27A, WARM = 0xFF7A1F, COOL = 0xB3260C;
+// Where section 2's iridescent light has reached them (iridescence.js): spectral glitter instead, white when young, each
+// spark then a colour of its own (the fragment shader), a little cyan as it fades.
+const HOT_I = 0xFFFFFF, COOL_I = 0x6FD3E3;
 
 // A small seeded random, so the sparks are the same on every visit.
 function rng(seed) {
@@ -83,6 +87,8 @@ const vert = /* glsl */`
   varying float vAlpha;
   varying float vLife;
   varying vec2 vScreen;
+  varying float vTint;
+  ${IRID_COVER_GLSL}
 
   float hash(float n) { return fract(sin(n) * 43758.5453); }
 
@@ -150,11 +156,13 @@ const vert = /* glsl */`
     vLife = life;
     gl_Position = projectionMatrix * viewMatrix * vec4(p, aB.x, 1.0);
     vScreen = gl_Position.xy / gl_Position.w * 0.5 + 0.5;
+    vec3 edge;
+    vTint = iridCover(vScreen * uIridRes, 0.05, edge);
   }
 `;
 const frag = /* glsl */`
   #include <packing>
-  uniform vec3 uHot, uWarm, uCool;
+  uniform vec3 uHot, uWarm, uCool, uHotI, uCoolI;
   uniform float uOpacity, uSoft;
   uniform sampler2D tDepth;            // the scene's depth (RGBADepthPacking), for the front layer
   uniform float uHasDepth, uNear, uFar, uDist;
@@ -162,6 +170,7 @@ const frag = /* glsl */`
   varying float vAlpha;
   varying float vLife;
   varying vec2 vScreen;
+  varying float vTint;
   void main() {
     // A soft capsule: rounded across, tapering towards its tail.
     float across = 1.0 - smoothstep(1.0 - uSoft, 1.0, abs(vQ.x));
@@ -175,6 +184,15 @@ const frag = /* glsl */`
     }
     vec3 col = mix(uHot * 1.35, uWarm * 1.15, smoothstep(0.05, 0.45, vLife));
     col = mix(col, uCool, smoothstep(0.5, 1.0, vLife));
+    if (vTint > 0.001) {
+      // In the iridescent light: glitter, each spark its own colour of the spectrum (by where it is and how old), turning
+      // as it rises, white-hot when young; greens turned to aqua as in iridescence.js.
+      vec3 sp = 0.5 + 0.5 * cos(6.2831853 * (vLife * 0.9 + vScreen.x * 2.3 + vScreen.y * 0.8 + vec3(0.0, 0.33, 0.67)));
+      float ex = max(0.0, sp.g - max(sp.r, sp.b));
+      sp.g -= 0.75 * ex; sp.b += 0.55 * ex;
+      vec3 gl = mix(uHotI * 1.3, sp * 1.35 + 0.15, smoothstep(0.03, 0.3, vLife));
+      col = mix(col, mix(gl, uCoolI, 0.4 * smoothstep(0.7, 1.0, vLife)), vTint);
+    }
     gl_FragColor = vec4(col, a);
   }
 `;
@@ -206,6 +224,7 @@ function makeLayer(n, look, seed) {
     uCenter: { value: new THREE.Vector2() }, uView: { value: new THREE.Vector2(1, 1) },
     uWidth: { value: look.width }, uLength: { value: look.length }, uPx: { value: 0.03 },
     uHot: { value: new THREE.Color(HOT) }, uWarm: { value: new THREE.Color(WARM) }, uCool: { value: new THREE.Color(COOL) },
+    uHotI: { value: new THREE.Color(HOT_I) }, uCoolI: { value: new THREE.Color(COOL_I) }, ...iridUniforms,
     uOpacity: { value: 0 }, uSoft: { value: look.soft },
     tDepth: { value: null }, uHasDepth: { value: 0 }, uNear: { value: 1 }, uFar: { value: 400 }, uDist: { value: 1e9 },
   };
@@ -230,7 +249,7 @@ function makeLayer(n, look, seed) {
 export function createEmbers({ scene, camera, renderer, getDepthTarget = () => null, touch = false }) {
   const counts = touch ? COUNT_TOUCH : COUNT;
   const back = makeLayer(counts.back, LOOK.back, 7);
-  back.mesh.renderOrder = 5; // after the head's own transparent parts
+  back.mesh.renderOrder = 0.5; // after the head's solid parts, before those that turn to glass (main.js): seen through them
   back.mesh.visible = false;
   scene.add(back.mesh);
   // The front layer has no depth: it is over everything, the head included.

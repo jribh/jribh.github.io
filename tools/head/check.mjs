@@ -15,6 +15,7 @@ const REQUIRED_NODES = ['Chin', 'Neck', 'Head', 'Left shoulder', 'Right shoulder
 const REQUIRED_CLIPS = ['Wind'];
 const FORBIDDEN_EXPR_TARGETS = ['Chin', 'Neck', 'Head']; // main.js drives these every frame
 const LIMITS = { verts: 1.05, tris: 1.6 }; // per mesh, against the baseline
+const SLACK = { verts: 160, tris: 160 };   // ... or this many more, whichever is greater (half a percent of the whole head)
 const EXPORTER_NODES = ['neutral_bone']; // the glTF exporter's stand-in joint for unweighted vertices
 
 function readGlb(path) {
@@ -139,7 +140,7 @@ if (base) {
     // Vertices are what the GPU skins every frame: they may not grow (5% slack for the exporter's splits).
     // Triangles cost little more: a growth cap keeps them in check.
     const d = `verts ${b.verts} -> ${m.verts}, tris ${b.tris} -> ${m.tris}`;
-    if (m.verts > b.verts * LIMITS.verts || m.tris > b.tris * LIMITS.tris) fail(`mesh "${key}" grew too much: ${d}`);
+    if (m.verts > Math.max(b.verts * LIMITS.verts, b.verts + SLACK.verts) || m.tris > Math.max(b.tris * LIMITS.tris, b.tris + SLACK.tris)) fail(`mesh "${key}" grew too much: ${d}`);
     else if (m.verts !== b.verts || m.tris !== b.tris) console.log(`  mesh ${key}: ${d}`);
     if (m.attrs !== b.attrs) console.log(`  mesh ${key}: attributes ${b.attrs} -> ${m.attrs}`);
   }

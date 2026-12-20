@@ -60,6 +60,7 @@ function ensureOverlay() {
 function setOverlayOpen(open) {
   window.__projectOverlayOpen = open;
   document.body.classList.toggle('project-overlay-open', open);
+  window.dispatchEvent(new CustomEvent('portfolio:project-overlay', { detail: { open } })); // sceneTheme.js
 }
 
 // ---------- Home scroll ----------

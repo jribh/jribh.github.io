@@ -7,16 +7,22 @@
 // the room's, in either theme, and both follow the sections' washes. The body's background takes the top colour, for
 // where Safari shows the page's own background instead (the page pulled past its top). CSS eases each change.
 //
-// While the theme changes (sceneTheme.js) the edges are read more often and eased only from one reading to the next,
-// so they turn with the scene. With the scene not drawing, they ease as the page does (styles.css, .theme-anim).
+// While the theme changes (sceneTheme.js), or Contact's other mode comes up (dawn.js), the edges are read more often and eased only from one reading to the next,
+// so they turn with the scene; a little less often while the scroll brings a light or takes it away, which
+// can last. With the scene not drawing, they ease as the page does (styles.css, .theme-anim). In that light both are
+// read at the screen's margins, where the room is: its colours are strong, and averaged with what stands in front of
+// them (the words leaving over the top, the sweater at the bottom) they went grey and brown.
 
 import { veilDarkAt, onVeilUpdate } from './backgroundVeil.js';
 
 const EVERY_MS = 250;   // how often the edges are read
 const THEME_MS = 80;    // and while the theme changes
 const THEME_EASE = 'background-color 100ms linear'; // from one of those readings to the next
+const SCROLL_MS = 150;  // and while the scroll brings a light or takes it away
+const SCROLL_EASE = 'background-color 190ms linear';
 const ROWS_CSS = 6;     // how deep a band along each edge is averaged, in CSS px
-const SAMPLES = 16;     // points across the width
+const SAMPLES = 64;     // points across the width
+const MARGIN = 2;       // how many of them, at each side, are the margins (3% of the width)
 const SCRIM_EDGE = 0.65; // #dark-overlay's radial scrim along the screen's edges, at full opacity
 const COVER_DARK = [0, 0, 0];
 const COVER_LIGHT = [238, 231, 222]; // light mode's scrim and veil (#EEE7DE in styles.css)
@@ -38,18 +44,22 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
   const raw = { top: [6, 6, 7], bottom: [6, 6, 7] };
   const shown = { top: '', bottom: '' };
 
-  let themeAt = 0, following = false; // the drawn frame's theme, 0 dark .. 1 light, and whether it is changing
+  let themeAt = { top: 0, bottom: 0 }, following = false; // the drawn frame's theme at each edge, 0 dark .. 1 light, and whether it is changing
 
   // Read the edges, after a frame is drawn (a WebGL canvas can only be read before the frame is shown).
-  function capture(theme = 0) {
+  // theme: how light the room is at each edge; lit: section 2's light is in the picture; scrolled: the scroll has a
+  // light part of the way over it.
+  function capture(theme = themeAt, { lit = false, scrolled = false } = {}) {
     const now = performance.now();
-    const changing = theme > 0 && theme < 1;
+    const part = (x) => x > 0 && x < 1;
+    const turning = !scrolled && (part(theme.top) || part(theme.bottom));
+    const changing = turning || scrolled;
     const arrived = following && !changing; // the change's last frame: read it at once
-    if (!arrived && now - last < (changing ? THEME_MS : EVERY_MS)) return;
+    if (!arrived && now - last < (turning ? THEME_MS : scrolled ? SCROLL_MS : EVERY_MS)) return;
     last = now;
     themeAt = theme;
     following = changing;
-    const ease = changing || arrived ? THEME_EASE : '';
+    const ease = turning ? THEME_EASE : changing || arrived ? SCROLL_EASE : '';
     if (tintTop.style.transition !== ease) tintTop.style.transition = tintBottom.style.transition = ease;
     if (document.body.classList.contains('project-overlay-open')) return;
     const W = canvas.width, H = canvas.height;
@@ -63,8 +73,8 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
       ctx.drawImage(canvas, 0, 0, W, rows, 0, 0, SAMPLES, 1);
       ctx.drawImage(canvas, 0, Math.max(0, bottom - rows), W, rows, 0, 1, SAMPLES, 1);
       const d = ctx.getImageData(0, 0, SAMPLES, 2).data;
-      raw.top = average(d, 0);
-      raw.bottom = average(d, SAMPLES);
+      raw.top = average(d, 0, lit ? MARGIN : SAMPLES);
+      raw.bottom = average(d, SAMPLES, lit ? MARGIN : SAMPLES);
     } catch { return; }
     have = true;
     paint();
@@ -82,7 +92,7 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
   // `fade`: the canvas's own opacity over the black page; `keep`: how much of the scene shows through what covers it.
   function set(edge, el, rgb, fade, keep) {
     // What covers the scene turns with it, mid-change; otherwise it is the page's theme.
-    const light = following ? themeAt : document.documentElement.classList.contains('theme-light') ? 1 : 0;
+    const light = following ? themeAt[edge] : document.documentElement.classList.contains(edge === 'top' ? 'theme-light-top' : 'theme-light-foot') ? 1 : 0;
     const [r, g, b] = rgb.map((v, i) => Math.round(v * fade * keep + (COVER_DARK[i] + (COVER_LIGHT[i] - COVER_DARK[i]) * light) * (1 - keep)));
     const col = `rgb(${r} ${g} ${b})`;
     if (col === shown[edge]) return;
@@ -100,10 +110,15 @@ export function createScreenEdges(canvas, { enabled = true } = {}) {
   return { capture };
 }
 
-function average(d, from) {
-  let r = 0, g = 0, b = 0;
-  for (let i = from; i < from + SAMPLES; i++) { r += d[i * 4]; g += d[i * 4 + 1]; b += d[i * 4 + 2]; }
-  return [r / SAMPLES, g / SAMPLES, b / SAMPLES];
+/** The mean colour of a row of SAMPLES from `from`, over its first and last `side` of them. */
+function average(d, from, side) {
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < SAMPLES; i++) {
+    if (i >= side && i < SAMPLES - side) continue;
+    const k = (from + i) * 4;
+    r += d[k]; g += d[k + 1]; b += d[k + 2]; n++;
+  }
+  return [r / n, g / n, b / n];
 }
 
 function clamp01(x) { return Number.isFinite(x) ? (x < 0 ? 0 : x > 1 ? 1 : x) : 0; }
