@@ -93,6 +93,7 @@ function initScrollbar() {
 		return window.scrollY;
 	};
 
+	// (For the body's own scrollbar. On desktop the body doesn't scroll, so only touch devices need it.)
 	const updateScrollingState = () => {
 		const scrollY = getScrollPosition();
 
@@ -121,9 +122,14 @@ function initScrollbar() {
 		return;
 	}
 	
-	// Use requestAnimationFrame to continuously monitor scroll position
-	const monitorScroll = () => {
-		updateScrollingState();
+	// Every frame the page moves; at rest, a few times a second, for what else it depends on (a resize, the layout).
+	let lastY = NaN, lastAt = 0;
+	const monitorScroll = (now) => {
+		const y = getScrollPosition();
+		if (y !== lastY || now - lastAt > 200) {
+			lastY = y; lastAt = now;
+			updateNavbarOnScroll(y);
+		}
 		
 		// Continue monitoring
 		requestAnimationFrame(monitorScroll);
@@ -167,6 +173,11 @@ function navbarLayout() {
 		heights: sections.map((el) => el.offsetHeight),
 		cardTop: work && firstCard ? docTop(firstCard) : NaN,
 		workBottom: work && firstCard ? docTop(work) + work.offsetHeight : NaN,
+		navbar: document.querySelector('.navbar'),
+		heroLogo: document.querySelector('.navbar__logo-hero'),
+		smallLogo: document.querySelector('.navbar__logo'),
+		darkOverlay: document.getElementById('dark-overlay'),
+		links: document.querySelectorAll('.navbar__link'),
 	};
 	return navLayout;
 }
@@ -177,11 +188,10 @@ function setStyle(el, prop, value) {
 }
 
 function updateNavbarOnScroll(scrollY = null) {
-	const navbar = document.querySelector('.navbar');
-	if (!navbar) return;
 	if (window.__projectOverlayOpen) return;
-	const heroLogo = document.querySelector('.navbar__logo-hero');
-	const smallLogo = document.querySelector('.navbar__logo');
+	const layout = navbarLayout();
+	const { navbar, heroLogo, smallLogo, darkOverlay, links, sections } = layout;
+	if (!navbar) return;
 
 	if (scrollY === null) {
 		scrollY = window.smoothScroll && window.smoothScroll.scrollCurrent !== undefined
@@ -191,8 +201,6 @@ function updateNavbarOnScroll(scrollY = null) {
 	const vh = window.innerHeight;
 
 	// The section under the middle of the screen.
-	const layout = navbarLayout();
-	const sections = layout.sections;
 	const mid = scrollY + vh / 2;
 	let current = sections[0];
 	sections.forEach((section, i) => {
@@ -220,7 +228,6 @@ function updateNavbarOnScroll(scrollY = null) {
 	// under the blur). The empty stretch after Work: clear, so leaving Work racks the head back into focus (the glass
 	// still covers it there for a while: main.js). Contact: where it is one column (phones, tablets in portrait,
 	// ≤1024px: layout.js ONE_COLUMN), for the form, which lies over the head there; About too.
-	const darkOverlay = document.getElementById('dark-overlay');
 	if (darkOverlay) {
 		const oneColumn = ONE_COLUMN.matches;
 		let calm = 0, scrim = 0;
@@ -245,7 +252,6 @@ function updateNavbarOnScroll(scrollY = null) {
 		updateVeil(enter, exit);
 	}
 
-	const links = document.querySelectorAll('.navbar__link');
 	links.forEach((a) => a.classList.toggle('is-active', a.dataset.nav === currentSection));
 }
 

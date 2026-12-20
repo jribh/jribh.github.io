@@ -462,8 +462,8 @@ export function updateReeded(effect, pass, partial){
     U.get('depthMaskDebug').value = p.depthMaskDebug ? 1.0 : 0.0;
     U.get('gradientStop1Distance').value = p.gradientStop1Distance;
     U.get('gradientStop2Distance').value = p.gradientStop2Distance;
-    U.get('splitScreenMode').value = p.splitScreenMode ? 1.0 : 0.0;
-    U.get('splitScreenBoundary').value = p.splitScreenBoundary;
+    // (Not the split: the scroll sets it, setReededSplitScreenMode. Set here too, at every change of resolution, it
+    // put the glass over the whole face for a frame on About.)
     U.get('matteStrength').value = p.matteStrength;
     U.get('matteBackground').value = p.matteBackground;
     U.get('bgDepthStart').value = p.bgDepthStart;

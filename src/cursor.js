@@ -400,13 +400,16 @@ function initCustomCursor() {
     // Magnetic wiring is handled via refreshCursorTargets() so it works for dynamic DOM too.
 
     // Keep lock centered on scroll/resize
+    let lockTransform = '';
     const refreshLock = () => {
         if (!isCursorLocked || !lockedTarget) return;
         if (!lockedTarget.isConnected) { unlockTarget(); return; }
         lockedRect = lockedTarget.getBoundingClientRect();
         const cx = lockedRect.left + lockedRect.width / 2;
         const cy = lockedRect.top + lockedRect.height / 2;
-        cursor.style.transform = `translate(${cx}px, ${cy}px)`;
+        const to = `translate(${cx}px, ${cy}px)`;
+        if (to === lockTransform && cursor.style.transform === to) return;
+        lockTransform = cursor.style.transform = to;
     };
     window.addEventListener('scroll', refreshLock, { passive: true });
     window.addEventListener('resize', refreshLock);
@@ -492,7 +495,17 @@ function isElementInViewport(el) {
 /**
  * Helper function to check if we're currently in section 1
  */
+let section1 = null; // the home page's first section and its height, looked up now and then (this runs as the mouse moves)
 function isInSection1() {
+    const ss = window.smoothScroll;
+    if (ss && !ss.isTouchDevice && ss.content) {
+        const now = performance.now();
+        if (!section1 || now - section1.at > 1000) {
+            const el = document.querySelector('.content-section[data-section="1"]');
+            section1 = { at: now, height: el ? el.offsetHeight : 0 };
+        }
+        return section1.height > 0 && section1.height - ss.scrollCurrent >= window.innerHeight * 0.5;
+    }
     const firstSection = document.querySelector('.content-section[data-section="1"]');
     if (!firstSection) return false;
     

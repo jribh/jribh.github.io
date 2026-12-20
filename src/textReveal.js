@@ -75,24 +75,36 @@ class TextReveal {
       span.style.opacity = '1';
     });
 
-    // Create individual ScrollTriggers for each word to maintain consistent reveal position
-    allWordSpans.forEach((word, index) => {
-      // Skip the first few words that are already white
-      if (index < initialWhiteWords) return;
-
-      gsap.to(word, {
-        opacity: 1,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: word,
-          start: 'top 62%', // Word becomes white when it's 62% from top (38% from bottom)
-          end: 'top 58%',   // Very tight transition zone (only 4% range)
-          scrub: 0.2,       // Faster scrub for snappier response
-          markers: false
-        }
-      });
+    // Each word turns white as its top goes from 62% to 58% of the way down the screen. One trigger runs them all, over
+    // the whole column, with each word at its own place along it: one per word meant a hundred and more of them to
+    // check on every frame of scrolling anywhere on the page.
+    const FROM = 0.62, TO = 0.58;
+    const column = paragraphs[0].closest('.enterprise-right');
+    const words = allWordSpans.slice(initialWhiteWords);
+    const topOf = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
+    const timeline = gsap.timeline({ paused: true });
+    // In pixels of scrolling: the timeline's length is the trigger's.
+    const tweens = words.map((word) => gsap.fromTo(word, { opacity: 0.25 }, { opacity: 1, ease: 'none', duration: 1, immediateRender: false }));
+    tweens.forEach((tween) => timeline.add(tween, 0));
+    const tail = gsap.to({}, { duration: 0.001 }); // holds the timeline to the column's length
+    const travel = () => column.offsetHeight + window.innerHeight * (FROM - TO);
+    const lay = () => {
+      const top = topOf(column), fade = window.innerHeight * (FROM - TO);
+      const at = words.map((word) => topOf(word) - top); // read them all, then place them
+      tweens.forEach((tween, i) => tween.duration(fade).startTime(Math.max(0, at[i])));
+      timeline.add(tail, travel());
+    };
+    lay();
+    ScrollTrigger.create({
+      animation: timeline,
+      trigger: column,
+      start: `top ${FROM * 100}%`,
+      end: () => `+=${travel()}`,
+      scrub: 0.2, // Faster scrub for snappier response
+      invalidateOnRefresh: false,
     });
-    
+    ScrollTrigger.addEventListener('refreshInit', lay);
+
     // Refresh ScrollTrigger to recalculate positions
     ScrollTrigger.refresh();
   }

@@ -32,7 +32,13 @@ class TextAnimations {
     }
   }
 
+  // The start positions differ by width (setupSplits), so the reveals are only made again when that changes.
+  layoutKey() {
+    return `${window.innerWidth < 1024}|${window.innerWidth <= 1024}`;
+  }
+
   setupSplits() {
+    this._layout = this.layoutKey();
     // ========== SECTION 2 ANIMATIONS ==========
     const section2 = document.querySelector('[data-section="2"]');
     if (section2) {
@@ -543,8 +549,9 @@ class TextAnimations {
     let hasEntered = false;
     let reverseTimeout = null;
 
-    // Kill any existing animation
+    // Kill any existing animation, and the trigger made for another width
     if (element._tl) element._tl.kill();
+    if (element._st) element._st.kill();
 
     // Create ScrollTrigger
     element._st = ScrollTrigger.create({
@@ -626,8 +633,9 @@ class TextAnimations {
     let hasEntered = false;
     let reverseTimeout = null;
 
-    // Kill any existing animation
+    // Kill any existing animation, and the trigger made for another width
     if (element._tl) element._tl.kill();
+    if (element._st) element._st.kill();
 
     // Create ScrollTrigger
     element._st = ScrollTrigger.create({
@@ -710,11 +718,11 @@ class TextAnimations {
 // Initialize
 const textAnimations = new TextAnimations();
 
-// Refresh on window resize (like CodePen)
+// A refresh moves the triggers by itself; the reveals are only set up again when the layout crosses a breakpoint.
+// (Set up on every refresh, as they used to be, they left their old triggers behind each time, so a few dozen of
+// them ran side by side, and the headings' letters were rebuilt while they were on screen.)
 ScrollTrigger.addEventListener('refresh', () => {
-  if (textAnimations.setupSplits) {
-    textAnimations.setupSplits();
-  }
+  if (textAnimations._layout !== undefined && textAnimations._layout !== textAnimations.layoutKey()) textAnimations.setupSplits();
 });
 
 // Expose for debugging

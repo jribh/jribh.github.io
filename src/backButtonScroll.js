@@ -5,11 +5,15 @@ const THRESHOLD = 8;
 
 function onScroll(e) {
   const t = e.target;
+  // The home page's stand-in scrollbar moves on every frame of a scroll, and has no button.
+  if (t.id === 'smooth-scroll-scrollbar') return;
   const inOverlay = t instanceof Element;
-  const y = inOverlay ? t.scrollTop : window.scrollY;
   const buttons = inOverlay
     ? t.querySelectorAll('.project-details-content .pj-btn')
     : document.querySelectorAll('.project-details-content .pj-btn');
+  // Read only for a button that needs it: it makes the browser lay the page out.
+  if (!buttons.length) return;
+  const y = inOverlay ? t.scrollTop : window.scrollY;
   buttons.forEach((b) => {
     // Window scroll on the home page must not touch a project open in the overlay.
     if (!inOverlay && b.closest('.project-overlay')) return;

@@ -446,9 +446,21 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uLightLift.value = LIGHT_LIFT_VH * window.innerHeight;
   };
 
+  // Away from the words nothing is measured: `far` is how much further the page can scroll, from where it was when they
+  // were last looked at, before any of them comes near. (Looked at again every half second all the same, as the page's
+  // layout may have changed.)
+  const far = { at: -1, y: 0, room: 0, h: 0 };
+  const pageY = () => (window.smoothScroll ? window.smoothScroll.scrollCurrent : window.scrollY) || 0;
+
   /** Per frame, before the composer renders. */
   function update() {
     if (!enabled) return;
+    const y = pageY(), now = performance.now();
+    if (far.at >= 0 && now - far.at < 500 && far.h === window.innerHeight && Math.abs(y - far.y) < far.room) {
+      pass.enabled = false;
+      return;
+    }
+    far.at = -1;
     updateBand();
     const depth = getDepthTarget();
     shared.tDepth.value = depth ? depth.texture : null;
@@ -462,7 +474,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uYToScreen.value.set(box.height / H, box.top / H);
     updateLight(box);
     const pr = Math.min(2, renderer.getPixelRatio());
-    let any = false;
+    let any = false, room = Infinity;
     for (const it of items) {
       if (!it.el || !it.el.isConnected) it.el = it.find();
       const el = it.el;
@@ -473,6 +485,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       // Drawn and uploaded a screen or two ahead (screen 1 for section 2's words), so the first scroll toward
       // them doesn't also pay for drawing their canvases and uploading them to the GPU.
       const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
+      room = Math.min(room, r.width > 0 ? Math.max(-H - r.bottom, r.top - H * 2.5) : 0);
       if (!onScreen && !near) continue;
       if (onScreen) any = true;
       place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR), box);
@@ -517,6 +530,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
       it.tex.needsUpdate = true;
       if (!onScreen) renderer.initTexture(it.tex); // upload now, while it costs nothing visible
     }
+    if (room > 0 && Number.isFinite(room)) { far.at = now; far.y = y; far.room = room; far.h = H; }
     // Nothing on screen: skip the pass.
     pass.enabled = any;
   }

@@ -69,6 +69,7 @@ export function setRailContext(ctx, { delay = 0 } = {}) {
   // The dots are built after the cursor wired the page: give them its hover (the shape and magnet).
   window.__refreshCursorTargets?.(rail.dots);
   rail.active = -1;
+  rail.y = NaN;
 
   if (rail.ro) rail.ro.disconnect();
   rail.ro = null;
@@ -114,6 +115,8 @@ if (typeof window !== 'undefined') window.__siteRail = { hold: holdRail, release
 function measure() {
   if (!rail || !rail.ctx) return;
   rail.tops = rail.ctx.items.map((it) => (it.el && it.el.isConnected ? rail.ctx.topOf(it.el) : null));
+  rail.max = Math.max(1, rail.ctx.getMax());
+  rail.y = NaN; // drawn again on the next frame
   // Gaps in the hairlines behind the label and the dots, so they read as cut-outs on any background.
   rail.root.style.setProperty('--rail-label-h', `${rail.label.offsetHeight}px`);
   rail.root.style.setProperty('--rail-dots-h', `${rail.dots.offsetHeight}px`);
@@ -124,8 +127,11 @@ function frame() {
   const ctx = rail.ctx;
   if (!ctx || document.hidden) return;
   const y = ctx.getScroll();
-  const max = Math.max(1, ctx.getMax());
-  rail.progress.style.transform = `scaleY(${Math.min(1, Math.max(0, y / max))})`;
+  // At rest there is nothing to move. (The length is measured with the sections' places, not here: read from layout
+  // every frame, among other scripts' changes, it made the browser lay the page out again mid-frame.)
+  if (y === rail.y && rail.max === rail.yMax) return;
+  rail.y = y; rail.yMax = rail.max;
+  rail.progress.style.transform = `scaleY(${Math.min(1, Math.max(0, y / (rail.max || 1)))})`;
   const line = y + window.innerHeight * 0.4;
   let active = 0;
   rail.tops.forEach((t, i) => { if (typeof t === 'number' && t <= line) active = i; });

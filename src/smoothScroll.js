@@ -25,6 +25,13 @@ class SmoothScroll {
     this.keysPressed = new Set();
     this.keyScrollSpeed = 0;
     this.keyScrollRafId = null;
+    // The furthest the page scrolls, kept until something changes it: reading it from layout on every wheel event
+    // made the browser lay the page out in the middle of a scroll.
+    this._max = null;
+    this._written = null;   // where the page was last put
+    this._barAt = -1;       // where the scrollbar's thumb was last put
+    this._jump = 0;         // the programmatic scroll under way (scrollTo, animateScrollTo)
+    this._loop = () => this.onScroll();
     this.init();
   }
 
@@ -81,14 +88,29 @@ class SmoothScroll {
     if (y == null) return;
 
     // Clamp to max scroll so we don't overshoot if content height changed.
-    const maxScroll = this.content ? Math.max(0, this.content.scrollHeight - window.innerHeight) : 0;
-    y = Math.max(0, Math.min(y, maxScroll));
+    y = Math.max(0, Math.min(y, this.maxScroll()));
 
     this.scrollTarget = y;
     this.scrollCurrent = y;
 
     if (this.scrollbarContainer) this.scrollbarContainer.scrollTop = y;
     if (this.content) this.content.style.transform = `translate3d(0, -${Math.round(y * 100) / 100}px, 0)`;
+  }
+
+  /** The furthest the page scrolls. */
+  maxScroll() {
+    if (!this.content) return 0;
+    if (this._max === null) this._max = Math.max(0, this.content.scrollHeight - window.innerHeight);
+    return this._max;
+  }
+
+  clampTarget() {
+    this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, this.maxScroll()));
+  }
+
+  /** A wheel, key, touch or drag takes over from a jump under way (a nav link's, the side strip's). */
+  cancelJump() {
+    this._jump++;
   }
 
   detectTouchDevice() {
@@ -119,6 +141,9 @@ class SmoothScroll {
 
       // Native scrolling: just keep scrollCurrent in step for modules that read it.
       window.addEventListener('scroll', () => { this.scrollCurrent = window.scrollY || 0; }, { passive: true });
+
+      // A finger on the page takes over from a jump under way.
+      for (const type of ['touchstart', 'wheel']) window.addEventListener(type, () => this.cancelJump(), { passive: true });
 
       // Handle anchor links smoothly
       this.setupAnchorLinks();
@@ -180,6 +205,7 @@ class SmoothScroll {
     this.isScrollbarScrolling = false;
     this.scrollbarContainer.addEventListener('mousedown', () => {
       this.isScrollbarScrolling = true;
+      this.cancelJump();
     }, { passive: true });
     
     document.addEventListener('mouseup', () => {
@@ -189,7 +215,7 @@ class SmoothScroll {
     // Listen to scrollbar scroll events (for dragging the thumb)
     this.scrollbarContainer.addEventListener('scroll', (e) => {
       if (this.isScrollbarScrolling) {
-        this.scrollTarget = this.scrollbarContainer.scrollTop;
+        this.scrollTarget = this._barAt = this.scrollbarContainer.scrollTop;
       }
     }, { passive: true });
     
@@ -200,6 +226,11 @@ class SmoothScroll {
       }
     };
     
+    // The page's length changes as fonts and pictures arrive, and with the layout.
+    if ('ResizeObserver' in window) {
+      new ResizeObserver(() => { this._max = null; this.updateScrollbarHeight(); }).observe(this.content);
+    }
+
     // Listen for wheel events
   window.addEventListener('wheel', this.onWheel.bind(this), { passive: false });
     
@@ -252,11 +283,14 @@ class SmoothScroll {
     // Handle anchor links
     this.setupAnchorLinks();
     
-    // Refresh ScrollTrigger on resize
+    // (ScrollTrigger refreshes itself on a resize, once it has settled. Refreshing here as well, on every event of
+    // it, re-measured the whole page dozens of times while a window was being dragged.)
     window.addEventListener('resize', () => {
+      this._max = null;
       this.updateScrollbarHeight();
-      ScrollTrigger.refresh();
+      this.clampTarget();
     });
+    ScrollTrigger.addEventListener('refresh', () => { this._max = null; });
   }
 
   onWheel(e) {
@@ -270,11 +304,9 @@ class SmoothScroll {
     // Pinch-zoom on trackpads arrives as ctrl+wheel; it isn't a scroll.
     if (e.ctrlKey) return;
 
+    this.cancelJump();
     this.scrollTarget += wheelDeltaPx(e);
-    
-    // Clamp scroll target
-    const maxScroll = this.content.scrollHeight - window.innerHeight;
-    this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, maxScroll));
+    this.clampTarget();
   }
 
   onKeyDown(e) {
@@ -294,6 +326,7 @@ class SmoothScroll {
 
     let shouldHandle = false;
     let scrollDirection = 0;
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(key)) this.cancelJump();
 
     switch (key) {
       case 'ArrowDown':
@@ -306,12 +339,12 @@ class SmoothScroll {
         break;
       case 'PageDown':
         this.scrollTarget += window.innerHeight;
-        this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, this.content.scrollHeight - window.innerHeight));
+        this.clampTarget();
         e.preventDefault();
         return;
       case 'PageUp':
         this.scrollTarget -= window.innerHeight;
-        this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, this.content.scrollHeight - window.innerHeight));
+        this.clampTarget();
         e.preventDefault();
         return;
       case ' ': // Spacebar
@@ -320,7 +353,7 @@ class SmoothScroll {
         } else {
           this.scrollTarget -= window.innerHeight; // Shift+Space scrolls up
         }
-        this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, this.content.scrollHeight - window.innerHeight));
+        this.clampTarget();
         e.preventDefault();
         return;
       case 'Home':
@@ -328,7 +361,7 @@ class SmoothScroll {
         e.preventDefault();
         return;
       case 'End':
-        this.scrollTarget = this.content.scrollHeight - window.innerHeight;
+        this.scrollTarget = this.maxScroll();
         e.preventDefault();
         return;
       default:
@@ -338,7 +371,8 @@ class SmoothScroll {
     if (shouldHandle) {
       e.preventDefault();
       this.keysPressed.add(key);
-      this.keyScrollSpeed = scrollDirection * Math.max(30, window.innerHeight * 0.04);
+      // Per second, so a held key scrolls the page as fast on a 240 Hz screen as on a 60 Hz one.
+      this.keyScrollSpeed = scrollDirection * Math.max(30, window.innerHeight * 0.04) * 60;
       this.startKeyScrolling();
     }
   }
@@ -369,17 +403,17 @@ class SmoothScroll {
   startKeyScrolling() {
     if (this.keyScrollRafId) return; // Already scrolling
     
-    const scrollStep = () => {
+    let last = 0;
+    const scrollStep = (now) => {
       if (!this.hasActiveArrowKeys()) {
         this.stopKeyScrolling();
         return;
       }
 
-      this.scrollTarget += this.keyScrollSpeed;
-      
-      // Clamp scroll target
-      const maxScroll = this.content.scrollHeight - window.innerHeight;
-      this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, maxScroll));
+      const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+      last = now;
+      this.scrollTarget += this.keyScrollSpeed * dt;
+      this.clampTarget();
 
       this.keyScrollRafId = requestAnimationFrame(scrollStep);
     };
@@ -398,6 +432,7 @@ class SmoothScroll {
   touchLastY = 0;
 
   onTouchStart(e) {
+    this.cancelJump();
     this.touchStartY = e.touches[0].clientY;
     this.touchLastY = this.touchStartY;
   }
@@ -410,10 +445,7 @@ class SmoothScroll {
     this.touchLastY = touchY;
     
     this.scrollTarget += delta * 2;
-    
-    // Clamp scroll target
-    const maxScroll = this.content.scrollHeight - window.innerHeight;
-    this.scrollTarget = Math.max(0, Math.min(this.scrollTarget, maxScroll));
+    this.clampTarget();
   }
 
   onTouchEnd(e) {
@@ -444,22 +476,32 @@ class SmoothScroll {
     // Round to avoid sub-pixel jitter
     const rounded = Math.round(this.scrollCurrent * 100) / 100;
     
-    // Apply transform with GPU acceleration
-    this.content.style.transform = `translate3d(0, -${rounded}px, 0)`;
+    const moved = rounded !== this._written;
+
+    // The scrollbar's thumb follows (but not while it's being dragged). Setting a scroll position makes the browser
+    // lay the page out there and then, so it comes first, before anything this frame has changed the page, and only
+    // once the thumb would move by a pixel of the screen; and to the exact place as the page comes to rest.
+    if (this.scrollbarContainer && !this.isScrollbarScrolling && this._barAt !== rounded) {
+      const pixel = this.maxScroll() / Math.max(1, window.innerHeight * (window.devicePixelRatio || 1));
+      if (!moved || Math.abs(this._barAt - rounded) >= pixel) {
+        this.scrollbarContainer.scrollTop = rounded;
+        this._barAt = rounded;
+      }
+    }
+
+    if (moved) {
+      this._written = rounded;
+      this.content.style.transform = `translate3d(0, -${rounded}px, 0)`;
+    }
     // Keep the pinned enterprise column in step with the page in this same frame (else it jitters).
     window.stickyColumn?.updatePosition?.(rounded);
-    
-    // Sync scrollbar position with smooth scroll (but not when user is actively scrolling it)
-    if (this.scrollbarContainer && !this.isScrollbarScrolling && Math.abs(this.scrollbarContainer.scrollTop - rounded) > 1) {
-      this.scrollbarContainer.scrollTop = rounded;
-    }
-    
-    // Update ScrollTrigger with current scroll position
-    ScrollTrigger.update();
+
+    // (A refresh updates the triggers itself; at rest there is nothing to tell them.)
+    if (moved) ScrollTrigger.update();
     
     // Continue animation loop
     if (this.isRunning) {
-      this.rafId = requestAnimationFrame(() => this.onScroll());
+      this.rafId = requestAnimationFrame(this._loop);
     }
   }
 
@@ -494,9 +536,11 @@ class SmoothScroll {
     const start = window.scrollY;
     const distance = target - start;
     const startTime = performance.now();
+    const jump = ++this._jump; // a newer one, or the visitor's own scrolling, takes over from it
 
     const animate = (currentTime) => {
-      const elapsed = currentTime - startTime;
+      if (jump !== this._jump) return;
+      const elapsed = Math.max(0, currentTime - startTime);
       const progress = Math.min(elapsed / duration, 1);
       
       // Easing function for smooth animation (ease-in-out cubic)
@@ -554,9 +598,11 @@ class SmoothScroll {
     const start = this.scrollTarget;
     const distance = target - start;
     const startTime = performance.now();
+    const jump = ++this._jump; // a newer one, or the visitor's own scrolling, takes over from it
 
     const animate = (currentTime) => {
-      const elapsed = currentTime - startTime;
+      if (jump !== this._jump) return;
+      const elapsed = Math.max(0, currentTime - startTime);
       const progress = Math.min(elapsed / duration, 1);
       
       // Easing function for smooth animation (ease-in-out)
@@ -582,6 +628,7 @@ class SmoothScroll {
     if (this.isRunning) return;
     this.isRunning = true;
     this.lastFrameMs = 0;
+    this._written = null;
     this.onScroll();
   }
 

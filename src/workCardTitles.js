@@ -68,7 +68,8 @@ const cards = document.querySelector('.work-cards');
 if (cards && phone.matches && !calm.matches && 'IntersectionObserver' in window) {
   const seen = new IntersectionObserver((entries) => {
     entries.forEach((e) => {
-      if (!e.isIntersecting) return;
+      // (Not while the page is only passing under the loading screen: warmPaint.js.)
+      if (!e.isIntersecting || document.documentElement.classList.contains('is-warming')) return;
       e.target.classList.add('is-in');
       seen.unobserve(e.target);
     });

@@ -12,6 +12,8 @@ import { createEmbers } from './embers.js';
 import { gsap } from 'gsap';
 import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
+import { compileAhead } from './shaderWarmup.js';
+import { needsWarmPaint, warmPaint } from './warmPaint.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { createHeadExpressions } from './headExpressions.js';
 import { createHeadGroove } from './headGroove.js';
@@ -244,6 +246,9 @@ const loadingManager = new THREE.LoadingManager();
 let assetsReady = false;
 let modelReady = false;
 let startupTriggered = false;
+let finishShaders = null; // the shaders asked for early (shaderWarmup.js), made ready before the first frame
+let warmFirst = false;   // a first visit: the page's painting is warmed up before the bar's last stretch (warmPaint.js)
+let warming = false;     // ...while it is
 
 loadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
   loadBar.set('files', itemsTotal ? itemsLoaded / itemsTotal : 0);
@@ -260,16 +265,35 @@ loadingManager.onError = (url) => {
   tryStartStartupSequence();
 };
 
+/** Every shader the scene draws with, asked for at once (shaderWarmup.js). Only in the live build: in development each
+ *  is checked for errors as it is made, so asking early would only hold the logo's drawing up. */
+function compileShadersAhead() {
+  if (process.env.NODE_ENV !== 'production') return () => {};
+  return compileAhead(renderer, scene, camera, composer);
+}
+
 function tryStartStartupSequence() {
   if (startupTriggered) return;
-  if (assetsReady && modelReady) loadBar.set('ready', 1);
+  if (assetsReady && modelReady && !finishShaders) {
+    finishShaders = compileShadersAhead();
+    warmFirst = needsWarmPaint();
+    if (!warmFirst) loadBar.set('ready', 1);
+  }
   if (!assetsReady || !modelReady || !logoAnimReady) return;
   startupTriggered = true;
+  finishShaders();
+  // A first visit: the logo is drawn and resting, and the page's own painting is warmed up behind it (warmPaint.js),
+  // after the scene's first frame. The bar runs its last stretch once only easy steps of it are left.
+  const ready = () => loadBar.set('ready', 1);
+  const warmed = warmFirst && new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    warming = true;
+    warmPaint(ready).catch(() => {}).then(() => { warming = false; ready(); done(); });
+  })));
   // Once the bar is full: the scene starts rendering (see animate). Its first frame compiles the shaders, which
   // can hold a phone for a moment: let it happen while the logo and the full bar rest, then start the reveal two
   // frames later, so the reveal's first frames run smooth.
   // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
-  loadBar.whenFull.then(() => {
+  Promise.all([loadBar.whenFull, warmed]).then(() => {
     sceneText.prewarm();
     embers.prewarm();
     requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
@@ -300,6 +324,8 @@ THREE.Cache.clear();
 // rendered several times a frame (depth pass, the picture, the bloom's selection), and each new frame made
 // every skinned mesh of the head upload its skeleton again: ~17 texture uploads a frame instead of ~6.
 renderer.info.autoReset = false;
+// The live site doesn't stop to check each shader for errors, so they are built side by side (shaderWarmup.js).
+if (process.env.NODE_ENV === 'production') renderer.debug.checkShaderErrors = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.setClearColor( 0x000000, 0 ); // the default
 renderer.shadowMap.enabled = true;
@@ -769,6 +795,7 @@ function updateWashLighting(a) {
 }
 
 // Update gradient colors based on scroll progress
+const _scrolledTop = new THREE.Color();
 function updateGradientColorsForScroll(scrollProgress) {
   if (!_bgGrad || !_bgGrad.material || !_bgGrad.material.uniforms) return;
   
@@ -776,14 +803,8 @@ function updateGradientColorsForScroll(scrollProgress) {
   // Target top color when scrolled: #050505 (almost black)
   // Phones use darker values (bgTopColors)
   const [topHex, scrolledHex] = bgTopColors();
-  const originalTopColor = new THREE.Color(topHex);
-  const scrolledTopColor = new THREE.Color(scrolledHex);
-  
   // Interpolate between original and scrolled top color
-  const currentTopColor = originalTopColor.clone().lerp(scrolledTopColor, scrollProgress);
-  
-  // Update the uniform
-  _bgGrad.material.uniforms.uTopColor.value.copy(currentTopColor);
+  _bgGrad.material.uniforms.uTopColor.value.set(topHex).lerp(_scrolledTop.set(scrolledHex), scrollProgress);
 }
 
 const hemLight = new THREE.HemisphereLight( 0xabd5f7, 0x000000, 40 );
@@ -1006,8 +1027,9 @@ function updateReactiveLighting() {
   // --- Aggregate bands ---
   const [b0, b1] = musicReactiveConfig.bassBins;
   const [m0, m1] = musicReactiveConfig.midBins;
-  const bass = dataArray.slice(b0, b1).reduce((a, b) => a + b, 0) / Math.max(1, (b1 - b0));
-  const mid = dataArray.slice(m0, m1).reduce((a, b) => a + b, 0) / Math.max(1, (m1 - m0));
+  const mean = (from, to) => { let sum = 0; for (let k = from; k < to; k++) sum += dataArray[k]; return sum / Math.max(1, to - from); };
+  const bass = mean(b0, b1);
+  const mid = mean(m0, m1);
   const bassNorm = Math.pow(bass / 255, 1.3); // slightly emphasize
   const midNorm = Math.pow(mid / 255, 1.15);
 
@@ -3329,6 +3351,7 @@ function _monitorRenderOcclusion() {
 }
 _monitorRenderOcclusion();
 
+const _rtSize = new THREE.Vector2();
 function animate() {
     // Skip rendering if paused for performance
     if (isAnimationPaused) {
@@ -3338,7 +3361,8 @@ function animate() {
     const delta = clock.getDelta();
   // While the loading screen covers the page, the scene isn't drawn: it can't be seen yet, and on phones its
   // frames took the main thread and the GPU from the logo's drawing, which stuttered.
-  if (!startupTriggered) {
+  // (Nor while the page's painting is warmed up, after the first frame: a weak GPU has enough to do.)
+  if (!startupTriggered || warming) {
     requestAnimationFrame(animate);
     return;
   }
@@ -3418,7 +3442,7 @@ function animate() {
   // --- Depth pass for reeded effect ---
   // Create depth RT lazily (once)
   if (!animate._depthRT) {
-    const size = renderer.getSize(new THREE.Vector2());
+    const size = renderer.getSize(_rtSize);
     animate._depthRT = new THREE.WebGLRenderTarget(size.x, size.y, {
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
@@ -3432,7 +3456,7 @@ function animate() {
   }
   // Keep depth RT in sync with size
   {
-    const size = renderer.getSize(new THREE.Vector2());
+    const size = renderer.getSize(_rtSize);
     if (animate._depthRT.width !== size.x || animate._depthRT.height !== size.y) {
       animate._depthRT.setSize(size.x, size.y);
     }
@@ -4014,6 +4038,10 @@ const WAVE_STRANDS = [
 const waveAmp = WAVE_STRANDS.map((w) => w.rest);
 const wavePhase = [0, 1.7, 3.3];
 let waveLastT = 0;
+// How often the strands are drawn (ms): at most 60 times a second with music, and 20 at rest, where they drift about a
+// pixel a second. Each drawing has the browser lay out, paint and upload the button again, so at every frame of a fast
+// screen it was work without end, scrolling or not.
+const WAVE_EVERY = { playing: 14, rest: 45 };
 
 function waveLevel(band) {
   if (!isAudioPlaying || !analyser || !dataArray) return 0;
@@ -4025,6 +4053,7 @@ function waveLevel(band) {
 function drawMusicWave(t) {
   musicWaveRaf = requestAnimationFrame(drawMusicWave);
   if (document.hidden || window.__projectOverlayOpen || !musicWaves.length) { waveLastT = t; return; }
+  if (waveLastT && t - waveLastT < (isAudioPlaying ? WAVE_EVERY.playing : WAVE_EVERY.rest)) return;
   const dt = Math.min(0.05, (t - (waveLastT || t)) / 1000);
   waveLastT = t;
   if (isAudioPlaying && analyser && dataArray) analyser.getByteFrequencyData(dataArray);

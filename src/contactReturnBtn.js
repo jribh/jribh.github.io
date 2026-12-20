@@ -82,6 +82,9 @@ class ContactReturnButton {
   }
 
   updateButtonVisibility() {
+    // It is hidden, and nothing is about to show it (which is nearly always): nothing to measure.
+    if (!this.isVisible && (this.hasBeenClicked || !window.__arrivedViaContactButton)) return;
+
     // Get scroll position
     const scrollY = window.smoothScroll?.scrollCurrent ?? window.scrollY;
 

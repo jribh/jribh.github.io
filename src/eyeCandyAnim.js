@@ -143,6 +143,17 @@ function init() {
   const START = 0.9, END = 0.5;
 
   // (Leaving through the top, it blurs away in the 3D scene: sceneText.js.)
+  // Where the words are, read from layout at most every half second: between other scripts' changes to the page,
+  // each read made the browser lay it out again in the middle of the frame.
+  let place = null;
+  const centreOf = (vh) => {
+    const now = performance.now();
+    if (!place || now - place.at > 500 || place.vh !== vh || place.w !== window.innerWidth) {
+      place = { at: now, vh, w: window.innerWidth, centre: topOf(heading) + heading.offsetHeight / 2 };
+    }
+    return place.centre;
+  };
+
   let lastY = -1, lastH = -1, lastP = -1;
   const tick = () => {
     requestAnimationFrame(tick);
@@ -154,7 +165,7 @@ function init() {
     const y = getY(), vh = window.innerHeight;
     if (y === lastY && vh === lastH) return;
     lastY = y; lastH = vh;
-    const centre = topOf(heading) + heading.offsetHeight / 2 - y;
+    const centre = centreOf(vh) - y;
     const q = clamp01((vh * START - centre) / (vh * (START - END)));
     const p = REDUCED.matches ? 1 : q;
     if (Math.abs(p - lastP) < 0.0005) return;

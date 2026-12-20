@@ -93,10 +93,51 @@ function unlockHome(y) {
 
 // ---------- Building the overlay ----------
 
-async function fetchProjectDoc(path) {
-  const res = await fetch(path, { cache: 'no-store' });
+async function fetchDoc(path, cache = 'no-store') {
+  const res = await fetch(path, { cache });
   if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
   return new DOMParser().parseFromString(await res.text(), 'text/html');
+}
+
+// A project is fetched as soon as the cursor is on its link (or a finger, or the keyboard's focus), so the
+// transition rarely waits for the network: its page, and the picture at its top.
+const AHEAD_MS = 60000; // older than this, it is fetched again
+const ahead = new Map();
+
+function fetchProjectDoc(path) {
+  const early = ahead.get(path);
+  ahead.delete(path);
+  return early && performance.now() - early.at < AHEAD_MS ? early.doc.catch(() => fetchDoc(path)) : fetchDoc(path);
+}
+
+function fetchAhead(href) {
+  if (!href || !isSameOrigin(href) || navigator.connection?.saveData) return;
+  const project = projectFor(href);
+  if (!project || project.key === openKey) return;
+  const standalone = project.key === 'nexus';
+  const path = resolvePath(standalone ? new URL(NEXUS_ENTRY, document.baseURI).href : href);
+  const had = ahead.get(path);
+  if (had && performance.now() - had.at < AHEAD_MS) return;
+  const doc = fetchDoc(path, standalone ? 'default' : 'no-store'); // the case study's frame takes it from the cache
+  ahead.set(path, { at: performance.now(), doc });
+  doc.then((d) => {
+    const base = new URL(path, window.location.href);
+    if (!standalone) {
+      const hero = d.querySelector('.project-details-hero img, .project-details-content img');
+      const src = hero && hero.getAttribute('src');
+      if (src) new Image().src = new URL(src, base).href;
+      return;
+    }
+    // The case study runs in a frame of its own, which loads these itself: they only need to be in the cache.
+    d.querySelectorAll('script[src], link[rel="stylesheet"][href], link[rel="modulepreload"][href]').forEach((n) => {
+      const url = new URL(n.getAttribute('src') || n.getAttribute('href'), base);
+      if (url.origin !== window.location.origin) return;
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.href = url.href;
+      document.head.appendChild(link);
+    });
+  }).catch(() => { ahead.delete(path); });
 }
 
 function showProjectDoc(doc, path, project) {
@@ -334,6 +375,13 @@ function init() {
       window.location.href = href;
     });
   }, true);
+
+  // On its way to being opened: fetch it now.
+  const onIntent = (e) => {
+    const a = e.target && e.target.closest && e.target.closest('a[href]');
+    if (a && a.target !== '_blank') fetchAhead(a.getAttribute('href'));
+  };
+  for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
 
   // From inside the Nexus frame: "All projects" and "Next project".
   window.addEventListener('message', (e) => {

@@ -339,6 +339,17 @@ async function initBeyondAnimation() {
 
     // Built from when the words' centre is near the bottom of the screen until the section is in place. (They
     // blur away as they leave through the top in the 3D scene, sceneText.js.)
+    // Where the words are, read from layout at most every half second: between other scripts' changes to the page,
+    // each read made the browser lay it out again in the middle of the frame.
+    let place = null;
+    const placeOf = (vh) => {
+      const now = performance.now();
+      if (!place || now - place.at > 500 || place.vh !== vh || place.w !== window.innerWidth) {
+        place = { at: now, vh, w: window.innerWidth, top: topOf(container), h: container.offsetHeight };
+      }
+      return place;
+    };
+
     let lastY = -1, lastH = -1, lastP = -1, lastReveal = false;
     const tick = () => {
       requestAnimationFrame(tick);
@@ -350,9 +361,8 @@ async function initBeyondAnimation() {
       const y = getY(), vh = window.innerHeight;
       if (y === lastY && vh === lastH) return;
       lastY = y; lastH = vh;
-      const h = container.offsetHeight;
-      const top = topOf(container) - y;
-      const centre = top + h / 2;
+      const { top, h } = placeOf(vh);
+      const centre = top - y + h / 2;
       // The drawing slows a little as it completes (a gentle logarithmic curve): the first strokes lead, the
       // rest keep pace with the scroll, and the words are whole by the time the section is in place.
       const q = clamp01((vh * 0.98 - centre) / (vh * 0.52));
