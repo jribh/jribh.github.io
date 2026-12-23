@@ -4915,19 +4915,23 @@ html.theme-light-foot .contact-return-icon,
 html.theme-light-foot .contact-email-icon,
 html.theme-light-foot .contact-copy-icon,
 html.theme-light-foot .contact-form-submit-icon { filter: brightness(0); }
-/* The form: soft slate fills in place of the outlines (fields and the send button), a brown edge on focus. */
+/* The form stands over the head, so it needs edges of its own: nearly solid ivory fields with an ink outline (3:1 or more
+   against whatever is behind), a brown one on focus, and a solid send button. Faint tints alone were lost against the face. */
 html.theme-light-foot .contact-form-input {
-    background: rgb(var(--light-slate) / 0.08);
-    border-color: transparent;
+    background: rgb(250 246 240 / 0.8);
+    border-color: rgb(22 22 24 / 0.62);
     transition: border-color 0.2s ease, background-color 0.2s ease;
 }
-html.theme-light-foot .contact-form-input:hover { background: rgb(var(--light-slate) / 0.11); border-color: transparent; }
-html.theme-light-foot .contact-form-input:focus { background: rgb(var(--light-slate) / 0.12); border-color: rgb(107 78 82 / 0.5); }
-html.theme-light-foot .contact-form-input::placeholder { color: rgb(22 22 24 / 0.4); }
-html.theme-light-foot .contact-form-submit { background: rgb(var(--light-slate) / 0.14); }
+html.theme-light-foot .contact-form-input:hover { background: rgb(250 246 240 / 0.9); border-color: #161618; }
+html.theme-light-foot .contact-form-input:focus { background: #FAF6F0; border-color: var(--light-accent-deep); box-shadow: 0 0 0 1px var(--light-accent-deep); }
+html.theme-light-foot .contact-form-input::placeholder { color: rgb(22 22 24 / 0.6); opacity: 1; }
+html.theme-light-foot .contact-form-submit { background: var(--light-slate-deep); color: #F4EFE8; }
+html.theme-light-foot .contact-form-submit .contact-form-submit-icon { filter: brightness(0) invert(1); }
 html.theme-light-foot .contact-form-submit.button--stroke:after { border-color: transparent; }
-/* The send button's hover fill: a deep slate with ivory type, where the dark page has white with black type. */
+/* The buttons' hover fill: a deep slate with ivory type, where the dark page has white with black type; the send button is
+   that slate already, so it fills with ink. */
 html.theme-light-foot .button__flair:before { background-color: var(--light-slate-deep); }
+html.theme-light-foot .contact-form-submit .button__flair:before { background-color: #161618; }
 html.theme-light-foot .button.is-on-white .button__label { color: #F4EFE8; }
 html.theme-light-foot .button.is-on-white .contact-form-submit-icon { filter: brightness(0) invert(1); }
 html.theme-light-foot .form-message--success { color: rgb(21 110 52); background: rgba(34, 197, 94, 0.1); }
