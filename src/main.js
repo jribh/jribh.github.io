@@ -3913,6 +3913,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
         passes: [_reedPass, _bottomBlurPass, _bottomBandPass, sceneText.pass, embers.pass, eyeLasers.pass],
         hide: [_bottomCover, _lightFog, embers.backMesh],
         room: () => _bgGrad,
+        fitBrush: typeof fitBrush === 'function' ? fitBrush : null, // (brushedMetal.js: the grooves' spacing)
         setEyes: (k) => { for (const m of eyeMeshes) if (m.material?.emissiveIntensity !== undefined) m.material.emissiveIntensity = baseEyeIntensity * k; },
         // light: 0 dark, 1 light; irid: the iridescent light's radius (screen heights; 0 none, 9 all of it); dawn: Contact's edge.
         theme: ({ light = 0, irid = 0, sunY = 0.45, lag = 1, dawn = -10, shift = 0 }) => {
