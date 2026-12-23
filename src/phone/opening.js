@@ -6,6 +6,7 @@
 // transforms; when the page is still, nothing runs.
 import wakeUrl from '../assets/phone/wake.film';
 import blinkUrl from '../assets/phone/blink.film';
+import asideUrl from '../assets/phone/aside.film';
 import turnUrl from '../assets/phone/turn.film';
 import { Reel, drawPicture } from './film.js';
 import { sunAt } from './path.js';
@@ -13,16 +14,18 @@ import { clamp01, smooth, follow, setStyle } from './motion.js';
 
 const FILM_END = 0.93;      // where in the scroll the film ends; the rest is the glass closing
 const WAKE = 1500;          // ms: the eyes open, and the glass draws off
+const PROFILE = 0.3;        // where in the film the head is in profile, before the sun
+const REACH = 0.62;         // of the screen's width: a thumb's way from the front to the side
 const BLINK_EVERY = [4500, 9000];
 
 export function opening(root, { reduced }) {
   const $ = (s) => root.querySelector(s);
   const stage = $('.ph-open__stage'), head = $('.ph-open__head'), film = $('.ph-open__film'), sky = $('.ph-open__sky');
-  const ctx = film.getContext('2d'), air = sky.getContext('2d', { alpha: false });
+  const ctx = film.getContext('2d'), skyAir = sky.getContext('2d', { alpha: false });
   const words = $('.ph-open__words'), eye = $('.ph-open__eye'), beyond = $('.ph-open__beyond'), tagline = $('.ph-open__tagline');
   const intro = $('.ph-open__intro'), logo = $('.ph-open__logo'), turnWords = $('.ph-open__turn'), some = $('.ph-open__some');
   const embers = $('.ph-open__embers'), floor = $('.ph-open__floor');
-  const turn = new Reel(turnUrl), wake = new Reel(wakeUrl), blink = new Reel(blinkUrl);
+  const turn = new Reel(turnUrl), wake = new Reel(wakeUrl), blink = new Reel(blinkUrl), aside = new Reel(asideUrl);
 
   let W = 0, H = 0, headH = 0, headX = 0, headFoot = 0, dpr = 1;
   function measure() {
@@ -36,7 +39,16 @@ export function opening(root, { reduced }) {
 
   // ---- the sun
   let drawnSky = '';
-  function drawSky(t) {
+  /**
+   * Draws the sun once out of sight, while the opening still holds still: the first time a kind of paint is used the browser
+   * builds a GPU program for it, which held the first swipe still for a sixth of a second.
+   */
+  function warmSky() {
+    const c = document.createElement('canvas'); c.width = sky.width; c.height = sky.height;
+    drawnSky = ''; drawSky(0.45, c.getContext('2d', { alpha: false })); drawnSky = '';
+    return createImageBitmap(c).then((pic) => pic.close(), () => {});
+  }
+  function drawSky(t, air = skyAir) {
     const { r, y, gone } = sunAt(t);
     const key = r <= 0 ? 'night' : r > 1.2 && gone <= 0 ? 'day' : `${r.toFixed(4)} ${y.toFixed(4)}`;
     if (key === drawnSky) return;
@@ -71,6 +83,11 @@ export function opening(root, { reduced }) {
       const b = [0, 1, 2, 2, 1, 0][Math.floor((now - blinkAt) / 42)];
       if (b === undefined) nextBlink(now); else { pic = blink.seek(b); name = 'b' + b; }
     }
+    if (!pic && Math.abs(hand.x) > 0.004) {
+      // Turned by hand: from where the scroll has it, on into the turn one way, or the other way from the front.
+      if (hand.x > 0 && turn.count) { const i = Math.round(at + hand.x * (PROFILE * turn.count - at)); pic = turn.seek(i); name = 't' + i; }
+      else if (hand.x < 0 && p < 0.06 && aside.count) { const i = Math.round(-hand.x * (aside.count - 1)); pic = aside.seek(i); name = 'a' + i; }
+    }
     if (!pic && turn.count) { const i = Math.round(at); pic = turn.seek(i); name = 't' + i; }
     if (!pic && wake.count) { pic = wake.seek(wake.count - 1); name = 'w'; }
     if (!pic) return;
@@ -84,6 +101,26 @@ export function opening(root, { reduced }) {
     head.classList.add('is-playing');
   }
   const nextBlink = (now) => { blinkAt = now + BLINK_EVERY[0] + Math.random() * (BLINK_EVERY[1] - BLINK_EVERY[0]); clearTimeout(nextBlink.t); nextBlink.t = setTimeout(() => scroll.poke(), blinkAt - now + 5); };
+
+  // ---- the thumb: sideways over the head turns it, and it swings back when let go. Up and down stays the page's own scroll.
+  const hand = { x: 0, v: 0, to: 0, held: false, from: 0 };
+  stage.addEventListener('pointerdown', (e) => { if (scroll.at < 0.16 && woken >= 1 && !e.target.closest('a')) { hand.held = true; hand.from = e.clientX - hand.x * W * REACH; } });
+  stage.addEventListener('pointermove', (e) => {
+    if (!hand.held) return;
+    const x = (e.clientX - hand.from) / (W * REACH);
+    hand.to = Math.max(-1, Math.min(1, x)); scroll.poke();
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) stage.addEventListener(type, () => { if (hand.held) { hand.held = false; hand.to = 0; scroll.poke(); } });
+  let handAt = 0;
+  function stepHand(now) {
+    const dt = Math.min(0.032, (now - handAt) / 1000 || 0.016); handAt = now;
+    if (hand.x === hand.to && !hand.v) return false;
+    const w = hand.held ? 26 : 9, z = hand.held ? 1 : 0.62; // closely under the thumb; loosely, with a small overswing, after
+    hand.v += (w * w * (hand.to - hand.x) - 2 * z * w * hand.v) * dt;
+    hand.x += hand.v * dt;
+    if (Math.abs(hand.to - hand.x) < 0.002 && Math.abs(hand.v) < 0.02) { hand.x = hand.to; hand.v = 0; }
+    return hand.x !== hand.to || hand.v !== 0;
+  }
 
   // ---- the words
   const show = (el, o, y = 0) => { setStyle(el, 'opacity', o.toFixed(3)); setStyle(el, 'transform', `translate3d(0, ${y.toFixed(1)}px, 0)`); };
@@ -104,17 +141,19 @@ export function opening(root, { reduced }) {
 
   function draw(p, now) {
     if (woken < 1 && wokenAt) woken = clamp01((now - wokenAt) / WAKE);
+    const turning = stepHand(now);
     drawSky(clamp01(p / FILM_END));
     drawHead(p, now);
     setWords(p);
-    return (woken < 1 && wokenAt > 0) || (now >= blinkAt && p < 0.02); // still moving by itself
+    return turning || (woken < 1 && wokenAt > 0) || (now >= blinkAt && p < 0.02); // still moving by itself
   }
 
   measure();
   const scroll = follow(root, { draw, resize: measure, still: reduced });
-  for (const r of [turn, wake, blink]) r.onframe = () => scroll.poke();
+  for (const r of [turn, wake, blink, aside]) r.onframe = () => scroll.poke();
   if (reduced) { turn.load(); return scroll; }
+  warmSky();
   wake.load().then(() => { wokenAt = performance.now() + 150; scroll.poke(); nextBlink(performance.now() + WAKE); });
-  turn.load().then(() => blink.load());
+  turn.load().then(() => blink.load()).then(() => aside.load());
   return scroll;
 }

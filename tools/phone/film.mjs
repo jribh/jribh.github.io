@@ -39,6 +39,8 @@ const REELS = {
       return { yaw: yaw(t), right: right(t), up: up(t), wind: 5.5 * t, time: 4 * t, irid, sunY: y, lag: 1 - clamp01(gone / 0.12), shift: gone, lamp: [-0.5 + 0.9 * t, 0.8] };
     },
   },
+  // The other way from the front, for a thumb that turns the head (opening.js); the turn's first frames are the one way.
+  aside: { count: 13, at: (t) => ({ yaw: -58 * t, right: -7 * Math.sin(Math.PI * t), up: 3 * t, wind: 0.9 * t }) },
   // Contact: day comes up over it as it turns to face us.
   dawn: { count: 20, at: (t) => ({ yaw: -46 * (1 - t) ** 1.6, right: -6 * (1 - t), up: 3 * (1 - t), wind: 2 + 2.4 * t, dawn: -0.45 + 2 * Math.min(1, t * 1.12) }) },
 };

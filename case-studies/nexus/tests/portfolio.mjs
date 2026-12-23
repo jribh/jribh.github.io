@@ -36,18 +36,23 @@ const check = (name, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if
 
 await page.goto(`${base}/`, { waitUntil: "load" });
 await page.waitForTimeout(6000);
-const hrefs = await page.$$eval(".work-cards a.work-card-link", (as) => as.map((a) => a.getAttribute("href")));
+// Phones have a page of their own (index.htm, .ph; src/phone/).
+const cards = mobile ? ".ph-posters a.ph-poster" : ".work-cards a.work-card-link";
+const hrefs = await page.$$eval(cards, (as) => as.map((a) => a.getAttribute("href")));
 check("Nexus card is first under Case studies", hrefs[0] === "nexus/" && /^project-details-axis\.html?$/.test(hrefs[1]));
 
-const card = page.locator('a.work-card-link[href="nexus/"]');
+if (mobile) {
+  check("phones get their own page alone", await page.evaluate(() => !!document.querySelector(".ph") && !document.querySelector("#content, .work-cards")));
+  check("the page is no wider than the screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+}
+
+const card = page.locator(cards).first();
 if (mobile) {
   // Touch devices scroll natively.
-  const hideGl = await page.addStyleTag({ content: "canvas, #dark-overlay { visibility: hidden !important; }" });
   await card.evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.waitForTimeout(1200);
   const box = await card.boundingBox();
   await page.screenshot({ path: join(out, "card-mobile.png"), clip: { x: box.x, y: Math.max(0, box.y), width: box.width, height: Math.min(box.height, 800) } });
-  await hideGl.evaluate((n) => n.remove());
 } else {
   // Desktop scrolls a transformed container under a WebGL scene; photograph the card's markup on a blank
   // page that loads the site's own built stylesheets, inside the same .work-cards wrapper.
@@ -91,11 +96,7 @@ await page.waitForTimeout(4000);
 check("back link closes without reloading the home page", await page.evaluate(() => window.__sameLoad === true));
 const after = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
 if (mobile) {
-  // Touch devices scroll natively: the card should be on screen.
-  // Known, pre-existing: on touch devices the site's return-to-card scroll doesn't move for any card
-  // (the router calls window.scrollTo, but <body> is the scroll container there). Reported, not asserted.
-  const top = await page.locator('a.work-card-link[href="nexus/"]').evaluate((el) => el.getBoundingClientRect().top);
-  console.log(`note back link on touch: card is ${Math.round(top)}px from the top of the screen (same for every card)`);
+  check(`scroll position kept (${Math.round(before)} -> ${Math.round(after)})`, Math.abs(after - before) < 2);
   await page.screenshot({ path: join(out, "back-mobile.png") });
 } else {
   check(`scroll position kept (${Math.round(before)} -> ${Math.round(after)})`, Math.abs(after - before) < 2);

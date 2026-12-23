@@ -39,6 +39,10 @@ Playwright needs its browser once: `npx playwright install chromium`.
 | --- | --- |
 | `index.htm` | Home page; loads the `src/*.js` modules |
 | `project-details-*.htm` | One page per project (Parcel outputs `.html`) |
+| `src/boot.js`, `src/desktop.js` | `index.htm` holds two home pages: the phones' (`.ph`, plain markup that works without JavaScript) and the desktop's, in `<template id="desktop-page">`. A script in the head picks one (`html.is-phone`: up to 768px wide, or a phone on its side), one at the end of the body puts it in and removes the other, and `boot.js` imports that page's modules (`desktop.js`, in order, or `phone/index.js`). Tablets get the desktop page. Crossing the breakpoint reloads |
+| `src/phone/` | The phones' home page (see "Phones" below) |
+| `src/projectNav.js` | Phones: a project page's foot names the next project, large, in its colour |
+| `tools/phone/` | `film.mjs` shoots the head's film from the real scene, `pictures.mjs` makes the phones' smaller pictures |
 | `src/main.js` | Three.js scene, lighting, postprocessing, startup sequence |
 | `src/smoothScroll.js` | Custom smooth scroll and the ScrollTrigger proxy |
 | `src/scrollFeel.js` | The shared wheel glide: home page damping, project overlay, project pages, Nexus |
@@ -88,6 +92,16 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Adaptive resolution never resizes mid-scroll: a change waits until the scroll has been still for 500 ms, and nothing is measured while Work's veil is over the scene.
 - Work section: cards are compositor layers only while their reveal is part-way (`workCardsAnimation.js`), the corner shades are their own layers, and the side rail's progress bar is its own layer. Without these the browser re-rasterised cards every scroll frame. Avoid animating `clip-path`, SVG attributes or box geometry on large areas per frame.
 - Headless checks: SwiftShader frames take ~0.7 s at full resolution, and GSAP's lag smoothing then stretches the intro to minutes, so `startupActive` stays true and the scene never pauses under the veil. Call `window.__perfDebug.forceBucket(9)` after load and wait for `window.__startupDone` before measuring anything.
+
+## Phones (`src/phone/`)
+
+- No Three.js and no scroll library: native scroll, `position: sticky` stages, and one number per section (`follow()` in `motion.js`). Nothing runs while the page is still. Keep it so: the 3D scene was what made phones slow. Transitions between projects still load GSAP, when idle.
+- The head is a film: stills of the real scene with alpha, packed in `src/assets/phone/*.film` (a JSON header, then WebP frames, coarse to fine) and played by the scroll (`film.js` decodes only near the playhead). Reels: `wake` (the eyes open), `blink`, `turn` (the opening's scroll), `aside` (the thumb, other way), `dawn` (Contact).
+- After a change to the head or its light, shoot it again: dev server open, `node tools/phone/film.mjs` (`--only turn`). It drives `src/headFilm.js`, which `main.js` loads on a dev server at `?film` only. The sun behind the head is drawn by the page (`opening.js`), its light on the head is in the film; both follow `path.js`, so changing the sun's path means shooting `turn` again.
+- Layers, back to front: the sky and sun (a canvas), section 2's words, the head's film, the copy. The film's picture must never be narrower than the screen in portrait (`--head-h`), or the hair ends in a straight line.
+- Pictures come from `src/assets/phone/`, made by `tools/phone/pictures.mjs` from the desktop's; run it after changing one. The posters' drawings are pictures on purpose: as SVGs, each new gradient and stroke made Chrome build a GPU program as it scrolled in, a freeze of up to 320 ms. The sun's paints are built ahead for the same reason (`warmSky()`).
+- Projects are fetched ahead only for a finger that stays put (`projectRouter.js`): the posters are links the size of the screen, so most touches on them are scrolls.
+- Measuring: use real touch events (`Input.dispatchTouchEvent`) and check that `scrollY` changed. `Input.synthesizeScrollGesture` did nothing here and reported a perfect 60 fps for a page standing still. Use a fresh browser each run, or the GPU programs are already built.
 
 ## Style
 

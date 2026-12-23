@@ -391,7 +391,13 @@ function init() {
     const a = e.target && e.target.closest && e.target.closest('a[href]');
     if (a && a.target !== '_blank') fetchAhead(a.getAttribute('href'));
   };
-  for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
+  if (onPhonePage()) {
+    // (Its posters are links the size of the screen: most touches on them are the page being scrolled. A finger that stays put is a tap.)
+    let tap = 0;
+    document.addEventListener('pointerdown', (e) => { clearTimeout(tap); tap = setTimeout(() => onIntent(e), 80); }, { passive: true });
+    for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => clearTimeout(tap), { passive: true });
+    document.addEventListener('focusin', onIntent, { passive: true });
+  } else for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
 
   // From inside the Nexus frame: "All projects" and "Next project".
   window.addEventListener('message', (e) => {

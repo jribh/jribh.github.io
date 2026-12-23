@@ -53,14 +53,27 @@ function whereabouts(root) {
   }, { rootMargin: '0px 0px 45% 0px' }).observe(body);
 }
 
-/** Jumps from the nav: a long way in one short glide, not a crawl through every screen between. */
+/**
+ * Jumps from the nav: near by, a glide; further, one pass of the site's blinds (pageTransition.js), as between projects, not a
+ * race past everything in between. Contact is where its day has come up.
+ */
 function jumps(reduced) {
-  document.querySelector('.ph-nav').addEventListener('click', (e) => {
+  const place = (hash) => {
+    const n = document.querySelector(hash);
+    if (!n) return null;
+    const top = n.getBoundingClientRect().top + window.scrollY;
+    const dawn = n.querySelector('.ph-dawn');
+    return dawn ? top + dawn.offsetHeight - dawn.firstElementChild.offsetHeight : top;
+  };
+  document.querySelector('.ph-nav').addEventListener('click', async (e) => {
     const a = e.target.closest('a[href^="#"]');
-    const to = a && document.querySelector(a.getAttribute('href'));
-    if (!to) return;
+    const to = a && place(a.getAttribute('href'));
+    if (to === null || to === undefined) return;
     e.preventDefault();
-    window.scrollTo({ top: to.getBoundingClientRect().top + window.scrollY, behavior: reduced ? 'auto' : 'smooth' });
+    if (reduced) { window.scrollTo(0, to); return; }
+    if (Math.abs(to - window.scrollY) < window.innerHeight * 2.2) { window.scrollTo({ top: to, behavior: 'smooth' }); return; }
+    const { runPageTransition } = await import('../pageTransition.js');
+    runPageTransition({ color: '#E2311C', prepare: () => null, swap: () => { window.scrollTo(0, place(a.getAttribute('href'))); return null; } });
   });
 }
 
