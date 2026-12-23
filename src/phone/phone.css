@@ -64,8 +64,8 @@ html.is-phone body {
 .ph-open__beyond { display: block; width: 100%; height: auto; }
 .ph-open__tagline { left: var(--gutter); right: var(--gutter); bottom: calc(var(--nav) + 12px); font-size: 19px; line-height: 1.35; font-weight: 500; opacity: 0; }
 .ph-open__turn { left: var(--gutter); right: var(--gutter); bottom: calc(var(--nav) + 4px); opacity: 0; }
-.ph-open__enterprise { font: 400 21.6vw/1 var(--anton); text-transform: uppercase; color: var(--primary-main); }
-.ph-open__some { font: italic 300 12.4vw/1.1 var(--serif); letter-spacing: -0.03em; font-variation-settings: 'WONK' 0; }
+.ph-open__designer { font: 400 26.4vw/1 var(--anton); text-transform: uppercase; color: var(--primary-main); }
+.ph-open__trade { font: italic 300 12.4vw/1.1 var(--serif); letter-spacing: -0.03em; font-variation-settings: 'WONK' 0; }
 
 /* In a moment after the head, once the typeface is likely in. */
 .ph-open__name, .ph-open__role { animation: ph-in 0.7s 0.35s both cubic-bezier(0.2, 0.7, 0.2, 1); }
@@ -238,8 +238,8 @@ body.project-overlay-open .ph, body.project-overlay-open .ph-nav { visibility: h
     .ph-open__words { bottom: auto; top: 14vh; width: 60vw; }
     .ph-open__tagline { display: none; }
     .ph-open__eye { font-size: 5vw; }
-    .ph-open__enterprise { font-size: 10.6vw; }
-    .ph-open__some { font-size: 6.2vw; }
+    .ph-open__designer { font-size: 12.9vw; }
+    .ph-open__trade { font-size: 6.2vw; }
     .ph-poster__copy, .ph-poster--axis .ph-poster__copy { top: 24px; bottom: auto; width: 44vw; }
     .ph-poster { --fit: 17vw !important; }
     .ph-poster--enterprise { --fit: 10.2vw !important; }

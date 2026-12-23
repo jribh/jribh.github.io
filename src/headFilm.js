@@ -34,11 +34,8 @@ export function createHeadFilm(host) {
     chin.rotation.set(Math.PI / 2 - up * DEG, -right * DEG / 2.5, -right * DEG);
   }
 
-  /**
-   * One frame: its pose, its light and its framing; w x h px, drawn ss times as large. shown: how tall a phone shows it
-   * (CSS px), which the brushed metal's grooves are spaced for. Returns a WebP data URL.
-   */
-  function shoot(s, { w, h, ss = 3, quality = 0.75, frame, shown: tall = 562 }) {
+  /** One frame: its pose, its light and its framing; w x h px, drawn ss times as large. Returns a WebP data URL. */
+  function shoot(s, { w, h, ss = 3, quality = 0.75, frame }) {
     renderer.info.reset(); // (a new frame for three.js: the skeletons are uploaded once per frame, main.js)
     pose(s);
     const [cx, bottom, width] = frame; // world units: the frame's middle, its foot, its width
@@ -46,7 +43,6 @@ export function createHeadFilm(host) {
     camera.left = cx - width / 2; camera.right = cx + width / 2;
     camera.bottom = bottom; camera.top = bottom + width * h / w;
     camera.updateProjectionMatrix();
-    host.fitBrush?.(camera, tall);
     renderer.setPixelRatio(1);
     if (src.width !== w * ss || src.height !== h * ss) composer.setSize(w * ss, h * ss);
     U.uIridRes.value.set(w * ss, h * ss);

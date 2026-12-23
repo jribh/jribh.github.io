@@ -23,7 +23,7 @@ export function opening(root, { reduced }) {
   const stage = $('.ph-open__stage'), head = $('.ph-open__head'), film = $('.ph-open__film'), sky = $('.ph-open__sky');
   const ctx = film.getContext('2d'), skyAir = sky.getContext('2d', { alpha: false });
   const words = $('.ph-open__words'), eye = $('.ph-open__eye'), beyond = $('.ph-open__beyond'), tagline = $('.ph-open__tagline');
-  const intro = $('.ph-open__intro'), logo = $('.ph-open__logo'), turnWords = $('.ph-open__turn'), some = $('.ph-open__some');
+  const intro = $('.ph-open__intro'), logo = $('.ph-open__logo'), turnWords = $('.ph-open__turn'), trade = $('.ph-open__trade');
   const embers = $('.ph-open__embers'), floor = $('.ph-open__floor');
   const turn = new Reel(turnUrl), wake = new Reel(wakeUrl), blink = new Reel(blinkUrl), aside = new Reel(asideUrl);
 
@@ -134,7 +134,7 @@ export function opening(root, { reduced }) {
     show(tagline, smooth(0.52, 0.60, p) * (1 - smooth(0.68, 0.74, p)), 24 * (1 - smooth(0.52, 0.60, p)));
     const e = smooth(0.80, 0.89, p);
     show(turnWords, e, 48 * (1 - e));
-    show(some, smooth(0.85, 0.94, p), 0);
+    show(trade, smooth(0.85, 0.94, p), 0);
     setStyle(embers, 'opacity', String(1 - smooth(0.1, 0.3, p)));
     setStyle(floor, 'opacity', '1');
   }

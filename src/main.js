@@ -3899,6 +3899,10 @@ animate();
 // The phones' film (src/headFilm.js, tools/phone/film.mjs): on a dev server, at ?film, the scene stops once the intro is
 // over and is drawn a frame at a time, as asked for.
 if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film')) {
+  // The brushed metal (brushedMetal.js) is as fine as a desktop's pixels; a phone's head is smaller, and there it blurred
+  // into plain metal. Wider streaks for the film, their sides as steep. (The materials are made later, from these numbers.)
+  const wider = 0.55;
+  if (typeof BRUSH !== 'undefined') for (const b of Object.values(BRUSH)) if (b.rows && b.depth) { b.rows *= wider; b.depth /= wider; }
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
     await prepareIridescence();
@@ -3913,7 +3917,6 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
         passes: [_reedPass, _bottomBlurPass, _bottomBandPass, sceneText.pass, embers.pass, eyeLasers.pass],
         hide: [_bottomCover, _lightFog, embers.backMesh],
         room: () => _bgGrad,
-        fitBrush: typeof fitBrush === 'function' ? fitBrush : null, // (brushedMetal.js: the grooves' spacing)
         setEyes: (k) => { for (const m of eyeMeshes) if (m.material?.emissiveIntensity !== undefined) m.material.emissiveIntensity = baseEyeIntensity * k; },
         // light: 0 dark, 1 light; irid: the iridescent light's radius (screen heights; 0 none, 9 all of it); dawn: Contact's edge.
         theme: ({ light = 0, irid = 0, sunY = 0.45, lag = 1, dawn = -10, shift = 0 }) => {
