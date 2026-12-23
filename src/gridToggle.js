@@ -1,7 +1,7 @@
 // Grid Guides Toggle
 // Press 'G' key to toggle grid visibility
 
-document.addEventListener('DOMContentLoaded', () => {
+const start = () => {
   const gridGuides = document.querySelector('.grid-guides');
   
   if (!gridGuides) return;
@@ -21,4 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Optional: Start with guides visible
   // To start hidden, uncomment the next line:
   // gridGuides.classList.add('grid-guides--hidden');
-});
+};
+// (The page's scripts can come in after DOMContentLoaded: boot.js. Then once they are all in.)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else setTimeout(start, 0);

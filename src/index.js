@@ -281,7 +281,7 @@ function initContactButton() {
 	});
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+const start = () => {
 	initNavbar();
 	setRailContext(homeRailContext());
 	// The intro reveals the strips with the rest of the navigation (main.js calls __siteRail.release()).
@@ -296,4 +296,7 @@ document.addEventListener('DOMContentLoaded', () => {
 	setTimeout(() => {
 		updateNavbarOnScroll();
 	}, 100);
-});
+};
+// (The page's scripts can come in after DOMContentLoaded: boot.js. Then once they are all in.)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+else setTimeout(start, 0);

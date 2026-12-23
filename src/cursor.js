@@ -517,4 +517,6 @@ function isInSection1() {
 }
 
 // Initialize on DOM ready
-document.addEventListener('DOMContentLoaded', initCustomCursor);
+// (The page's scripts can come in after DOMContentLoaded: boot.js.)
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initCustomCursor);
+else setTimeout(initCustomCursor, 0);

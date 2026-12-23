@@ -3896,6 +3896,37 @@ function animate() {
 
 animate();
 
+// The phones' film (src/headFilm.js, tools/phone/film.mjs): on a dev server, at ?film, the scene stops once the intro is
+// over and is drawn a frame at a time, as asked for.
+if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film')) {
+  window.addEventListener('portfolio:startup-done', async () => {
+    const { createHeadFilm } = await import('./headFilm.js');
+    await prepareIridescence();
+    await loadLightMaps();
+    window.__headExpr?.auto(false);
+    setTimeout(() => {
+      pauseAnimation();
+      allowBreathing = allowHeadLook = false;
+      placeLightFog();
+      createHeadFilm({
+        renderer, scene, camera, composer, model: GLTFHead, mixer, chin, expressions: headExpressions, eyeLook, iridUniforms,
+        passes: [_reedPass, _bottomBlurPass, _bottomBandPass, sceneText.pass, embers.pass, eyeLasers.pass],
+        hide: [_bottomCover, _lightFog, embers.backMesh],
+        room: () => _bgGrad,
+        setEyes: (k) => { for (const m of eyeMeshes) if (m.material?.emissiveIntensity !== undefined) m.material.emissiveIntensity = baseEyeIntensity * k; },
+        // light: 0 dark, 1 light; irid: the iridescent light's radius (screen heights; 0 none, 9 all of it); dawn: Contact's edge.
+        theme: ({ light = 0, irid = 0, sunY = 0.45, lag = 1, dawn = -10, shift = 0 }) => {
+          _themeKey = '';
+          applySceneTheme(
+            { light, spread: 1, from: [0, 1], to: [0, 1], turn: 1, held: 0, dawn: { over: 1, front: dawn, on: dawn <= DAWN.low ? 0 : dawn >= DAWN.high ? 2 : 1 } },
+            { x: 0, y: sunY, r: irid, lag, shift, share: Math.min(1, irid), full: irid >= 9, none: irid <= 0 });
+          updateGrain(grainEffect, { opacity: 0 });
+        },
+      });
+    }, 1500);
+  }, { once: true });
+}
+
 // Delay helper retained for a couple of non-visual holds
 function delay(ms){ return new Promise(res=>setTimeout(res, ms)); }
 
