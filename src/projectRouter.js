@@ -11,8 +11,10 @@ import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
 import { smoothWheel } from './scrollFeel.js';
+import { nameProjectNav } from './projectNav.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
+const onPhonePage = () => document.documentElement.classList.contains('is-phone'); // (src/phone/: the window scrolls, no strips)
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
 
 let homeScroll = null;
@@ -76,7 +78,7 @@ function lockHome() {
   const ss = window.smoothScroll;
   if (ss && !ss.isTouchDevice) ss.stop();
   // Touch: the window scrolls the home page; stop it (and the browser bars moving) under the overlay.
-  if (isTouch()) document.documentElement.classList.add('home-locked');
+  if (isTouch() || onPhonePage()) document.documentElement.classList.add('home-locked');
 }
 
 function unlockHome(y) {
@@ -89,7 +91,7 @@ function unlockHome(y) {
     ss.start();
   }
   document.documentElement.classList.remove('home-locked');
-  if (isTouch() && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
+  if ((isTouch() || onPhonePage()) && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
 }
 
 // ---------- Building the overlay ----------
@@ -153,6 +155,7 @@ function showProjectDoc(doc, path, project) {
 
   const insertedHero = hero ? document.importNode(hero, true) : null;
   const insertedMain = main ? document.importNode(main, true) : null;
+  nameProjectNav(insertedMain);
   if (insertedHero) overlay.appendChild(insertedHero);
   if (insertedMain) overlay.appendChild(insertedMain);
 
@@ -286,7 +289,7 @@ function closeToHome() {
         window.__navLock = false;
         window.__cursorApi?.ensureVisible?.();
         openKey = null;
-        setRailContext(homeRailContext(), { delay: 250 });
+        setRailContext(onPhonePage() ? null : homeRailContext(), { delay: 250 });
         window.__music?.resumeAfterProject();
         return null;
       },
@@ -331,6 +334,12 @@ function scrollHomeToProject(key) {
     return;
   }
   const attempt = (tries = 120) => {
+    if (onPhonePage()) {
+      const a = document.querySelector(`.ph a[data-project="${project.key}"]`);
+      const at = a && (a.closest('.ph-slot') || a); // (a poster is sticky: its slot has its place)
+      if (at) window.scrollTo(0, at.getBoundingClientRect().top + window.scrollY - (a === at ? window.innerHeight * 0.2 : 0));
+      return;
+    }
     const ss = window.smoothScroll;
     // Built pages rewrite the links (e.g. to /project-details-axis.html), so match by project, not by text.
     const link = [...document.querySelectorAll('a.work-card-link')].find((a) => projectFor(a.getAttribute('href')) === project);

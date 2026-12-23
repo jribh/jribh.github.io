@@ -4,10 +4,12 @@ import { setRailContext, projectItems, windowContext } from './sideRail.js';
 import { projectFor } from './projects.js';
 import './backButtonScroll.js';
 import { smoothWheel } from './scrollFeel.js';
+import { nameProjectNav } from './projectNav.js';
 
 function init() {
   const main = document.querySelector('.project-details-content');
   if (!main) return;
+  nameProjectNav(main);
   const project = projectFor(window.location.href);
   const label = project ? `${project.name} · ${project.kind}` : 'Project';
   setRailContext(windowContext(label, projectItems(main)), { delay: 300 });

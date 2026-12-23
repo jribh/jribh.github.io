@@ -17,7 +17,7 @@ html.is-phone body {
     --sun: #F4391F;
     --ivory: #EFE6DA;
     --ink: #2A2430;
-    --anton: 'Anton', 'Antonio', sans-serif;
+    --anton: 'Anton', 'Antonio', Impact, 'Arial Narrow', sans-serif;
     --light: 'Antonio', 'Anton', sans-serif;
     --serif: 'Fraunces', serif;
     --nav: calc(76px + env(safe-area-inset-bottom));
@@ -37,6 +37,7 @@ html.is-phone body {
 /* ---------- 1. The opening ---------- */
 .ph-open { height: 270vh; height: 270svh; }
 .ph-open__stage {
+    touch-action: pan-y; /* (a sideways thumb turns the head: opening.js) */
     --head-h: min(144vw, 80svh); /* the film's picture, 3:4 */
     position: sticky;
     top: 0;
@@ -65,6 +66,11 @@ html.is-phone body {
 .ph-open__turn { left: var(--gutter); right: var(--gutter); bottom: calc(var(--nav) + 4px); opacity: 0; }
 .ph-open__enterprise { font: 400 21.6vw/1 var(--anton); text-transform: uppercase; color: var(--primary-main); }
 .ph-open__some { font: italic 300 12.4vw/1.1 var(--serif); letter-spacing: -0.03em; font-variation-settings: 'WONK' 0; }
+
+/* In a moment after the head, once the typeface is likely in. */
+.ph-open__name, .ph-open__role { animation: ph-in 0.7s 0.35s both cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ph-open__role { animation-delay: 0.45s; }
+@keyframes ph-in { from { opacity: 0; transform: translateY(14px); } }
 
 /* Sparks, as over the desktop's scene: nine dots the compositor moves by itself. */
 .ph-open__embers { inset: 0; }
@@ -120,7 +126,7 @@ html.is-phone body {
 .ph-poster--axis { --bg: #0E0600; --on: #FFE9CE; --fit: 55vw; }
 .ph-poster--axis .ph-poster__copy { top: auto; bottom: calc(var(--nav) + 14px); }
 .ph-poster--axis .ph-poster__art { bottom: auto; height: calc(100% - var(--nav) - 70vw - 84px); min-height: 46%; }
-.ph-poster--axis .ph-poster__art img { left: 50%; top: 56%; width: 172vw; height: auto; translate: -50% -50%; }
+.ph-poster--axis .ph-poster__art img { left: 50%; top: 56%; width: min(172vw, 88svh); height: auto; translate: -50% -50%; }
 .ph-poster--axis .ph-poster__in::after { content: ''; position: absolute; inset: 50% 0 0; background: linear-gradient(transparent, #0E0600 46%); }
 .ph-poster--enterprise { --bg: #030700; --on: #EBFFCE; --fit: 21.4vw; }
 .ph-poster--enterprise .ph-poster__art { top: calc(28px + env(safe-area-inset-top) + 34vw + 60px); }
@@ -138,6 +144,9 @@ html.is-phone body {
 .ph-tile--wide .ph-tile__title { left: var(--gutter); bottom: var(--gutter); font-size: 11vw; }
 .ph-tile--spacetime { background: linear-gradient(#14145c, #1d1d7a 45%, #0f0f45); }
 .ph-tile--spacetime img { position: absolute; }
+/* The picture through fluted glass, which draws off it as it comes up the screen (glass.js). */
+.ph-tile__glass { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ph-tile__img.is-behind { visibility: hidden; }
 .ph-tile__stars { inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ph-tile__planets { left: 0; top: 0; width: 145%; max-width: none; }
 .ph-tile__rocket { left: -8%; top: 26%; width: 118%; max-width: none; }
@@ -146,7 +155,8 @@ html.is-phone body {
 
 /* ---------- 3. About ---------- */
 .ph-about { padding: 128px var(--gutter) 0; background: #060607; }
-.ph-about__big { font: italic 300 10.4vw/1.12 var(--serif); letter-spacing: -0.025em; font-variation-settings: 'WONK' 0, 'SOFT' 0; text-wrap: pretty; }
+.ph-about__big { font: 500 8.7vw/1.17 var(--font-body); letter-spacing: -0.02em; text-wrap: pretty; }
+.ph-about__big span { opacity: 0.2; }
 .ph-about__copy { margin-top: 48px; display: grid; gap: 1.3em; font-size: 19px; line-height: 1.5; color: rgb(255 255 255 / 0.82); }
 .ph .ph-orn { display: inline-block; height: 0.78em; width: auto; margin: 0 0 0 0.35em; vertical-align: -0.04em; }
 .ph .ph-orn--dash { margin: 0 0.4em; height: 0.62em; vertical-align: 0.02em; }
@@ -199,14 +209,62 @@ html.is-phone body {
 }
 .ph-nav a { display: grid; place-items: center; height: 52px; min-width: 44px; padding: 0 14px; color: inherit; text-decoration: none; opacity: 0.72; transition: opacity 0.25s; }
 .ph-nav a.is-active, .ph-nav a:active { opacity: 1; }
-.ph-nav__home { transition: none; }
-html:not(.is-under) .ph-nav__home { display: none; } /* (the logo is at the top of the opening) */
+.ph .ph-nav__home, .ph-nav .ph-nav__home { width: 44px; min-width: 0; overflow: hidden; transition: width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), padding 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.25s; }
+html:not(.is-under) .ph-nav .ph-nav__home { width: 0; min-width: 0; padding: 0 !important; opacity: 0 !important; pointer-events: none; } /* (the logo is at the top of the opening) */
 .ph-nav__home { opacity: 1 !important; padding: 0 8px !important; }
 .is-ivory .ph-nav { color: #2A2430; background: rgb(255 250 243 / 0.78); }
 .is-ivory .ph-nav__home img { filter: brightness(0) opacity(0.8); }
 body.project-overlay-open .ph, body.project-overlay-open .ph-nav { visibility: hidden; }
 
+/* A finger down: the picture gives a little. */
+.ph-tile__img, .ph-tile__glass { transition: scale 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.ph-tile:active :is(.ph-tile__img, .ph-tile__glass) { scale: 1.035; }
+
+/* Short screens (an SE, or the browser's bars out) */
+@media (max-height: 620px) and (orientation: portrait) {
+    .ph-poster--axis { --fit: 42vw; }
+    .ph-poster--axis .ph-poster__art img { top: 44%; }
+}
+
+/* ---------- On its side: the head to the right, the words to the left ---------- */
+@media (orientation: landscape) and (max-height: 500px) {
+    .ph { --gutter: max(24px, env(safe-area-inset-left)); }
+    .ph-open__stage, .ph-dawn__stage { --head-h: 118vh; }
+    .ph-open__head, .ph-dawn__film { left: 72%; bottom: -14vh; }
+    .ph-open__floor, .ph-dawn__floor { display: none; }
+    .ph-open__logo { left: var(--gutter); margin: 0; }
+    .ph-open__intro, .ph-open__tagline, .ph-open__turn, .ph-open__words { right: auto; width: 46vw; }
+    .ph-open__name { font-size: 7.2vw; }
+    .ph-open__words { bottom: auto; top: 14vh; width: 60vw; }
+    .ph-open__tagline { display: none; }
+    .ph-open__eye { font-size: 5vw; }
+    .ph-open__enterprise { font-size: 10.6vw; }
+    .ph-open__some { font-size: 6.2vw; }
+    .ph-poster__copy, .ph-poster--axis .ph-poster__copy { top: 24px; bottom: auto; width: 44vw; }
+    .ph-poster { --fit: 17vw !important; }
+    .ph-poster--enterprise { --fit: 10.2vw !important; }
+    .ph-poster__lead { font-size: 6vw; }
+    .ph-poster--nexus .ph-poster__art img { left: 50vw; top: 24px; width: 90vw; }
+    .ph-poster--axis .ph-poster__art { left: 50%; height: 100%; }
+    .ph-poster--axis .ph-poster__art img { top: 50%; width: 66vw; }
+    .ph-poster--axis .ph-poster__in::after { display: none; }
+    .ph-poster--enterprise .ph-poster__art { top: 0; left: 40%; }
+    .ph-tiles { grid-template-columns: repeat(6, 1fr); }
+    .ph-tile { grid-column: span 2; aspect-ratio: 1; }
+    .ph-tile--spacetime, .ph-tile--tata { grid-column: span 3; }
+    .ph-tile__title, .ph-tile--wide .ph-tile__title { font-size: 4vw; }
+    .ph-heading { font-size: 9vw; }
+    .ph-about__big { font-size: 4.4vw; }
+    .ph-about__copy { max-width: 60ch; }
+    .ph-cats__heading { font-size: 7vw; }
+    .ph-cats__row img { width: 28vw; height: 35vw; }
+    .ph-dawn__talk { right: auto; bottom: 34vh; font-size: 13vw; }
+    .ph-curtains { font-size: 12vw; }
+    .ph-mail__link { font-size: 3vw; }
+}
+
 /* ---------- Reduced motion: the head stands still, the words are all there ---------- */
 @media (prefers-reduced-motion: reduce) {
     .ph-open__embers { display: none; }
+    .ph-about__big span { opacity: 1; }
 }

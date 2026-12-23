@@ -93,14 +93,14 @@ const REEDS = 17;
  * Draws a picture on the canvas, through fluted glass where there is any: each reed is a lens that squeezes a wider strip of
  * the picture into its own width. glass(x): how much, 0..1, for a reed at x (0 left .. 1 right).
  */
-export function drawPicture(ctx, pic, glass) {
+export function drawPicture(ctx, pic, glass, reeds = REEDS) {
   const { width: w, height: h } = ctx.canvas;
   ctx.clearRect(0, 0, w, h);
   if (!pic) return;
   if (!glass) { ctx.drawImage(pic, 0, 0, w, h); return; }
-  const rw = w / REEDS, k = pic.width / w;
-  for (let i = 0; i < REEDS; i++) {
-    const g = glass((i + 0.5) / REEDS);
+  const rw = w / reeds, k = pic.width / w;
+  for (let i = 0; i < reeds; i++) {
+    const g = glass((i + 0.5) / reeds);
     const x0 = Math.round(i * rw), x1 = Math.round((i + 1) * rw);
     if (g <= 0.001) { ctx.drawImage(pic, x0 * k, 0, (x1 - x0) * k, pic.height, x0, 0, x1 - x0, h); continue; }
     // Two halves, so the lens bends more toward the reed's edges than in its middle.

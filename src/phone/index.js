@@ -1,6 +1,8 @@
 // The phones' page (index.htm, .ph): native scroll, no 3D scene, no animation library. Each part of it looks after itself.
 import { opening } from './opening.js';
 import { work } from './work.js';
+import { glass } from './glass.js';
+import { about } from './about.js';
 import { contact } from './contact.js';
 import { clamp01, setStyle } from './motion.js';
 
@@ -66,6 +68,7 @@ const root = document.querySelector('.ph');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 opening(root.querySelector('.ph-open'), { reduced });
 work(root.querySelector('.ph-work'), { reduced });
+if (!reduced) { glass(root); about(root); }
 contact(root.querySelector('.ph-contact'), { reduced });
 cats(root.querySelector('.ph-cats'));
 whereabouts(root);

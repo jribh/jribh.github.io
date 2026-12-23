@@ -24,9 +24,11 @@ export function opening(root, { reduced }) {
   const embers = $('.ph-open__embers'), floor = $('.ph-open__floor');
   const turn = new Reel(turnUrl), wake = new Reel(wakeUrl), blink = new Reel(blinkUrl);
 
-  let W = 0, H = 0, headH = 0, dpr = 1;
+  let W = 0, H = 0, headH = 0, headX = 0, headFoot = 0, dpr = 1;
   function measure() {
     W = stage.clientWidth; H = stage.clientHeight; headH = head.clientHeight;
+    const box = head.getBoundingClientRect(), about = stage.getBoundingClientRect();
+    headX = box.left - about.left + box.width / 2; headFoot = about.bottom - box.bottom; // (to one side, and lower, in landscape)
     dpr = Math.min(1.5, window.devicePixelRatio || 1); // (a soft gradient and a disc)
     sky.width = Math.round(W * dpr); sky.height = Math.round(H * dpr);
     drawnSky = '';
@@ -47,7 +49,8 @@ export function opening(root, { reduced }) {
     glow.addColorStop(0, 'rgba(126,20,14,0.62)'); glow.addColorStop(0.5, 'rgba(70,12,16,0.30)'); glow.addColorStop(1, 'rgba(20,6,14,0)');
     air.fillStyle = glow; air.fillRect(0, 0, w, h);
     if (r <= 0) return;
-    const cx = w / 2, cy = h - y * k, R = r * k;
+    const cx = headX * dpr, cy = h - headFoot * dpr - y * k;
+    const R = r * k * (r > 0.34 ? 1 + 1.6 * smooth(0.34, 1.25, r) * Math.max(0, w / k - 1) : 1); // (a wide screen takes a wider sun)
     const corona = air.createRadialGradient(cx, cy, R, cx, cy, R + 0.22 * k);
     corona.addColorStop(0, 'rgba(255,72,30,0.55)'); corona.addColorStop(0.35, 'rgba(255,60,24,0.18)'); corona.addColorStop(1, 'rgba(255,50,20,0)');
     air.fillStyle = corona; air.fillRect(0, 0, w, h);
