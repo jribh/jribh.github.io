@@ -20,6 +20,12 @@ import lidsUrl from '../assets/phone/head-lids.webp';
 import wideUrl from '../assets/phone/head-wide.webp';
 import unlitUrl from '../assets/phone/head-unlit.webp';
 import unlitWideUrl from '../assets/phone/head-unlit-wide.webp';
+import unlitDownUrl from '../assets/phone/head-unlit-down.webp';
+import unlitDownWideUrl from '../assets/phone/head-unlit-down-wide.webp';
+import riseUrl from '../assets/phone/head-rise.mp4';
+import rise264Url from '../assets/phone/head-rise-h264.mp4';
+import riseWideUrl from '../assets/phone/head-rise-wide.mp4';
+import riseWide264Url from '../assets/phone/head-rise-wide-h264.mp4';
 import roomsUrl from '../assets/phone/rooms.webp';
 import META from '../assets/phone/head.json';
 import { reededParams as GLASS, computeFluteWidthPx, pebblePixels } from '../effects/glassGLSL.js';
@@ -46,6 +52,7 @@ const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
 const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
 const EASE = 0.06, BEHIND = 0.3;
+const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up
 // Pixels per CSS pixel. The first that keeps up is kept: a phone that can't hold SLOW ms a frame while scrolling takes the next.
 const DENSITIES = [2, 1.6, 1.25], SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 
@@ -132,13 +139,18 @@ export function createScene({ canvas, reduced = false }) {
   }
 
   // ---- the footage
-  const video = document.createElement('video');
+  const reel = () => {
+    const v = document.createElement('video');
+    Object.assign(v, { muted: true, playsInline: true, preload: 'auto', disableRemotePlayback: true });
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.setAttribute('aria-hidden', 'true'); v.tabIndex = -1;
+    v.className = 'phone-film';
+    return v;
+  };
+  const video = reel();
+  video.loop = true;
+  const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
   let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
-  Object.assign(video, { muted: true, loop: true, playsInline: true, preload: 'auto', disableRemotePlayback: true });
-  video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
-  video.className = 'phone-film';
   function load() {
-    const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
     video.src = hevc ? filmUrl : film264Url;
     if (hevc) video.addEventListener('error', () => { video.src = film264Url; if (wanted) play(); }, { once: true });
     document.body.append(video);
@@ -160,9 +172,71 @@ export function createScene({ canvas, reduced = false }) {
     if (reduced || !S.upright || !video.paused) return;
     video.play().then(() => { playing = true; nextFrame(); }, () => {}); // (Low Power Mode refuses: the still picture stays, until a tap)
   }
+  /** Has a film ready to go at once: plays it up to its first frame and holds it there. Fails where it may not play by itself (Low Power Mode). */
+  async function prime(v) {
+    await v.play();
+    await new Promise((there) => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(there); else there(); });
+    v.pause();
+  }
+
+  // ---- the intro's film: as the lights come on the head comes up from looking down and opens its eyes, as desktop's does
+  // (tools/phone/film.mjs RISE). It has the loop's own sheet, so it is simply shown in the loop's place, which starts beside
+  // it, from the second it leads into, and takes over at its end. (On its side: the still picture does.)
+  let rise = null; // { v, fresh, running, over }
+  async function findRise() {
+    const v = reel();
+    const go = (url) => { v.src = url; return prime(v); };
+    document.body.append(v);
+    try {
+      if (hevc) await go(S.upright ? riseUrl : riseWideUrl).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(S.upright ? rise264Url : riseWide264Url); });
+      else await go(S.upright ? rise264Url : riseWide264Url);
+      return v;
+    } catch { v.remove(); return null; }
+  }
+  /** Whether its frame really reaches the picture: the middle of its depth, which is the face. */
+  function reaches(v) {
+    if (v.videoWidth < META.w) return false; // (WebKit on Windows: see draw)
+    upload(gl, tex.film, v);
+    const fb = gl.createFramebuffer(), px = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex.film, 0);
+    gl.readPixels(Math.round(0.75 * v.videoWidth), Math.round(0.6 * v.videoHeight), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    return px[0] > 40;
+  }
+  function takeRise(v) {
+    if (!reaches(v)) { v.remove(); showStill(); return; }
+    rise = { v, fresh: false, running: false, over: false };
+    if (!S.upright) return;
+    // (The loop waits at the place where it takes over; a tap may not have come yet, and then it does without.)
+    const wait = () => { video.currentTime = META.rise.from; prime(video).then(() => { if (wanted) play(); }, () => {}); };
+    if (video.readyState) wait(); else video.addEventListener('loadedmetadata', wait, { once: true });
+  }
+  function startRise() {
+    if (!rise || rise.running) return;
+    rise.running = true;
+    runRise();
+  }
+  function runRise() {
+    const r = rise, { from, lead, lasts } = META.rise;
+    const next = () => { if (rise !== r || r.v.ended) return; if (r.v.requestVideoFrameCallback) r.v.requestVideoFrameCallback(frame); else requestAnimationFrame(() => frame()); };
+    const frame = (_, meta) => {
+      if (rise !== r) return;
+      const t = (meta ? meta.mediaTime : r.v.currentTime) - lead;
+      r.fresh = true;
+      if (S.upright && t >= Math.min(0.5, video.currentTime - from) - 0.02) play();
+      if (t >= lasts - 0.01) { r.over = true; if (!S.upright) showStill(); }
+      kick();
+      next();
+    };
+    r.v.play().then(next, () => { if (rise === r) { endRise(); play(); } });
+  }
+  function endRise() { if (rise) { rise.v.pause(); rise.v.remove(); rise = null; } }
+
   const rest = () => { wanted = false; if (!video.paused) video.pause(); };
   for (const type of ['touchend', 'click']) window.addEventListener(type, () => { if (wanted && video.paused) play(); }, { passive: true });
-  function showStill() { upload(gl, tex.film, S.upright ? pictures.first : pictures.wide); playing = false; }
+  function showStill() { endRise(); upload(gl, tex.film, S.upright ? pictures.first : pictures.wide); playing = false; }
 
   // ---- the words
   let words = null, talk = null, wordsAt = -1e9;
@@ -222,10 +296,10 @@ export function createScene({ canvas, reduced = false }) {
     if (gone || hidden) {
       if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
       covered = true;
-      if (state.lit >= 1) rest();
+      if (state.lit >= 1) { endRise(); rest(); }
       return;
     }
-    if (covered || !wanted) { covered = false; if (state.lit > 0 || state.lid < 0) play(); }
+    if (covered || !wanted) { covered = false; if (!rise && (state.lit > 0 || state.lid < 0)) play(); }
 
     // ---- the picture's frame: the scene's units on the canvas
     const p = progressForScroll(y, L, vh);
@@ -248,7 +322,8 @@ export function createScene({ canvas, reduced = false }) {
 
     // ---- 1. the room and the head
     // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
-    if (fresh && playing && video.readyState >= 2 && video.videoWidth >= META.w) { upload(gl, tex.film, video); fresh = false; }
+    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, tex.film, video); fresh = false; }
+    if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; }
     composed.size(canvas.width, canvas.height);
     composed.into();
     parts.compose.use({
@@ -407,7 +482,7 @@ export function createScene({ canvas, reduced = false }) {
   window.addEventListener('scroll', kick, { passive: true });
   onVeilUpdate(kick);
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); else { last = 0; covered = true; kick(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
   window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (away) rest(); else { last = 0; covered = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); build(); kick(); });
@@ -417,12 +492,19 @@ export function createScene({ canvas, reduced = false }) {
   measure(true);
   ask();
   const ready = (async () => {
-    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitUrl : unlitWideUrl };
+    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitDownUrl : unlitDownWideUrl };
     load();
+    const upright = S.upright, found = reduced ? Promise.resolve(null) : findRise();
     await Promise.all(Object.entries(names).filter(([k]) => k !== 'wide' || !S.upright).map(async ([k, url]) => { pictures[k] = await picture(url); }));
     if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
     readRooms(pictures.rooms);
     build();
+    // Without the film (it may not play, or is slow to come), the head is level from the start.
+    let late = false;
+    const v = await Promise.race([found, new Promise((r) => setTimeout(() => { late = true; r(null); }, RISE_WAIT))]);
+    if (late) found.then((it) => { it?.pause(); it?.remove(); });
+    if (v && upright === S.upright) takeRise(v); else v?.remove();
+    if (!rise && !reduced) { pictures.unlit = await picture(S.upright ? unlitUrl : unlitWideUrl); upload(gl, tex.unlit, pictures.unlit); }
     theme.ready();
   })();
 
@@ -431,6 +513,8 @@ export function createScene({ canvas, reduced = false }) {
     /** Starts drawing (the first frame at once, under the loading screen). */
     start() { open = true; draw(performance.now()); },
     play, kick,
-    get status() { return { y, page, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+    /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
+    get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
   };
 }

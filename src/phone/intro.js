@@ -1,12 +1,12 @@
 // Phones: the loading screen and the opening, as desktop has them (main.js startStartupSequence): the logo draws, the bar
 // under it fills with what the scene needs, the head stands in the dark with its eyes shut, the lights come on and it opens
-// them, and the page's navigation comes in.
+// them and comes up from looking down (a film: scene.js rise), and the page's navigation comes in.
 import { gsap } from 'gsap';
 import { createLoadBar } from '../loadProgress.js';
 import { logoAnimationComplete, logoProgress } from '../logoTestAnim.js';
 
 const DARK = 1.62;      // s in the dark before the lights (INTRO_DARK in main.js)
-const LIDS = [2, 2, 3, 4, 5, 6, -1]; // the lids' pictures as the eyes open (head-lids.webp: shut to open)
+const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as the eyes open (head-lids.webp: shut to open)
 const OPENS = 0.35;     // s they take
 const ZOOM = 1.06;
 
@@ -34,7 +34,8 @@ export function createIntro({ reduced }) {
     const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelector('.home-logo__img');
     gsap.set(links, { opacity: 0, y: 8 });
     gsap.set(logo, { opacity: 0 });
-    if (!reduced) { state.lit = 0; state.lid = LIDS[0]; state.zoom = ZOOM; }
+    const rise = scene.rise;
+    if (!reduced) { state.lit = 0; state.lid = rise ? -1 : LIDS[0]; state.zoom = ZOOM; }
     open();
     await bar.whenFull;
     // (Two frames for the first picture to be on the screen.)
@@ -46,11 +47,12 @@ export function createIntro({ reduced }) {
     tl.call(() => { screen.remove(); root.classList.remove('is-loading'); }, null, 0.8);
     const eyes = reduced ? 0.3 : DARK;
     if (!reduced) {
-      tl.call(() => scene.play(), null, eyes);
+      if (rise) tl.call(rise.start, null, eyes - rise.ahead);
+      else tl.call(() => scene.play(), null, eyes);
       tl.to(state, { lit: 1, duration: 0.45, ease: 'power1.out' }, eyes);
       const open = { t: 0 };
-      tl.to(open, { t: LIDS.length - 1, duration: OPENS, ease: 'none', onUpdate: () => { state.lid = LIDS[Math.round(open.t)]; } }, eyes);
-      tl.to(state, { zoom: 1, duration: 1.5, ease: 'power3.inOut' }, eyes + 0.275);
+      if (!rise) tl.to(open, { t: LIDS.length - 1, duration: OPENS, ease: 'none', onUpdate: () => { state.lid = LIDS[Math.round(open.t)]; } }, eyes);
+      tl.to(state, { zoom: 1, duration: 1.5, ease: 'power3.inOut' }, eyes + 0.175); // (with the head coming up)
     }
     const reveal = eyes + 1;
     tl.to(nav, { opacity: 1, visibility: 'visible', duration: 1.2, ease: 'power2.out' }, reveal);
