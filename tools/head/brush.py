@@ -7,8 +7,8 @@ export.py makes the layers afresh on every build, so they always match the geome
 Streaks run along U (lines of constant V), in units of the model (rescaled into the texture's 0-1 square, see apply()).
 
 One method for every surface, however it is shaped:
-- Surfaces: the face is cut at its creases, the hair at its UV islands (a strip of a strand each), the sweater where its
-  panels meet at more than PANEL degrees. Vertices are split there anyway, so each is laid out on its own.
+- Surfaces: the face is cut at its creases, the hair at its UV islands (a strip of a strand each), the sweater at its
+  trim's crisp lines and where its collar is sewn on (marked as a seam). Vertices are split there anyway, so each is laid out on its own.
 - A direction for every triangle (Surface.relax): the smoothest field of lines that runs along the surface's edges. Only
   the edges nearly in line with it guide it (NEAR, FAR), so a strip follows its two long sides and its end caps have no
   say; which ones those are is settled over a few rounds, from several starting directions, and the best is kept
@@ -17,8 +17,9 @@ One method for every surface, however it is shaped:
   as a panel of that shape would be brushed. A fold inside a surface (FOLD) guides it too.
 - UVs (Surface.solve): the values at the vertices whose gradients best match that field, triangle by triangle as the GPU
   interpolates them, with a cost on each bend from one triangle to the next (KINK), so the streaks don't zigzag.
-What leans which way when the edges leave a choice: the face upright, a strand along its own UVs' U, the sweater down and a
-little outward (down the collar, out over the shoulders). The nose with its nostrils, the groove under it and the lip's
+The sweater is cloth, not panels: its grain runs down the collar and straight down the body (cloth()), and along the trim
+and the narrow strip that shows behind it over the shoulders (ledges()).
+What leans which way when the edges leave a choice: the face upright, a strand along its own UVs' U, the trim down and out. The nose with its nostrils, the groove under it and the lip's
 wings are one surface that wraps round (WRAPPED): it leans upright throughout, and turns only where its edges say so.
 """
 import bpy, bmesh, math, heapq, random
@@ -27,14 +28,18 @@ import numpy as np
 LAYER = 'Brush'
 UNITS = 80.0       # model units across the layer's 0-1 square (brushedMetal.js BRUSH_UV_UNITS)
 MIRROR_X = -0.48   # the head's middle
-PANEL = 12.0       # degrees: the sweater's faces meeting flatter than this are one panel
 # Surfaces laid out by hand: their middle (from the head's middle, along Y, height), how many there are, and how.
 BY_HAND = (((4.48, -4.8, 14.7), 2, 'rings'),     # the large flat planes of the cheeks: see rings()
            ((4.58, -6.7, 16.9), 2, 'straight'),  # the wedges in front of them, under the cheekbones: straight along their length
+           ((1.96, -9.93, 22.6), 2, 'edge'),     # the lower faces of the plates on the forehead: see edge()
            ((0.0, -4.7, 10.1), 1, 'neck'))       # the front of the neck: see neck()
 DEEPER = 60.0      # where the neck's front is kept in the layer: U from here up (brushedMetal.js makes its streaks stronger: NECK)
 RINGS_FROM, RINGS_AT = 70.0, 75.0  # where rings are kept in the layer: V from here up is theirs, their middle at (AT, AT) (brushedMetal.js too)
-OUTWARD = 0.3      # how much the sweater's streaks lean outward, away from the neck, against running straight down
+OUTWARD = 0.3      # how much the sweater's trim leans outward, away from the neck, against running straight down
+STRIP = 7.5        # a sweater surface longer than this (as ROUND, LONG) is its trim, the rest is cloth
+COLLAR_FROM = 5.0  # ... but the one that lies wholly above this is the collar: its middle (Y) and radius
+COLLAR = (-0.4, 4.2)
+LEDGE = 4          # rows of faces behind the trim that show over the shoulders from the front
 
 NEAR, FAR = math.cos(math.radians(15.0)), math.cos(math.radians(42.0))  # an edge this close to the field guides it fully .. not at all
 ROUND, LONG = 5.4, 7.0   # (half the border)^2 / area: 4 for a square, 5.3 for 3:1, 7.2 for 5:1
@@ -296,6 +301,17 @@ def rings(P, T):
     return q
 
 
+def edge(P, T):
+    """The lower face of a plate on the forehead: straight streaks, parallel to its long lower edge as seen from the front.
+    (Left to its edges, they bent on their way toward the short one at its upper corner.)"""
+    s = Surface(P, T); e = P[s.bv[:, 1]] - P[s.bv[:, 0]]; e *= np.sign(e[:, :1])
+    below = np.cross(s.N[s.bt], e); mid = (P[s.bv[:, 0]] + P[s.bv[:, 1]]) / 2
+    below *= np.sign((below * (mid - s.C[s.bt])).sum(1))[:, None]  # out of the surface, across each edge
+    d = unit(e[unit(below)[:, 2] < -0.5].sum(0) * [1, 0, 1]); a = np.array([-d[2], 0, d[0]])
+    v = P @ a; g = np.linalg.norm((v[T][:, :, None] * s.G).sum(1), axis=1)
+    return P @ d, v / ((g * s.A).sum() / s.A.sum())
+
+
 def neck(P, T):
     """The front of the neck, brushed parallel to its long curved outer edges: how far each vertex is from the edge on its
     side, seen from the front. The edge is first drawn as one smooth curve, so its corners don't show in the streaks."""
@@ -308,6 +324,30 @@ def neck(P, T):
     curve = np.stack([np.polyval(k, c) + np.polyval(d, c) * (t - c), t], 1)  # (straight on past its ends)
     away = np.linalg.norm(np.stack([x, h], 1)[:, None] - curve[None], axis=2).min(1)
     return h, away * np.sign(np.interp(h, t, curve[:, 0]) - x)
+
+
+def cloth(P, T):
+    """The sweater's collar and body: (u, v) per vertex, or None for its trim and the collar's lip, long strips. The collar's grain runs down it,
+    evenly spaced round it (it wraps at the back); the body's straight down, however it swells, as seen from the front."""
+    s = Surface(P, T); x, y, h = P[:, 0] - MIRROR_X, P[:, 1], P[:, 2]
+    if h.min() > COLLAR_FROM:
+        if (s.N[:, 2] * s.A).sum() > 0.35 * s.A.sum():  # its lip: narrow planes, along them
+            return None
+        return h, COLLAR[1] * np.arctan2(x, COLLAR[0] - y)
+    if s.long > STRIP:
+        return None
+    back = 1 if (s.N[:, 1] * s.A).sum() > 0 else -1
+    return 0.8 * h - 0.6 * back * y, x
+
+
+def ledges(bm, joined):
+    """The strips of the sweater's back that show over the shoulders from the front, LEDGE rows from the trim's edge. Their
+    grain follows the shoulder, as the trim's does: straight down like the rest of the back, it crossed them like a comb."""
+    back = set(max(surfaces(bm, joined), key=len))
+    row, out = {f for f in back if not all(e.smooth for e in f.edges)}, set()
+    for _ in range(LEDGE):
+        out |= row; row = {g for f in row for e in f.edges for g in e.link_faces if g in back} - out
+    return out
 
 
 def surfaces(bm, joined):
@@ -347,7 +387,10 @@ def apply(ob=None, seed=7):
         at = lambda x, v: next(l for l in x.loops if l.vert is v)[uvl].uv
         return all((at(f, v) - at(g, v)).length < 1e-6 for v in e.verts)
     joined = {'Face': lambda e, f, g: e.smooth, 'Hair': same_uvs,
-              'Sweater': lambda e, f, g: math.degrees(e.calc_face_angle(math.pi)) < PANEL}[kind]
+              'Sweater': lambda e, f, g: e.smooth and not e.seam}[kind]
+    if kind == 'Sweater':
+        cloth_, ledge = joined, ledges(bm, joined)
+        joined = lambda e, f, g: cloth_(e, f, g) and (f in ledge) == (g in ledge)
     layouts, round_, found, torn = [], [], [], 0.0
     for faces in surfaces(bm, joined):
         tris = [t for f in faces for t in tris_of[f]]
@@ -361,7 +404,12 @@ def apply(ob=None, seed=7):
             e1, e2 = P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]
             lean = unit((e1 * b[:, 1:] - e2 * a[:, 1:]) * np.sign(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])[:, None])
         elif kind == 'Sweater':
+            down = cloth(P, T)
+            if down:
+                u, v = down; layouts.append((faces, ix, u - u.min(), v - v.min(), 0.0)); continue
             c = P[T].mean(1); lean = np.array([0.0, 0.0, -1.0]) + OUTWARD * unit((c - np.array([MIRROR_X, 0, 0])) * [1, 1, 0])
+            if P[:, 2].min() > COLLAR_FROM:  # the lip: round the collar
+                lean = unit(np.cross([0.0, 0.0, 1.0], (c - np.array([MIRROR_X, COLLAR[0], 0])) * [1, 1, 0]))
         how = None
         if kind == 'Face':
             w = np.linalg.norm(np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]), axis=1)
@@ -371,6 +419,8 @@ def apply(ob=None, seed=7):
                 found.append(how)
         if how == 'rings':
             round_.append((faces, ix, rings(P, T) + RINGS_AT)); continue
+        if how == 'edge':
+            u, v = edge(P, T); layouts.append((faces, ix, u - u.min(), v - v.min(), 0.0)); continue
         if how == 'neck':
             u, v = neck(P, T); layouts.append((faces, ix, u - u.min(), v - v.min(), DEEPER)); continue
         u, v, tear = lay_out(P, T, kind, lean, how == 'straight'); torn += tear

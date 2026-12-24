@@ -9,8 +9,8 @@ import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 // still covers everything gets them built there. They are then kept on the visitor's disk, so a later visit skips it.
 //
 // The page is passed under the loading screen at half size, a screenful at a time, with what waits to be revealed
-// showing. It only touches `translate`, `scale` and a style sheet of its own (the smooth scroll owns `transform`),
-// and puts everything back.
+// showing, and beside it small samples of what that doesn't bring up (KINDS). It only touches `translate`, `scale` and a
+// style sheet of its own (the smooth scroll owns `transform`), and puts everything back.
 
 const SCALE = 0.5;           // the shaders don't depend on the size, and half the size is half the steps
 const DWELL_MS = 60;         // a step lasts at least this, and until the frames have run evenly for a while
@@ -27,12 +27,44 @@ const STYLE = `
 html.is-warming #content ${HIDDEN} { visibility: visible !important; opacity: 0.5 !important; }
 html.is-warming #content ${HIDDEN}:not(svg *) { filter: blur(var(--warm-blur, 0)) !important; }
 html.is-warming #content [style*="clip-path"] { clip-path: inset(1% 0 0 0) !important; }
-.warm-swatches { position: fixed; left: 0; top: 0; z-index: 1; }
-.warm-swatches svg { display: block; width: 120px; height: 60px; }
-.warm-swatches svg:first-child { border-radius: 12px; overflow: hidden; }`;
+.warm-swatches { position: fixed; left: 0; top: 0; z-index: 1; width: 480px; display: flex; flex-wrap: wrap; font: 16px sans-serif; color: #fff; }
+.warm-swatches > * { display: block; width: 120px; height: 60px; }
+.warm-swatches svg:first-child { border-radius: 12px; overflow: hidden; }
+.warm-swatches .w-layer { will-change: transform, filter, opacity; }
+.warm-swatches .w-round { border-radius: 12px; overflow: hidden; }
+.warm-swatches .w-ring { border-radius: 12px; padding: 1px; background: linear-gradient(#f88, #222 50%, #aaa); -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0); mask-composite: exclude; }`;
 // The card pictures' drawn lines and shapes, which their own reveals keep at no length until they play.
 const DRAWING = `<svg viewBox="0 0 120 60"><defs><linearGradient id="warm-g"><stop stop-color="#fff"/><stop offset=".5" stop-color="#888"/><stop offset="1" stop-color="#222"/></linearGradient></defs>
 <path d="M4 50C30 4 60 60 116 8" fill="none" stroke="url(#warm-g)" stroke-width="3" stroke-linecap="round"/><path d="M4 58C30 14 60 60 116 18V58Z" fill="url(#warm-g)" opacity=".5"/><path d="M8 8L30 8L20 24Z" fill="#fff"/></svg>`;
+
+// The kinds of paint the page's passage doesn't bring up by itself: they belong to states it isn't in while it waits
+// (a reveal's blur at its real size, a glow added to the picture, the nav's ring, the cursor's inversion, ...).
+const layer = (css, inner = 'Aa', cls = '') => `<div class="w-layer ${cls}" style="${css}">${inner}</div>`;
+const KINDS = [
+  ...[0.5, 1.2, 2, 3.2, 5, 8, 12].map((r) => layer(`filter:blur(${r}px)`)),
+  ...['plus-lighter', 'difference'].flatMap((m) => [
+    layer(`mix-blend-mode:${m}`), layer(`mix-blend-mode:${m};opacity:.5`), layer(`mix-blend-mode:${m};background:#fff;border-radius:50%`),
+    layer(`mix-blend-mode:${m};opacity:.5;filter:blur(3px)`)]),
+  layer('', '', 'w-ring'), layer('opacity:.5', '', 'w-ring'),
+  layer('filter:brightness(0) saturate(100%) invert(72%) sepia(24%) saturate(1039%) hue-rotate(303deg) brightness(102%)'),
+  layer('filter:brightness(0) invert(1)'), layer('filter:drop-shadow(0 2px 22px #0006)'), layer('filter:drop-shadow(0 0 12px #fff2);opacity:.5'),
+  layer('background:radial-gradient(#f00,#a00 30%,#500 60%,#0000)', '', 'w-round'),
+  layer('background:radial-gradient(#f00,#c00 15%,#a00 30%,#800 45%,#500 60%,#300 80%,#0000)', '', 'w-round'),
+  layer('background:linear-gradient(#f00,#c00 10%,#a00 20%,#900 30%,#800 40%,#700 50%,#600 60%,#500 70%,#300 80%,#0000)'),
+  layer('opacity:.5', '<div style="height:60px;border-radius:9px;background:linear-gradient(#f00,#a00 40%,#0000)"></div>', 'w-round'),
+  layer('background:#111'), layer('rotate:3deg;background:#111;opacity:.9'),
+  `<svg viewBox="0 0 120 60"><filter id="warm-m"><feMorphology radius="3" operator="dilate"/><feGaussianBlur stdDeviation="4"/></filter><rect x="20" y="15" width="80" height="30" rx="6" fill="#fff" filter="url(#warm-m)"/></svg>`,
+].join('');
+/** Blurred words in a canvas, as section 2's are drawn for the scene (sceneText.js). */
+function drawBlurredWords() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  if (!ctx || !('filter' in ctx)) return;
+  ctx.fillStyle = '#fff'; ctx.font = '40px sans-serif';
+  [0, 0.6, 1.5, 2.5, 4, 7, 10].forEach((r, i) => { ctx.filter = r ? `blur(${r}px)` : 'none'; ctx.fillText('Eye candy', 10, 36 + i * 34); });
+  return c;
+}
 
 /** The browser and its version, if this is Chromium (the only one that gains). */
 const engine = () => {
@@ -67,7 +99,9 @@ export async function warmPaint(onCalm = () => {}) {
   const swatches = document.createElement('div');
   swatches.className = 'warm-swatches';
   swatches.setAttribute('aria-hidden', 'true');
-  swatches.innerHTML = DRAWING + DRAWING.replace(/warm-g/g, 'warm-h');
+  swatches.innerHTML = DRAWING + DRAWING.replace(/warm-g/g, 'warm-h') + KINDS;
+  const words = drawBlurredWords();
+  if (words) swatches.appendChild(words);
   // Anything that measures the page while it is moved measures it wrong: it's done again at the end.
   let measured = false;
   const onRefresh = () => { measured = true; };

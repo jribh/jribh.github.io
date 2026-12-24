@@ -1,51 +1,49 @@
-// The phones' film of the head, shot from the real scene. Phones don't draw the scene: their page (src/phone/) plays
-// these frames with the scroll. tools/phone/film.mjs opens the site at ?film on a dev server, where main.js loads
-// this once the intro is over, and asks for one frame at a time (window.__headFilm.shoot). Never in the live build.
+// The phones' footage of the head, shot from the real scene. Phones don't draw the 3D head: their page plays this in its
+// place (phone/scene.js). tools/phone/film.mjs opens the site at ?film on a dev server, where main.js loads this once the
+// intro is over, and asks for one picture at a time (window.__headFilm). Never in the live build.
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
-const PIVOT = new THREE.Vector3(-0.48, 17, 3); // the head's own axis (as the face rig's turntable)
 
 export function createHeadFilm(host) {
-  const { renderer, scene, camera, composer, model, mixer, chin, expressions, eyeLook, iridUniforms: U, theme, hide, passes, setEyes } = host;
-
-  // The head and its lights turn together on a turntable; the studio the iridescent metal mirrors stays.
-  const table = new THREE.Group();
-  const lights = scene.children.filter((o) => o.isLight && !o.isHemisphereLight), aims = lights.map((l) => l.target);
-  const riders = scene.children.filter((o) => o === model || lights.includes(o) || aims.includes(o));
-  scene.add(table);
-  for (const o of riders) table.add(o);
-
+  const { renderer, scene, camera, composer, model, mixer, chin, expressions, eyeLook, iridUniforms: U, theme, hide, passes, setEyes, breathe } = host;
   const white = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, toneMapped: false });
-  const out = document.createElement('canvas'), mask = document.createElement('canvas');
+  const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  const letters = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, THREE.RGBAFormat);
+  letters.needsUpdate = true;
+  const canvas = () => { const c = document.createElement('canvas'); return { c, x: c.getContext('2d', { willReadFrequently: true }) }; };
+  const out = canvas(), one = canvas(), two = canvas();
   const src = renderer.domElement;
-  const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
 
-  function pose({ yaw = 0, pitch = 0, right = 0, up = 0, wind = 0, blink = 0, gaze = [0, 0] }) {
-    q.setFromEuler(e.set(pitch * DEG, yaw * DEG, 0));
-    table.quaternion.copy(q);
-    table.position.copy(PIVOT).sub(v.copy(PIVOT).applyQuaternion(q));
+  window.__headExpr?.auto(false); // (no looks of its own in the pictures)
+
+  /** The head's pose. right, up: where it looks (degrees); breath: 0..1; wind: s into the hair's loop; gaze: the eyes' own; mood: headExpressions.js MOODS. */
+  function pose({ right = 0, up = 0, breath = 0, wind = 0, blink = 0, gaze = [0, 0] }, mood = null) {
     mixer.timeScale = 1;
     mixer.setTime(wind);
     expressions.rest();
-    if (blink > 0) { expressions.closeEyes(blink); for (let i = 0; i < 20; i++) expressions.update(0.05, {}); }
+    expressions.setMood(mood);
+    if (blink > 0) expressions.closeEyes(blink);
+    if (blink > 0 || mood) for (let i = 0; i < 20; i++) expressions.update(0.05, {});
     eyeLook.rest();
     if (gaze[0] || gaze[1]) for (let i = 0; i < 40; i++) eyeLook.update(0.1, { aim: { x: gaze[0], y: gaze[1] }, idle: false }, 0);
     chin.rotation.set(Math.PI / 2 - up * DEG, -right * DEG / 2.5, -right * DEG);
+    breathe(breath);
   }
 
-  /** One frame: its pose, its light and its framing; w x h px, drawn ss times as large. Returns a WebP data URL. */
-  function shoot(s, { w, h, ss = 3, quality = 0.75, frame }) {
-    renderer.info.reset(); // (a new frame for three.js: the skeletons are uploaded once per frame, main.js)
-    pose(s);
-    const [cx, bottom, width] = frame; // world units: the frame's middle, its foot, its width
-    camera.zoom = s.zoom || 1;
+  /** The camera on a frame of the scene: [its middle, its foot, its width] in the scene's units, w x h px, drawn ss times as large. */
+  function look([cx, bottom, width], w, h, ss) {
+    camera.zoom = 1;
     camera.left = cx - width / 2; camera.right = cx + width / 2;
     camera.bottom = bottom; camera.top = bottom + width * h / w;
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(1);
     if (src.width !== w * ss || src.height !== h * ss) composer.setSize(w * ss, h * ss);
     U.uIridRes.value.set(w * ss, h * ss);
+  }
+
+  /** The scene in a light (main.js theme()), without what the page adds in front of it. */
+  function light(s) {
     U.uIridHead.value.set(scene.position.x, 17, 11);
     U.uIridTime.value = s.time || 0;
     U.uIridLight.value.set(...(s.lamp || [-0.4, 0.8]));
@@ -53,33 +51,115 @@ export function createHeadFilm(host) {
     theme(s);
     renderer.toneMappingExposure = s.exposure ?? 1;
     setEyes(s.eyes ?? 1);
-
     for (const p of passes) p.enabled = false;
+  }
+  const quietly = (draw) => {
+    renderer.info.reset(); // (a new frame for three.js: the skeletons are uploaded once per frame, main.js)
     const shown = hide.filter((o) => o && o.visible);
     shown.forEach((o) => { o.visible = false; });
-    out.width = w; out.height = h; mask.width = w; mask.height = h;
-    const o = out.getContext('2d'), m = mask.getContext('2d');
-    for (const c of [o, m]) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; }
-
-    composer.render();
-    o.drawImage(src, 0, 0, w, h);
-
-    // Its outline: the same view in flat white on nothing.
+    draw();
+    shown.forEach((o) => { o.visible = true; });
+  };
+  const picture = () => quietly(() => composer.render());
+  /** The same view in one flat material, on nothing. */
+  const flat = (material) => quietly(() => {
     const room = host.room();
     room.visible = false;
     renderer.setRenderTarget(null);
-    scene.overrideMaterial = white;
+    scene.overrideMaterial = material;
     renderer.setClearColor(0x000000, 0);
     renderer.clear();
     renderer.render(scene, camera);
     scene.overrideMaterial = null;
     room.visible = true;
-    m.drawImage(src, 0, 0, w, h);
-    shown.forEach((x) => { x.visible = true; });
-    o.globalCompositeOperation = 'destination-in';
-    o.drawImage(mask, 0, 0);
-    return out.toDataURL('image/webp', quality);
+  });
+  const put = (ctx, x, y, w, h) => { ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(src, x, y, w, h); };
+
+  /** One picture cut out of its room, with alpha, as a WebP data URL (the still head, stillScene.js). */
+  function shoot(s, { w, h, ss = 3, quality = 0.75, frame }) {
+    pose(s); look(frame, w, h, ss); light(s);
+    out.c.width = one.c.width = w; out.c.height = one.c.height = h;
+    picture(); put(out.x, 0, 0, w, h);
+    flat(white); put(one.x, 0, 0, w, h);
+    out.x.globalCompositeOperation = 'destination-in';
+    out.x.drawImage(one.c, 0, 0);
+    return out.c.toDataURL('image/webp', quality);
   }
 
-  window.__headFilm = { shoot };
+  /**
+   * One frame of the loop: the same moment in every light, side by side, with what the page needs to put it back in a scene.
+   *   dark  | red
+   *   light | depth   (near[1]..near[0] from the camera as black..white, nothing: black)
+   *   clear           (half size: how much of the words behind the glass hair shows through it)
+   * lights: { dark, red, light }, each a light() spec, with the face's mood in it. Returns PNG.
+   */
+  function sheet(s, { w, h, ss = 2, frame, near, lights }) {
+    look(frame, w, h, ss);
+    out.c.width = 2 * w; out.c.height = 2 * h + h / 2;
+    out.x.fillStyle = '#000'; out.x.fillRect(0, 0, out.c.width, out.c.height);
+    const lit = (l) => { pose(s, l.mood); light(l); picture(); };
+    lit(lights.dark); put(out.x, 0, 0, w, h);
+    lit(lights.light); put(out.x, 0, h, w, h);
+    lit(lights.red); put(out.x, w, 0, w, h);
+    // The glass hair: the red picture with a white wall of letters behind it, less the one without.
+    const hw = w / 2, hh = h / 2;
+    for (const c of [one, two]) { c.c.width = hw; c.c.height = hh; }
+    put(one.x, 0, 0, hw, hh);
+    const layer = U.uTextLayer.value, on = U.uTextOn.value;
+    U.uTextLayer.value = letters; U.uTextOn.value = 1;
+    picture(); put(two.x, 0, 0, hw, hh);
+    U.uTextLayer.value = layer; U.uTextOn.value = on;
+    const a = one.x.getImageData(0, 0, hw, hh), b = two.x.getImageData(0, 0, hw, hh);
+    for (let i = 0; i < a.data.length; i += 4) {
+      const d = Math.max(0, b.data[i] - a.data[i], b.data[i + 1] - a.data[i + 1], b.data[i + 2] - a.data[i + 2]);
+      a.data[i] = a.data[i + 1] = a.data[i + 2] = d; a.data[i + 3] = 255;
+    }
+    out.x.putImageData(a, 0, 2 * h);
+    const { near: n, far: f } = camera;
+    [camera.near, camera.far] = near; camera.updateProjectionMatrix();
+    flat(depth); put(out.x, w, h, w, h);
+    camera.near = n; camera.far = f; camera.updateProjectionMatrix();
+    return out.c.toDataURL('image/png');
+  }
+
+  /**
+   * The lids closing and opening, for the page to lay over the loop's first frames when a blink suits it: one row per
+   * frame, dark | red | light, each the part box ([left, top, right, bottom] in shares of the frame) of that frame. PNG.
+   * frames: poses, each with its own blink.
+   */
+  function lids(frames, { w, h, ss = 2, frame, lights, box }) {
+    const x = Math.round(box[0] * w), y = Math.round(box[1] * h), bw = Math.round(box[2] * w) - x, bh = Math.round(box[3] * h) - y;
+    out.c.width = 3 * bw; out.c.height = frames.length * bh;
+    out.x.imageSmoothingEnabled = true; out.x.imageSmoothingQuality = 'high';
+    frames.forEach((s, row) => {
+      look(frame, w, h, ss);
+      [lights.dark, lights.red, lights.light].forEach((l, i) => {
+        pose(s, l.mood); light(l); picture();
+        out.x.drawImage(src, x * ss, y * ss, bw * ss, bh * ss, i * bw, row * bh, bw, bh);
+      });
+    });
+    pose({});
+    return out.c.toDataURL('image/png');
+  }
+
+  /** The empty room in a light, as the page's canvas frames it (left, right, top, bottom in the scene's units), w x h px. PNG. */
+  function room(s, { w, h, ss = 4 }) {
+    model.visible = false;
+    camera.zoom = 1; host.frame(); // (main.js: as this window has it)
+    renderer.setPixelRatio(1); composer.setSize(w * ss, h * ss); U.uIridRes.value.set(w * ss, h * ss);
+    light(s);
+    out.c.width = w; out.c.height = h;
+    picture(); put(out.x, 0, 0, w, h);
+    model.visible = true;
+    return out.c.toDataURL('image/png');
+  }
+
+  /** Where the eyes are in a frame, in shares of it (x from the left, y from the top). */
+  function eyes(s, { w, h, frame }) {
+    pose(s); look(frame, w, h, 1);
+    scene.updateMatrixWorld();
+    return host.eyes().map((b) => { const v = b.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; });
+  }
+
+  window.__headFilm = { shoot, sheet, lids, room, eyes };
 }

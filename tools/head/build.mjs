@@ -8,6 +8,7 @@
 //   npm run head:build                      # head_v2.blend -> src/assets/head_packed.glb
 //   npm run head:build -- --dry-run         # build and check, but leave src/assets alone
 //   npm run head:build -- --blend X --out Y
+//   npm run head:build -- --grown Sweater,Hair   # these meshes may have more vertices and triangles than the installed ones, this once
 //
 // Blender 5.1 is found at its default Windows location, or set BLENDER to its executable.
 import { spawn, spawnSync } from 'node:child_process';
@@ -70,6 +71,11 @@ const gltfpack = createRequire(import.meta.url).resolve('gltfpack/cli.js');
 // -kv keeps the brush UVs (TEXCOORD_1 of the face and hair), which no texture uses. They share the material's
 // quantization (its KHR_texture_transform) with TEXCOORD_0, which main.js applies to them.
 // So does the rounded edges' data (COLOR_0).
+// The touch model goes without the brush UVs: brushed metal is drawn on desktops only.
+const touchGltf = path.join(workTouch, 'head.gltf');
+const touchHead = JSON.parse(fs.readFileSync(touchGltf, 'utf8'));
+for (const mesh of touchHead.meshes) for (const part of mesh.primitives) delete part.attributes.TEXCOORD_1;
+fs.writeFileSync(touchGltf, JSON.stringify(touchHead));
 for (const [from, to] of [[work, packed], [workTouch, packedTouch]]) {
   run(process.execPath, [gltfpack, '-i', path.join(from, 'head.gltf'), '-o', to, '-cc', '-kn', '-kv', '-vt', '15'], 'gltfpack');
 }
@@ -88,7 +94,7 @@ const maskBytes = fs.statSync(path.join(site, 'Head_Shadowmask.png')).size;
 console.log(`shadow mask ${(maskBytes / 1000).toFixed(1)} KB`);
 
 for (const [glb, old, label] of [[packed, out, 'check'], [packedTouch, outTouch, 'check, touch devices']]) {
-  run(process.execPath, [path.join(root, 'tools/head/check.mjs'), glb, ...(fs.existsSync(old) ? [old] : [])], label);
+  run(process.execPath, [path.join(root, 'tools/head/check.mjs'), glb, ...(fs.existsSync(old) ? [old, '--grown', opt('--grown', '')] : [])], label);
 }
 if (themeFail) process.exit(1);
 

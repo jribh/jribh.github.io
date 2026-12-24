@@ -4,7 +4,12 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
+import { HeadFirstRenderPass, partOf, clearToFar, narrowBloom, QuickEdges } from './sceneDraw.js';
+import { loadPicture } from './loadPicture.js';
+import { LEVELS, createQuality, savedLevel, saveLevel } from './quality.js';
+import { isSoftware, nullContext } from './nullGL.js';
+import { createStillScene } from './stillScene.js';
+import { DITHER_GLSL, reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -25,6 +30,7 @@ import { createEyeLook } from './eyeLook.js';
 import { createIdleLife } from './idleLife.js';
 import { createScreenEdges } from './screenEdges.js';
 import { COVER, WHOLE_GLASS, ONE_COLUMN } from './layout.js';
+import { pageLayout, smooth as _smooth, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, progressForScroll, newSun, sunForScroll } from './scrollScore.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 // Touch devices load the head without the data for its rounded edges (edgeFillet.js): lighter, and as sharp as it's modelled.
@@ -51,11 +57,11 @@ let dataArray = null;
 // Startup sequence state
 let startupActive = true;
 let startupCameraZoomKilled = false; // Track if we've killed the startup camera zoom tween
-// The face rig (faceRigEditor.js, temporary): a switch at the top left with handles on the face, to try out expressions.
+// The face rig (faceRigEditor.js, temporary): a switch in the fps readout's menu, and handles on the face, to try out expressions.
 // On a dev server, and on a built site only at an address with ?rig, so visitors never see or load it. While faceRig.on,
 // the face and the head are the rig's: hold (0..1) quiets the breath, view (degrees) is the head's turn and tilt.
 const FACE_RIG = process.env.NODE_ENV !== 'production' || new URLSearchParams(window.location.search).has('rig');
-const faceRig = { on: false, hold: 0, view: { right: 0, up: 0, tilt: 0 }, update() {} };
+const faceRig = { on: false, hold: 0, view: { right: 0, up: 0, tilt: 0 }, base: { right: 0, up: 0 }, update() {}, cover() {} };
 let allowHeadLook = false;
 let allowBreathing = false; // both chin & shoulder breathing enabled together after startup
 const eyeMeshes = [];
@@ -281,6 +287,15 @@ loadingManager.onError = (url) => {
   tryStartStartupSequence();
 };
 
+/**
+ * The head is in: the pictures further down the page may have the line now, all of them, so that none is still on its
+ * way when it scrolls in. Asked for together with the head (5 MB to its 1.4), they held the opening up by seconds.
+ */
+function fetchPictures() {
+  document.documentElement.classList.remove('head-first');
+  document.querySelectorAll('#content img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
+}
+
 function tryStartStartupSequence() {
   if (startupTriggered) return;
   if (assetsReady && modelReady && !finishShaders) {
@@ -322,8 +337,16 @@ const screenEdges = createScreenEdges(theCanvas, { enabled: IS_TOUCH_DEVICE });
 // No multisampling on the canvas: everything reaches it through the post-processing chain, whose last pass is one
 // full-screen quad, so a multisampled screen buffer only cost a resolve of every pixel, every frame (SMAA does the
 // antialiasing, on the scene's own render).
+// Where there is no WebGL, or only the processor's, the head is a still picture (stillScene.js); ?scene=live and ?film draw
+// it whatever it takes (tests on machines without a graphics card).
+const SCENE_LIVE = /^(live)$/.test(new URLSearchParams(window.location.search).get('scene')) || new URLSearchParams(window.location.search).has('film');
+const _ownGL = theCanvas.getContext('webgl2', { alpha: true, depth: true, stencil: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false })
+  || theCanvas.getContext('webgl', { alpha: true, depth: true, stencil: true, antialias: false });
+const NO_SCENE = !_ownGL || (!SCENE_LIVE && isSoftware(_ownGL));
+const stillScene = createStillScene(theCanvas);
 let renderer = new THREE.WebGLRenderer({
     canvas : theCanvas,
+    context : NO_SCENE ? nullContext(theCanvas) : _ownGL,
     alpha : true,
     antialias : false
 })
@@ -346,7 +369,7 @@ const MAX_ANISOTROPY = (renderer.capabilities && typeof renderer.capabilities.ge
   ? renderer.capabilities.getMaxAnisotropy()
   : 1;
 
-const renderScene = new RenderPass(scene, camera)
+const renderScene = new HeadFirstRenderPass(scene, camera, () => [GLTFHead], () => glassHair());
 const composer = new EffectComposer(renderer)
 
 const BLOOM = 2.2;
@@ -439,7 +462,9 @@ function updateBottomCoverPlane(coverHeight){
 // Phones get a darker background: a dimmer blue top, softer glows and a fade to the page colour at the
 // top of the frame, so the CSS fade at the top edge (.screen-edge--top) isn't a sudden change.
 // Same breakpoint as that CSS: touch devices up to 768px wide.
+let _filmingPhones = false; // (the phones' footage is shot on a computer: headFilm.js)
 function useDarkPhoneBackground() {
+  if (_filmingPhones) return true;
   if (!IS_TOUCH_DEVICE) return false;
   const vw = window.visualViewport ? Math.floor(window.visualViewport.width) : window.innerWidth;
   return vw <= 768;
@@ -572,6 +597,7 @@ function createGradientBackground() {
   ${IRID_ROOM_GLSL}
 
       // Colour mixes in OKLab, so navy to wine passes through clean, even tones rather than a grey-purple dip.
+      ${DITHER_GLSL}
       vec3 toLin(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
       vec3 toSrgb(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
       vec3 toOklab(vec3 c) {
@@ -618,7 +644,7 @@ function createGradientBackground() {
             vec2 s = gl_FragCoord.xy / uIridRes;
             ic = iridRoom(vec2((s.x - 0.5) * uIridRes.x / uIridRes.y, s.y), iEdge);
           }
-          if (iw > 0.9985) { gl_FragColor = vec4(ic, 1.0); return; }
+          if (iw > 0.9985) { gl_FragColor = vec4(ic + ditherNoise(gl_FragCoord.xy), 1.0); return; }
         }
         // vUv.y is 1.0 at top and 0.0 at bottom for PlaneGeometry
         float t = 1.0 - clamp(vUv.y, 0.0, 1.0);
@@ -696,7 +722,7 @@ function createGradientBackground() {
         col *= mix(1.0, 0.18, uStartDim);
         if (iw > 0.0005) col = fromOklab(mix(toOklab(col), toOklab(ic), iw));
         col += iEdge * (1.0 - iw); // the sun's corona
-        gl_FragColor = vec4(col, 1.0);
+        gl_FragColor = vec4(col + ditherNoise(gl_FragCoord.xy), 1.0);
       }
     `,
     depthTest: true,
@@ -740,49 +766,17 @@ function positionGradientBackgroundFromFrustum() {
 // Section 2's wash on the background (see the gradient shader). It comes in with section 2's top edge, rising
 // from the bottom of the screen. It holds while section 2 rests, then leaves the same way — darkness rising from
 // the bottom — slowly, over about a screen of scroll that runs on past the moment section 3's right column starts
-// to appear (textAnimations.js reveals it when its top is 36% down the screen, 70% below 1024px wide), so the
+// to appear (textAnimations.js reveals it when its top is 50% down the screen, 70% below 1024px wide), so the
 // two overlap. Positions are fractions of the screen height from the top.
 const WASH_SOFT = 0.45;          // half-width of the wash's soft edges (the shader's uWashSoft)
 const WASH_EXIT_LEAD_VH = 0.55;  // the exit starts this far before the column's reveal...
 const WASH_EXIT_TAIL_VH = 0.45;  // ...and ends this far after it
-const _offsetTop = (node) => { let t = 0; for (let n = node; n; n = n.offsetParent) t += n.offsetTop || 0; return t; };
-const _smooth = (e0, e1, x) => { const t = _clamp01((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
-
-// Where the sections are, for everything the scroll drives here. Read from layout at most every 500 ms, and at
-// once on a resize: other scripts write styles every frame, and reading offsetTop after them made the browser lay
-// the page out again in the middle of each frame. The page's height only changes as images and fonts arrive,
-// which half a second covers.
-const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], enterpriseRight: 0, catsBottom: NaN, talkTop: NaN, wordsFeet: 0, wordsHeight: 0 };
-function pageLayout() {
-  const now = performance.now();
-  if (_layout.n && now - _layout.at < 500 && _layout.w === window.innerWidth && _layout.h === window.innerHeight) return _layout;
-  _layout.at = now; _layout.w = window.innerWidth; _layout.h = window.innerHeight;
-  const sections = document.querySelectorAll('.content-section');
-  _layout.n = sections.length;
-  _layout.top = []; _layout.height = []; _layout.pageTop = [];
-  sections.forEach((el) => {
-    _layout.top.push(el.offsetTop);
-    _layout.height.push(el.offsetHeight);
-    _layout.pageTop.push(_offsetTop(el));
-  });
-  const right = sections[2] && sections[2].querySelector('.enterprise-right');
-  _layout.enterpriseRight = right ? _offsetTop(right) : NaN;
-  const cats = document.querySelector('.big-cats-grid'); // the end of Work: afterWorkTimeline
-  _layout.catsBottom = cats ? _offsetTop(cats) + cats.offsetHeight : NaN;
-  const talk = document.querySelector('#contact .contact-heading-wrapper'); // LET'S TALK: updateSection6Effects
-  _layout.talkTop = talk ? _offsetTop(talk) : NaN;
-  const words = document.getElementById('beyond-pretty-container'); // BEYOND PRETTY: updateCover
-  _layout.wordsHeight = words ? words.offsetHeight : 0;
-  _layout.wordsFeet = words ? _offsetTop(words) - _layout.pageTop[1] + _layout.wordsHeight : 0; // (below section 2's top)
-  return _layout;
-}
-
 function updateSection2Wash() {
   if (!_bgGrad || !_bgGrad.material || !_bgGrad.material.uniforms) return;
   const L = pageLayout();
   if (L.n < 3) return;
   const y = getCurrentScrollPosition(), vh = window.innerHeight || 1;
-  const revealAt = Number.isFinite(L.enterpriseRight) ? L.enterpriseRight - (window.innerWidth < 1024 ? 0.7 : 0.36) * vh : L.top[2];
+  const revealAt = Number.isFinite(L.enterpriseRight) ? L.enterpriseRight - (window.innerWidth < 1024 ? 0.7 : 0.5) * vh : L.top[2];
   const exitStart = Math.max(L.top[1] + 0.2 * vh, revealAt - WASH_EXIT_LEAD_VH * vh);
   const exitEnd = revealAt + WASH_EXIT_TAIL_VH * vh;
   const k = _smooth(exitStart, Math.max(exitStart + 1, exitEnd), y);
@@ -1138,9 +1132,8 @@ window.updateMusicReactiveConfig = function(updates) {
 
 // Call once before adding any RectAreaLight
 
-const pmremGenerator = new THREE.PMREMGenerator(renderer);
-pmremGenerator.compileEquirectangularShader();
-
+/** The room's light and reflections, worked out from the HDRI. Drawn by the GPU: again after a lost context. */
+let lightRoom = () => {};
 new RGBELoader(loadingManager)
   .load(hdriUrl, (texture) => {
         texture.mapping = THREE.EquirectangularReflectionMapping;
@@ -1155,12 +1148,14 @@ new RGBELoader(loadingManager)
         hdrSphere.rotation.y = THREE.MathUtils.degToRad(-90); 
         hdrScene.add(hdrSphere);
 
-        const envMap = pmremGenerator.fromScene(hdrScene).texture;
-
-        scene.environment = envMap;
-        scene.background = envMap;
-
-        pmremGenerator.dispose();
+        lightRoom = () => {
+          const pmremGenerator = new THREE.PMREMGenerator(renderer);
+          const envMap = pmremGenerator.fromScene(hdrScene).texture;
+          scene.environment = envMap;
+          scene.background = envMap;
+          pmremGenerator.dispose();
+        };
+        lightRoom();
 }, loadBar.bytes('hdri', 80e3));
 
 let blackMaterial = new THREE.MeshBasicMaterial({
@@ -1191,11 +1186,13 @@ function loadGLTFHead(GLTFName) {
         initializeScrollEffectsFromCurrentPosition();
         
     modelReady = true;
+    fetchPictures();
     tryStartStartupSequence();
 
     }, loadBar.bytes('model'), function (error) {
         console.error(error);
     modelReady = true;
+    fetchPictures();
     tryStartStartupSequence();
     });
 }
@@ -1390,7 +1387,7 @@ function manipulateModel(model, animations) {
     headExpressions = createHeadExpressions(model, animations, { reducedMotion: PREFERS_REDUCED_MOTION });
     // Eyes nearly shut while the lights are off; they open as the lights come on (startStartupSequence, 'eyesOn').
     if (startupActive) headExpressions.closeEyes(INTRO_EYES_SHUT);
-    _faceRigHost = { model, clips: animations, camera, scene, takeFace() { headExpressions.rest(); eyeLook.rest(); } };
+    _faceRigHost = { model, clips: animations, camera, takeFace() { headExpressions.rest(); eyeLook.rest(); } };
 
   // Glow blobs removed
 }
@@ -1418,7 +1415,7 @@ function patchHeadMaterial(mat, key, mesh) {
     const streaks = !!(brush && mat.map);
     if (streaks) {
       // Brushed metal (brushedMetal.js): fine streaks along the model's brush UVs, which the lights pick out.
-      Object.assign(shader.uniforms, brushUniforms(mat.map, MAX_ANISOTROPY));
+      Object.assign(shader.uniforms, brushUniforms(mat.map));
       shader.vertexShader = BRUSH_VERTEX_PARS + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n' + BRUSH_VERTEX_MAIN);
     }
     const brushed = streaks ? (f) => brushLighting(brush, f, fillet ? 'filletGrooves(brushRow)' : '') : null;
@@ -1438,11 +1435,15 @@ function patchHeadMaterial(mat, key, mesh) {
       if (uIridOn > 0.5) {
         vec3 iN = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
         ${fillet ? 'iN = filletRound(iN, gl_FrontFacing ? 1.0 : -1.0);' : ''}
+        iridPlain = iN;
+        iridSoft = iridSoftness(iN);
+        ${fillet && fillet.sheen ? 'iridLine = filletRim(vNormal);' : ''}
         vec3 iPaint = texture2D(map, vUv).rgb;
         float iShadow = ${key === 'Face' ? 'texture2D(shadowMask, vUv).r' : '0.0'};
         iW = iridCover(gl_FragCoord.xy, ${IRID_LAG}, iEdge);
         ${streaks ? `{
-          vec2 iBr = brushRead();
+          vec2 iBr = brushReadLacquer();
+          iridSoft += brushUnseen();
           iN = brushTiltLacquer(iN, iBr, -vViewPosition);
           iridStreak = iBr.x;
           iPaint *= 1.0 + ${brush.colour.toFixed(3)} * iBr.x;
@@ -1458,8 +1459,9 @@ function patchHeadMaterial(mat, key, mesh) {
       ${key === 'Sweater' ? `
       {
         // Red rim on the sweater's edges: where the surface turns away from the (orthographic) camera. It depends only
-        // on the normal, so left and right match whatever the lights and the painted texture do.
-        float swRim = 1.0 - clamp(abs(normal.z), 0.0, 1.0);
+        // on the normal, so left and right match whatever the lights and the painted texture do. It ends round the
+        // collar, before its front (as the red room's white one does, iridescence.js).
+        float swRim = (1.0 - clamp(abs(normal.z), 0.0, 1.0)) * smoothstep(0.09, 0.19, abs(vIridRest.x + 0.015));
         gl_FragColor.rgb *= uBody;
         gl_FragColor.rgb += ${SWEATER_RIM_COLOUR} * ${SWEATER_RIM_STRENGTH.toFixed(3)} * pow(swRim, ${SWEATER_RIM_POWER.toFixed(2)});
       }` : ''}
@@ -1664,32 +1666,48 @@ window.__headLook = {
 // head lifts a little as the projects come and settles straight again once they've gone; contact turns a touch
 // right, level (it used to dip on the way there).
 const SCROLL_LOOK_POSES = [[0, 0], [0, 0], [0, 0], [0, 5], [0, 0], [5, 0]];
-function sectionScrollLook() {
-  const _poseTops = pageLayout().pageTop;
-  const y = getCurrentScrollPosition() || 0, vh = window.innerHeight;
-  const P = SCROLL_LOOK_POSES;
-  let pose = P[0];
-  for (let i = 1; i < Math.min(_poseTops.length, P.length); i++) {
-    const end = _poseTops[i], start = Math.max(_poseTops[i - 1], end - vh);
-    if (y >= end) { pose = P[i]; continue; }
+// Where the page is between two sections: from one (i) to the next, and how far (t, eased 0..1).
+const _between = { i: 0, t: 0 };
+function sectionBetween(y = getCurrentScrollPosition() || 0) {
+  const tops = pageLayout().pageTop;
+  const vh = window.innerHeight;
+  _between.i = 0; _between.t = 0;
+  for (let i = 1; i < tops.length; i++) {
+    const end = tops[i], start = Math.max(tops[i - 1], end - vh);
+    if (y >= end) { _between.i = i; continue; }
     if (y > start) {
-      let t = _clamp01((y - start) / Math.max(1, end - start));
-      t = t * t * (3 - 2 * t);
-      pose = [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t];
+      const t = _clamp01((y - start) / Math.max(1, end - start));
+      _between.t = t * t * (3 - 2 * t);
     }
     break;
   }
-  return pose;
+  return _between;
+}
+function sectionScrollLook() {
+  const { i, t } = sectionBetween(), P = SCROLL_LOOK_POSES;
+  const a = P[Math.min(i, P.length - 1)], b = P[Math.min(i + 1, P.length - 1)];
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+// The face's mood in each of them (headExpressions.js MOODS; null: its plain, level look). Under Work's cards the head
+// isn't seen: it is already easing as they leave. The scroll only says when: once the page is halfway into a section
+// (at 1 to 2, as the sun comes over the face) its mood plays on its own. MOOD_BACK: how far back it must go to undo it, so
+// a page resting halfway doesn't flutter. MOOD_GAP: s between two changes. A section the page only passes on its
+// way to another (smoothScroll's target) starts none, or a jump down the page ran through them all.
+const SECTION_MOODS = [null, 'intrigued', 'earnest', 'eased', 'eased', 'warm'];
+const MOOD_ON = 0.5, MOOD_BACK = 0.35, MOOD_GAP = 0.4;
+function moodSection(y) {
+  const { i, t } = sectionBetween(y);
+  return t > (_expr.mood > i ? MOOD_BACK : MOOD_ON) ? i + 1 : i;
 }
 
 function updateScrollLook() {
-  let right, up;
-  if (_reduceMotionMQ?.matches && !faceRig.on) { right = 0; up = 0; }
-  else {
-    const [r, u] = faceRig.on ? [faceRig.view.right, faceRig.view.up] : sectionScrollLook();
-    right = THREE.MathUtils.degToRad(r);
-    up = THREE.MathUtils.degToRad(u);
+  let r = 0, u = 0; // degrees
+  if (!_reduceMotionMQ?.matches) [r, u] = sectionScrollLook();
+  if (faceRig.on) { // (the rig's turn of the head comes on top)
+    faceRig.base.right = r; faceRig.base.up = u;
+    r += faceRig.view.right; u += faceRig.view.up;
   }
+  const right = THREE.MathUtils.degToRad(r), up = THREE.MathUtils.degToRad(u);
   // Same mapping as the cursor look in moveJoint(): right turns Y by -1/2.5 and Z by -1; up lowers X.
   _scrollLook.x = -up;
   _scrollLook.y = -right / 2.5;
@@ -1867,7 +1885,7 @@ const EXPR_SCROLL_STILL = 1.2;                      // s of a still page before 
 const _exprEyes = [new THREE.Vector3(), new THREE.Vector3()];
 const _expr = {
   bones: null, mouse: { x: NaN, y: NaN }, mouseAt: 0, scroll: NaN, still: 0, rest: 0, held: 0, relax: false, squinting: false,
-  section: -1, helloAt: 0, helloLast: -1e9,
+  section: -1, helloAt: 0, helloLast: -1e9, mood: -1, moodAt: -1e9,
 };
 function driveExpressions(dt, laserBoost) {
   // From when the head starts following the cursor (the intro's chin settle), not the intro's end: the nav's reveal
@@ -1918,8 +1936,15 @@ function driveExpressions(dt, laserBoost) {
   }
   headExpressions.setTone(focus, squintL, squintR);
 
-  // The page starting to move after a rest.
+  // The section's mood (SECTION_MOODS), once the page is well into it.
   const y = getCurrentScrollPosition();
+  const moodOf = moodSection(y);
+  if (moodOf !== E.mood && now - E.moodAt > MOOD_GAP * 1000 && moodSection(IS_TOUCH_DEVICE ? y : window.smoothScroll?.scrollTarget ?? y) === moodOf) {
+    E.mood = moodOf; E.moodAt = now;
+    headExpressions.setMood(SECTION_MOODS[moodOf] ?? null);
+  }
+
+  // The page starting to move after a rest.
   if (Number.isFinite(E.scroll) && dt > 0) {
     const speed = Math.abs(y - E.scroll) / dt;
     E.rest = speed < 20 ? E.rest + dt : 0;
@@ -2013,10 +2038,6 @@ function doBreathing() {
 const clock = new THREE.Clock();
 
 const smaaEffect = new SMAAEffect(undefined, undefined, SMAAPreset.MEDIUM);
-// On touch devices we prefer crispness (higher DPR) over heavy AA; use a lighter SMAA preset
-if (IS_TOUCH_DEVICE) {
-  try { smaaEffect.preset = SMAAPreset.LOW; } catch {}
-}
 
 const hueSatEffect = new HueSaturationEffect({
     hue: 0.09,         // warmer tone
@@ -2084,58 +2105,22 @@ function detectDeviceProfile(){
 }
 const __deviceProfile = detectDeviceProfile();
 
-// Quantized DPR buckets (multipliers applied to baseCap) – descending order
-// Keep buckets relatively high to avoid overly soft image on phones
-// Desktop steps further down than phones: with the glass, its frost and the blur pyramid, every frame is several
-// full-screen passes, so resolution is what a struggling laptop has to give.
-const DPR_BUCKETS = IS_TOUCH_DEVICE ? [1.0, 0.9, 0.8] : [1.0, 0.85, 0.72, 0.6];
-let _dprBucketIndex = 0; // start at full quality of current baseCapCurrent
-
-// Effect quality tiers prioritizing subtle internal resolution drops before DPR buckets
-// level 0 = best, higher = more aggressive downscale
-const EFFECT_QUALITY_LEVELS = [
-  { name:'Ultra', bloomScale:1.0,  reededScale:1.0 },
-  { name:'High',  bloomScale:0.82, reededScale:0.9 },
-  { name:'Med',   bloomScale:0.68, reededScale:0.8 },
-  { name:'Low',   bloomScale:0.55, reededScale:0.7 } // reserve for very heavy scenes
-];
-let _effectQualityLevel = 0;
-
-// Performance adaptation thresholds
-const PERF_FPS_DROP_THRESHOLD = 55;        // trigger lowering when sustained below
-const PERF_FPS_RAISE_THRESHOLD = 65;       // must be at/above this to consider raising
-const PERF_DEGRADE_MIN_DURATION = 2000;    // ms of continuous low perf before degrading
-const PERF_UPGRADE_MIN_DURATION = 6000;    // ms of sustained high perf before upgrading
-const PERF_CHANGE_DEBOUNCE = 1300;         // ms between any two changes
-// Phones settle faster, mostly during the intro, so the first scroll isn't the one that finds the limit.
-const PERF_DEGRADE_MIN_DURATION_TOUCH = 1500;
-const PERF_CHANGE_DEBOUNCE_TOUCH = 800;
-
-// EMA smoothing (~1s window). We'll derive alpha dynamically per frame.
-const EMA_WINDOW_SECONDS = 1.0;
-let _emaFrameTime = 1/60; // start optimistic
-let _lastPerfChangeTime = performance.now();
-let _lowPerfAccum = 0;
-let _highPerfAccum = 0;
-let _lastEmaFPS = 60;
+// How finely the scene is drawn, step by step down where the device doesn't keep up (quality.js). Below the last step,
+// and only where even that can't be watched, the still head.
+const quality = createQuality({ start: savedLevel(window.innerWidth * window.innerHeight), still: !SCENE_LIVE });
+const _level = () => LEVELS[quality.level];
 
 // Track canvas CSS size for re-applying on DPR changes without layout jumps
 let _lastCSSW = window.innerWidth; let _lastCSSH = window.innerHeight;
 
-// Resume/settling guard state
-let _resumeGuardUntil = 0;           // time until which downscales are forbidden
-let _resumeIgnoreFrames = 0;         // number of frames to ignore in EMA/scaler
-let _postResumeDebounceUntil = 0;    // additional debounce window after guard
-
+// Coming back to the page (a tab, a window, a project closed) or out of the loading screen, frames are uneven for a
+// moment: they don't count.
+const RESUME_MS = 1500;
+let _measureFrom = 0;
+let _opened = false; // the loading screen is on its way out: what held things up behind it says nothing about the scene
 function _triggerResumeGuard(){
-  const now = performance.now();
-  _resumeGuardUntil = now + 4500;         // forbid downscales ~4.5s
-  _resumeIgnoreFrames = 60;               // ignore first ~60 frames
-  _postResumeDebounceUntil = now + 7000;  // extra debounce for a bit after
-  // Reset EMA and accumulators
-  _emaFrameTime = 1/60;
-  _lowPerfAccum = 0; _highPerfAccum = 0;
-  _lastPerfChangeTime = now; // also pushes next allowed change
+  _measureFrom = performance.now() + RESUME_MS;
+  quality.clear();
 }
 
 // Hook resume-like events
@@ -2145,22 +2130,15 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('focus', _triggerResumeGuard, { passive: true });
 window.addEventListener('pageshow', _triggerResumeGuard, { passive: true });
 
-function applyEffectQuality(){
-  const tier = EFFECT_QUALITY_LEVELS[_effectQualityLevel];
-  if (!tier) return;
-  // Do NOT change bloom in real time – it's perceptible. Keep bloom at its initial resolution.
-  // Only adjust reeded internal resolution subtly.
-  try {
-    if (_reedEffect && typeof setReededResolution === 'function') {
-      setReededResolution(_reedEffect, Math.floor(_lastCSSW * tier.reededScale), Math.floor(_lastCSSH * tier.reededScale));
-    }
-  } catch(e){ /* silent */ }
-}
-
+// Pixel budget: cap internal pixel count to avoid needless GPU usage on large 4K monitors
+const PIXEL_BUDGET = 9_000_000; // ~ between 1440p@1.5x and 4K@1.0x
+const BUDGET_STEPS = [1.0, 0.85, 0.72, 0.6];
 function currentTargetPixelRatio(){
-  const base = __deviceProfile.baseCapCurrent;
-  const bucketMul = DPR_BUCKETS[_dprBucketIndex] || 1.0;
-  return Math.min(base * bucketMul, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1);
+  const base = Math.min(__deviceProfile.baseCapCurrent, MAX_EFFECTIVE_DPR, window.devicePixelRatio || 1);
+  const fits = (k) => _lastCSSW * _lastCSSH * base * base * k * k <= PIXEL_BUDGET;
+  const budget = BUDGET_STEPS.find(fits) || BUDGET_STEPS[BUDGET_STEPS.length - 1];
+  const level = _level();
+  return base * Math.min(budget, IS_TOUCH_DEVICE ? level.touchRes : level.res);
 }
 
 function _applyRendererPixelRatio(){
@@ -2168,102 +2146,38 @@ function _applyRendererPixelRatio(){
   renderer.setPixelRatio(pr);
   renderer.setSize(_lastCSSW, _lastCSSH, false);
   composer.setSize(_lastCSSW, _lastCSSH);
-  const epr = pr; // effective pixel ratio used
-  resizeRendererAndComposer._epr = pr;
-  applyEffectQuality();
-  // Pixel budget check (in case baseCapCurrent changed before this call)
-  if (typeof enforcePixelBudget === 'function') enforcePixelBudget();
 }
 
-// Replace old computation function (kept name for legacy calls)
-function computeEffectivePixelRatio(){
-  return currentTargetPixelRatio();
+/** Draws at the level quality.js is at now. */
+function applyLevel(why){
+  const level = _level();
+  finePass.enabled = !level.quick;
+  quickPass.enabled = level.quick;
+  if (Math.abs(currentTargetPixelRatio() - renderer.getPixelRatio()) > 0.001) _applyRendererPixelRatio();
+  console.log(`[Perf] ${level.name}: ${currentTargetPixelRatio().toFixed(2)}x${why ? ` (${why})` : ''}`);
 }
 
-function _effectiveDebounceMs(now){
-  return (IS_TOUCH_DEVICE ? PERF_CHANGE_DEBOUNCE_TOUCH : PERF_CHANGE_DEBOUNCE) + (now < _postResumeDebounceUntil ? 700 : 0);
+// A screen faster than 60 Hz with time to spare: a little sharper than the profile starts at (desktops only), a step at a
+// time, while that still makes a difference (the pixel budget may have the last word).
+let _spareFor = 0;
+function raiseCap(ms, resting){
+  const p = __deviceProfile;
+  if (p.category !== 'desktop' || p.baseCapCurrent >= p.baseCapMax || quality.level > 0) return;
+  _spareFor = quality.pace > 0 && quality.pace <= 1000 / 65 ? _spareFor + ms : 0;
+  if (_spareFor < 6000 || !resting) return;
+  _spareFor = 0;
+  const before = currentTargetPixelRatio(), was = p.baseCapCurrent;
+  p.baseCapCurrent = Math.min(p.baseCapMax, was + 0.1);
+  if (currentTargetPixelRatio() > before + 0.01) _applyRendererPixelRatio();
+  else if (p.baseCapCurrent >= p.baseCapMax) p.baseCapMax = p.baseCapCurrent = was; // (no use: stays as it was)
 }
 
-function attemptDegrade(now){
-  if (now < _resumeGuardUntil) return; // downscales forbidden during guard
-  if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
-  // Straight to resolution. (The effect tiers only change a uniform the glass sizes its reeds by, not what a frame
-  // costs: stepping through them first kept a struggling laptop at full resolution for ~16s, and "Low" cost the
-  // same as "Ultra". They stay for __perfDebug.forceTier.)
-  if (false){
-    const prevTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-    _effectQualityLevel++;
-    const newTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-    applyEffectQuality();
-  _lastPerfChangeTime = now;
-  window.__perfDebug && console.log('[Perf] Degraded effect tier ->', newTier);
-  if (typeof _logChange === 'function') _logChange('Tier ↓', prevTier, newTier, `EMA ${_lastEmaFPS.toFixed(1)} < ${PERF_FPS_DROP_THRESHOLD} for ${PERF_DEGRADE_MIN_DURATION}ms`);
-    return;
-  }
-  // Then drop DPR bucket (if possible)
-  if (_dprBucketIndex < DPR_BUCKETS.length - 1){
-    const prevB = DPR_BUCKETS[_dprBucketIndex];
-    _dprBucketIndex++;
-    const newB = DPR_BUCKETS[_dprBucketIndex];
-    _applyRendererPixelRatio();
-  _lastPerfChangeTime = now;
-  window.__perfDebug && console.log('[Perf] Dropped DPR bucket ->', newB);
-  if (typeof _logChange === 'function') _logChange('Bucket ↓', String(prevB), String(newB), `EMA ${_lastEmaFPS.toFixed(1)} < ${PERF_FPS_DROP_THRESHOLD} for ${PERF_DEGRADE_MIN_DURATION}ms`);
-  }
-}
-
-// Pixel budget: cap internal pixel count to avoid needless GPU usage on large 4K monitors
-const PIXEL_BUDGET = 9_000_000; // ~ between 1440p@1.5x and 4K@1.0x
-function enforcePixelBudget(){
-  let pr = currentTargetPixelRatio();
-  let internalPixels = _lastCSSW * _lastCSSH * pr * pr;
-  let changed = false;
-  while (internalPixels > PIXEL_BUDGET && (_dprBucketIndex < DPR_BUCKETS.length - 1)){
-    _dprBucketIndex++; // drop bucket
-    pr = currentTargetPixelRatio();
-    internalPixels = _lastCSSW * _lastCSSH * pr * pr;
-    changed = true;
-  }
-  if (changed) {
-    _applyRendererPixelRatio();
-    window.__perfDebug && console.log('[Perf] Enforced pixel budget, DPR bucket now', DPR_BUCKETS[_dprBucketIndex]);
-    if (typeof _logChange === 'function') _logChange('Budget', '-', String(DPR_BUCKETS[_dprBucketIndex]), `>${(PIXEL_BUDGET/1e6).toFixed(1)} MP framebuffer`);
-  }
-}
-
-function attemptUpgrade(now){
-  if (now - _lastPerfChangeTime < _effectiveDebounceMs(now)) return;
-  // Prefer restoring DPR first (visual crispness) if we've lowered it
-  if (_dprBucketIndex > 0){
-    const prevB = DPR_BUCKETS[_dprBucketIndex];
-    _dprBucketIndex--;
-    const newB = DPR_BUCKETS[_dprBucketIndex];
-    _applyRendererPixelRatio();
-  _lastPerfChangeTime = now;
-  window.__perfDebug && console.log('[Perf] Raised DPR bucket ->', newB);
-    if (typeof _logChange === 'function') _logChange('Bucket ↑', String(prevB), String(newB), `EMA ${_lastEmaFPS.toFixed(1)} ≥ ${PERF_FPS_RAISE_THRESHOLD} for ${PERF_UPGRADE_MIN_DURATION}ms`);
-    return;
-  }
-  // Then restore effect quality
-  if (_effectQualityLevel > 0){
-    const prevTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-    _effectQualityLevel--;
-    const newTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-    applyEffectQuality();
-  _lastPerfChangeTime = now;
-  window.__perfDebug && console.log('[Perf] Upgraded effect tier ->', newTier);
-    if (typeof _logChange === 'function') _logChange('Tier ↑', prevTier, newTier, `EMA ${(_lastEmaFPS).toFixed(1)} ≥ ${PERF_FPS_RAISE_THRESHOLD} for ${PERF_UPGRADE_MIN_DURATION}ms`);
-    return;
-  }
-  // Finally, if everything is maxed and we are still very healthy, allow raising baseCapCurrent slightly (for desktops only)
-  if (__deviceProfile.category === 'desktop' && __deviceProfile.baseCapCurrent < __deviceProfile.baseCapMax){
-    const prev = __deviceProfile.baseCapCurrent;
-    __deviceProfile.baseCapCurrent = Math.min(__deviceProfile.baseCapMax, __deviceProfile.baseCapCurrent + 0.1);
-    _applyRendererPixelRatio();
-  _lastPerfChangeTime = now;
-  window.__perfDebug && console.log('[Perf] Increased desktop baseCapCurrent ->', __deviceProfile.baseCapCurrent.toFixed(2));
-  if (typeof _logChange === 'function') _logChange('Desktop baseCap ↑', prev.toFixed(2), __deviceProfile.baseCapCurrent.toFixed(2), '');
-  }
+/** The still head in the scene's place. */
+function goStill(why){
+  if (stillScene.on) return;
+  console.warn(`The head is a still picture: ${why}`);
+  stillScene.show();
+  sceneText.setEnabled(false); // (section 2's words are the page's own again)
 }
 
 // A resolution change resizes the canvas and reallocates every render target, which costs a visible hitch. Made
@@ -2272,72 +2186,30 @@ function attemptUpgrade(now){
 // for SCROLL_IDLE_MS. And behind Work's veil the frame rate is the cards' and the veil's, not the scene's, so
 // it isn't measured there at all.
 const SCROLL_IDLE_MS = 500;
-let _perfLastScrollY = 0, _perfLastScrollMoveAt = 0, _perfPending = 0; // _perfPending: -1 lower, +1 raise
+let _perfLastScrollY = 0, _perfLastScrollMoveAt = 0;
+let _frameAt = 0;
 let _veilEl = null;
 function _sceneVeiled() {
   const v = _veilEl && _veilEl.isConnected ? _veilEl : (_veilEl = document.querySelector('#blinds-overlay .veil'));
   return !!v && v.style.visibility === 'visible';
 }
 
-function perfAdaptiveUpdate(delta){
-  // delta already in seconds
-  const now = performance.now();
+/** Once every animation frame, drawn or not (the half rate leaves every second one out). */
+function perfAdaptiveUpdate(){
+  const now = performance.now(), ms = now - _frameAt;
+  _frameAt = now;
   {
     const y = getCurrentScrollPosition() || 0;
     if (y !== _perfLastScrollY) { _perfLastScrollY = y; _perfLastScrollMoveAt = now; }
   }
-  const scrolling = now - _perfLastScrollMoveAt < SCROLL_IDLE_MS;
-  if (_perfPending && !scrolling) {
-    const dir = _perfPending; _perfPending = 0;
-    if (dir < 0) attemptDegrade(now); else attemptUpgrade(now);
-  }
-  if (_sceneVeiled()) { _lowPerfAccum = 0; _highPerfAccum = 0; return; }
-  const alpha = 1 - Math.exp(-delta / EMA_WINDOW_SECONDS); // continuous-time EMA
-  const frameTime = delta; // seconds
-  // Ignore the first ~N frames after resume: keep EMA stable and skip actions
-  if (_resumeIgnoreFrames > 0){
-    _resumeIgnoreFrames--;
-    // keep EMA as-is; also keep debug updated
-    if (window.__perfDebug){
-      window.__perfDebug.resumeGuardMs = Math.max(0, _resumeGuardUntil - now);
-      window.__perfDebug.ignoreFrames = _resumeIgnoreFrames;
-    }
-    return;
-  }
-
-  _emaFrameTime = _emaFrameTime + alpha * (frameTime - _emaFrameTime);
-  const emaFPS = 1 / _emaFrameTime;
-  _lastEmaFPS = emaFPS;
-
-  if (emaFPS < PERF_FPS_DROP_THRESHOLD){
-    _lowPerfAccum += delta * 1000; // ms
-    _highPerfAccum = 0;
-    if (_lowPerfAccum >= (IS_TOUCH_DEVICE ? PERF_DEGRADE_MIN_DURATION_TOUCH : PERF_DEGRADE_MIN_DURATION)){
-      if (scrolling) _perfPending = -1; else attemptDegrade(now);
-      _lowPerfAccum = 0; // reset after change
-    }
-  } else if (emaFPS >= PERF_FPS_RAISE_THRESHOLD){
-    _highPerfAccum += delta * 1000; // ms
-    _lowPerfAccum = 0;
-  if (_highPerfAccum >= PERF_UPGRADE_MIN_DURATION){
-      if (scrolling) _perfPending = 1; else attemptUpgrade(now);
-      _highPerfAccum = 0;
-    }
-  } else {
-    // In middle band – decay accumulators gently to require sustained trends
-    _lowPerfAccum = Math.max(0, _lowPerfAccum - delta * 400);
-    _highPerfAccum = Math.max(0, _highPerfAccum - delta * 400);
-  }
-  // Optional debug hook
-  if (window.__perfDebug){
-    window.__perfDebug.emaFPS = emaFPS.toFixed(1);
-    window.__perfDebug.bucket = DPR_BUCKETS[_dprBucketIndex];
-    window.__perfDebug.effectTier = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-  window.__perfDebug.baseCapCurrent = __deviceProfile.baseCapCurrent;
-  window.__perfDebug.resumeGuardMs = Math.max(0, _resumeGuardUntil - now);
-  window.__perfDebug.ignoreFrames = _resumeIgnoreFrames;
-  }
-  // Update HUD
+  if (!_opened || now < _measureFrom || document.hidden || _sceneVeiled()) { quality.clear(); return; }
+  const scrolling = now - _perfLastScrollMoveAt < SCROLL_IDLE_MS, was = quality.level;
+  const to = quality.frame(ms, { now, scrolling, settled: !startupActive });
+  if (to === 'still') { goStill(`${(1000 / quality.pace).toFixed(0)} fps at the lowest level`); return; }
+  if (to !== was) {
+    applyLevel(`${to > was ? 'slow' : 'time to spare'}, from ${LEVELS[was].name}`);
+    saveLevel(to, _lastCSSW * _lastCSSH);
+  } else raiseCap(ms, !scrolling);
   _initPerfHUD();
   _updatePerfHUD(150);
 }
@@ -2360,7 +2232,7 @@ function _initPerfHUD(){
       details.className = 'performance-hud__details';
       details.style.opacity = '0';
       details.style.display = 'none';
-      details.innerHTML = '';
+      details.innerHTML = '<div class="performance-hud__lines"></div>'; // (the face rig adds its switch after them)
       perfHud.appendChild(details);
     }
 
@@ -2380,24 +2252,13 @@ function _initPerfHUD(){
         perfHud._detailsVisible = !perfHud._detailsVisible;
         if (perfHud._detailsVisible) {
           // Populate nerdy stats (snapshot from window.__perfDebug)
-          const dbg = window.__perfDebug || {};
-          const lines = [
-            `Frame Rate: ${dbg.emaFPS ? parseFloat(dbg.emaFPS).toFixed(2) : '—'} FPS`,
-            `Display Pixel Ratio: ${dbg.bucket ?? '—'}`,
-            `Quality Level: ${dbg.effectTier ?? '—'}`,
-            `Performance Cap: ${(dbg.baseCapCurrent ? parseFloat(dbg.baseCapCurrent).toFixed(2) : '—')}`,
-            `Resume Delay: ${dbg.resumeGuardMs ? parseFloat(dbg.resumeGuardMs).toFixed(2) : 0}ms`,
-            `Wake Frames Ignored: ${dbg.ignoreFrames ? parseFloat(dbg.ignoreFrames).toFixed(2) : 0}`,
-            `Target Pixel Ratio: ${typeof currentTargetPixelRatio === 'function' ? currentTargetPixelRatio().toFixed(2) : '—'}`
-          ];
-          detailsEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
+          _writePerfLines(detailsEl);
           detailsEl.style.display = 'block';
           gsap.fromTo(detailsEl, { autoAlpha: 0, y: -6 }, { autoAlpha: 1, y: 0, duration: 0.45, ease: 'power2.out' });
           gsap.to(content, { backgroundColor: 'rgba(255,255,255,0.06)', duration: 0.3, ease: 'power2.out' });
         } else {
           gsap.to(detailsEl, { autoAlpha: 0, y: -6, duration: 0.35, ease: 'power2.in', onComplete: () => {
             detailsEl.style.display = 'none';
-            detailsEl.innerHTML = '';
           }});
           gsap.to(content, { backgroundColor: 'transparent', duration: 0.3, ease: 'power2.in' });
         }
@@ -2407,6 +2268,17 @@ function _initPerfHUD(){
   }
 }
 
+const _perfLines = () => [
+  `Frame Rate: ${quality.pace ? (1000 / quality.pace).toFixed(2) : '—'} FPS`,
+  `Quality Level: ${_level().name} (${quality.level + 1} of ${LEVELS.length})`,
+  `Pixel Ratio: ${currentTargetPixelRatio().toFixed(2)} of ${(window.devicePixelRatio || 1).toFixed(2)}`,
+  `Scene Drawn: ${_level().every === 1 ? 'every frame' : 'every second frame'}`,
+];
+
+function _writePerfLines(detailsEl) {
+  detailsEl.querySelector('.performance-hud__lines').innerHTML = _perfLines().map(l => `<div>${l}</div>`).join('');
+}
+
 function _updatePerfHUD(throttleMs = 150){
   const now = performance.now();
   if ((now - _perfHUDLastUpdate) < throttleMs) return;
@@ -2414,50 +2286,27 @@ function _updatePerfHUD(throttleMs = 150){
   
   // Update FPS value
   const fpsFPS = document.getElementById('perf-fps');
-  if (fpsFPS && _lastEmaFPS && isFinite(_lastEmaFPS)) {
-    fpsFPS.textContent = _lastEmaFPS.toFixed(0);
+  if (fpsFPS && quality.pace > 0) {
+    fpsFPS.textContent = (1000 / quality.pace).toFixed(0);
   }
   
   // Update Tier value
   const perfTier = document.getElementById('perf-tier');
-  if (perfTier && typeof _effectQualityLevel === 'number') {
-    perfTier.textContent = EFFECT_QUALITY_LEVELS[_effectQualityLevel].name;
-  }
+  if (perfTier) perfTier.textContent = _level().name;
 
   // If details panel is open, refresh its contents live
   const perfHud = document.querySelector('.performance-hud');
   if (perfHud && perfHud._detailsVisible) {
     const detailsEl = perfHud.querySelector('.performance-hud__details');
-    if (detailsEl) {
-      const dbg = window.__perfDebug || {};
-      const lines = [
-        `Frame Rate: ${dbg.emaFPS ? parseFloat(dbg.emaFPS).toFixed(2) : '—'} FPS`,
-        `Display Pixel Ratio: ${dbg.bucket ?? '—'}`,
-        `Quality Level: ${dbg.effectTier ?? '—'}`,
-        `Performance Cap: ${(dbg.baseCapCurrent ? parseFloat(dbg.baseCapCurrent).toFixed(2) : '—')}`,
-        `Resume Delay: ${dbg.resumeGuardMs ? parseFloat(dbg.resumeGuardMs).toFixed(2) : 0}ms`,
-        `Wake Frames Ignored: ${dbg.ignoreFrames ? parseFloat(dbg.ignoreFrames).toFixed(2) : 0}`,
-        `Target Pixel Ratio: ${typeof currentTargetPixelRatio === 'function' ? currentTargetPixelRatio().toFixed(2) : '—'}`
-      ];
-      detailsEl.innerHTML = lines.map(l => `<div>${l}</div>`).join('');
-    }
+    if (detailsEl) _writePerfLines(detailsEl);
   }
-}
-
-function _logChange(kind, from, to, reason){
-  // Console logging only for performance changes
-  window.__perfDebug && console.log(`[Perf] ${kind}: ${from} → ${to} ${reason ? `(${reason})` : ''}`);
 }
 
 // Expose debug controls
 window.__perfDebug = {
-  get status(){ return { dpr: currentTargetPixelRatio(), bucket: DPR_BUCKETS[_dprBucketIndex], tier: EFFECT_QUALITY_LEVELS[_effectQualityLevel].name, baseCapCurrent: __deviceProfile.baseCapCurrent, baseCapMax: __deviceProfile.baseCapMax }; },
-  forceBucket(i){ _dprBucketIndex = Math.min(Math.max(0,i), DPR_BUCKETS.length-1); _applyRendererPixelRatio(); },
-  forceTier(i){ _effectQualityLevel = Math.min(Math.max(0,i), EFFECT_QUALITY_LEVELS.length-1); applyEffectQuality(); },
-  setBaseCap(v){ __deviceProfile.baseCapCurrent = Math.min(Math.max(0.5, v), __deviceProfile.baseCapMax); _applyRendererPixelRatio(); },
-  emaFPS: 60,
-  bucket: 1.0,
-  effectTier: 'Ultra'
+  get status(){ return { level: quality.level, name: _level().name, fps: quality.pace ? Math.round(1000 / quality.pace) : 0, dpr: currentTargetPixelRatio(), baseCap: __deviceProfile.baseCapCurrent, still: stillScene.on }; },
+  /** Holds a level (0 the best .. 5 the lowest), or the still head ('still'). */
+  forceLevel(i){ if (i === 'still') goStill('asked for'); else { quality.force(i); applyLevel('asked for'); } },
 };
 
 function updateOrthoFrustum(cam, aspect) {
@@ -2506,7 +2355,6 @@ function setCanvasCSSSize(canvas, w, h) {
 function resizeRendererAndComposer(renderer, composer, w, h) {
   _lastCSSW = w; _lastCSSH = h;
   _applyRendererPixelRatio(); // centralizes pixel ratio + dependent sizes
-  enforcePixelBudget();
 }
 
 let resizeRAF = 0;
@@ -2629,93 +2477,6 @@ function getCurrentScrollPosition() {
   return window.smoothScroll?.scrollCurrent ?? window.scrollY;
 }
 
-// How frosted the glass is, by where the page is (scroll progress: 0 top, 1/3 screen 2, 2/3 screen 3, 1 beyond).
-// Light on the landing screen, where the head and its hair are the subject and the reeds should stay crisp; deeper on the
-// way through section 2 (the glass itself halves it by the edge of the sun); deepest where the glass covers the face
-// behind screen 3's copy, so it reads calm, and so to the end of the page. Each stretch eases in and out, so the frost
-// holds while a screen rests.
-const FROST_KEYS = [[0, 0.16], [1 / 3, 0.4], [2 / 3, 0.58], [1, 0.62]];
-function frostForScroll(p) {
-  for (let i = 1; i < FROST_KEYS.length; i++) {
-    const [p0, f0] = FROST_KEYS[i - 1], [p1, f1] = FROST_KEYS[i];
-    if (p <= p1) {
-      const t = _clamp01((p - p0) / (p1 - p0));
-      return f0 + (f1 - f0) * t * t * (3 - 2 * t);
-    }
-  }
-  return FROST_KEYS[FROST_KEYS.length - 1][1];
-}
-
-// The reeds' width breathes with the page: × this, per .content-section in order through Work (home, eye candy, about,
-// work). Wider on the way into section 2, back to the landing screen's for the copy of screen 3, and a touch finer on the
-// way into Work (as its veil rises). It holds while a section rests and changes over the scroll between two (eased), so
-// the glass seems to settle into each screen. (A constant width was tried: the user missed the change.)
-// After Work (afterWorkTimeline) the reeds widen as the glass goes behind the face, and keep widening, ever more
-// slowly, until they come to rest just before the end of the page: by FLUTE_TAIL in all.
-const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92];
-const FLUTE_TAIL = 0.32;
-function fluteScaleForScroll(y, L, vh, T) {
-  if (T && y > T.leave) {
-    const s = _clamp01((y - T.leave) / Math.max(1, T.end - T.leave));
-    const r = (T.behind - T.leave) / Math.max(1, T.end - T.leave); // the move behind the face, as a part of it
-    // Eases in, then slows all the way to the end (a cubic ease-out): about two thirds of the change while the
-    // glass leaves the face, the rest over contact.
-    const f = (1 - Math.pow(1 - s, 3)) * _smooth(0, Math.max(1e-3, 0.5 * r), s);
-    return FLUTE_SCALES[FLUTE_SCALES.length - 1] + FLUTE_TAIL * f;
-  }
-  let prev = null;
-  for (let i = 0; i < L.n && i < FLUTE_SCALES.length; i++) {
-    const top = L.top[i], last = top + Math.max(0, L.height[i] - vh);
-    const v = FLUTE_SCALES[i];
-    if (prev && y < top) {
-      const t = _clamp01((y - prev.at) / Math.max(1, top - prev.at));
-      return prev.v + (v - prev.v) * t * t * (3 - 2 * t);
-    }
-    if (y <= last) return v;
-    prev = { at: last, v };
-  }
-  return prev ? prev.v : 1;
-}
-
-function getGlassModeForProgress(scrollProgress) {
-  // Phones and portrait tablets (layout.js WHOLE_GLASS): the pane is whole (uWhole, no split), coming up on the way into
-  // screen 3 like the split one. The shader eases it (smoothstep).
-  if (WHOLE_GLASS.matches) {
-    const t = _clamp01((scrollProgress - 1/3) * 3);
-    return { splitScreen: t > 0, boundary: 0.5, effectProgress: t, rightSideProgress: 1.0 };
-  }
-  if (scrollProgress <= 1/3) {
-    // First third: transitioning from page 1 to page 2
-    // No glass effect yet
-    return {
-      splitScreen: false,
-      boundary: 0.5,
-      effectProgress: 0.0,
-      rightSideProgress: 0.0
-    };
-  } else if (scrollProgress <= 2/3) {
-    // Second third: transitioning from page 2 to page 3
-    // Left side gets glass effect
-    const localProgress = (scrollProgress - 1/3) * 3.0; // Normalize to 0-1 for this transition
-    return {
-      splitScreen: true,
-      boundary: 0.5, // Split at 50% (left half gets effect)
-      effectProgress: localProgress,
-      rightSideProgress: 0.0 // Right side has no effect yet
-    };
-  } else {
-    // Final third: transitioning from page 3 to page 4
-    // Right side gradually gets glass effect while left side maintains full effect
-    const localProgress = (scrollProgress - 2/3) * 3.0; // Normalize to 0-1 for this transition
-    return {
-      splitScreen: true, // Keep split-screen mode
-      boundary: 0.5, // Keep boundary at 50%
-      effectProgress: 1.0, // Left side maintains full effect
-      rightSideProgress: localProgress // Right side gradually gets effect
-    };
-  }
-}
-
 // Initialize effects based on current scroll position (for page reloads)
 function initializeScrollEffectsFromCurrentPosition() {
   const scrollY = getCurrentScrollPosition();
@@ -2760,80 +2521,15 @@ function updateReededGlassProgress(progress) {
   // Note: Exposure is now handled directly in scroll handlers for better timing
 }
 
-// From the end of Work to the end of the page (scroll positions, px). The empty stretch after Work (section 4 in
-// DOM order, .content-section--interlude) is where the glass leaves the face:
-// - The head comes back into focus as the stretch's top passes the middle of the screen (index.js), and Work's
-//   veil lifts with it; the glass still covers the face, as it did behind About's copy, until the drawings of big
-//   cats (the end of Work) are mostly gone: their bottom edge 0.4 of a screen from the top of the screen
-//   (leave; without them, the stretch's top 0.45 of a screen from the top).
-// - It then moves behind the face (uPaneBehind, which blends: the face comes clear of the reeds as through
-//   a pane drawn back) and the reeds widen (fluteScaleForScroll), by behind. The head's follow of the cursor is
-//   freed as it goes (_faceClear, in moveJoint).
-// - Over the latter part of that and a little after (landingFrom..landingTo), the glass turns into the landing
-//   screen's (clear down the middle), which contact keeps. The head turns for contact with the scroll, from
-//   just before LET'S TALK comes into view (updateSection6Effects).
-// - end: just before the bottom of the page, where the reeds stop widening.
-function afterWorkTimeline(L, vh) {
-  const top = L.top[4];
-  const leave = Number.isFinite(L.catsBottom) ? L.catsBottom - 0.4 * vh : top - 0.45 * vh;
-  // The move behind the face: shorter on phones, where the stretch is too (styles.css, .content-section--interlude).
-  // The stretch's height is set so that contact's LET'S TALK comes up as the glass settles (landingTo).
-  const behind = leave + (window.innerWidth <= 768 ? 0.3 : 0.7) * vh;
-  const last = L.n - 1;
-  const pageEnd = L.top[last] + L.height[last] - vh;
-  return {
-    leave, behind,
-    landingFrom: leave + 0.6 * (behind - leave),
-    landingTo: behind + 0.25 * vh,
-    end: Math.max(behind + 0.5 * vh, pageEnd - 0.05 * vh),
-  };
-}
 // How far the glass has gone behind the face after Work (0 covering it .. 1 behind it): the cursor look's
 // restriction lifts with it (moveJoint).
 let _faceClear = 0;
 
-// The sun of section 2 (iridescence.js): a disc behind the head, from the scroll. In screen heights: x from the middle, y from
-// the bottom.
-// - Coming in it rises from behind the shoulders (where the home screen's red glow is) to behind the head as section 2 comes
-//   into view, framing the head as in an eclipse, and grows until the whole screen is inside it, just before the section is
-//   in place.
-// - Going out it climbs off the top, faster than the page: its lower edge crosses the screen as section 3 comes in, and is
-//   gone by the time DESIGNER's red type is up, which so lands on dark.
-// - shift: how far the lamps have been carried up over the head (screens).
-const SUN = {
-  from: 0.10, full: 0.86, grow: 1.7,      // where it starts and has everything (screens scrolled into view), how its growth gathers
-  low: 0.30, high: 0.58,                  // its middle, as it starts and behind the head
-  margin: 0.46,                           // how far past the screen's corners it ends: the head's light lags its edge (IRID_LAG)
-  outFrom: 0.0, outTo: 0.66, sky: 0.9,
-};
-const _iridZone = { x: 0, y: 0, r: 0, lag: 1, shift: -1, share: 0, wide: false, full: false, none: true, entry: false };
+const _iridZone = newSun();
+/** The sun this frame (scrollScore.js), on the canvas, which can be taller than the screen (portrait phones: handleResize). */
 function updateIridZone() {
-  const Z = _iridZone, S = SUN;
-  const L = pageLayout(), vh = window.innerHeight || 1, y = getCurrentScrollPosition() || 0;
-  if (L.n < 3) { Z.none = true; Z.entry = Z.full = Z.between = false; Z.share = 0; return Z; }
-  const sIn = (y - L.top[1]) / vh;           // -1 as section 2 comes into view .. 0 in place
-  const sOut = (y - (L.top[2] - vh)) / vh;   // 0 as section 3 comes into view .. 1 in place
-  Z.between = sIn > -0.995 && sIn < -0.005;
-  // On the canvas, which can be taller than the screen (portrait phones: handleResize).
-  const H = Math.max(1, _lastCSSH || vh), k = vh / H;
-  const half = 0.5 * (window.innerWidth || 1) / vh;
-  const grown = _clamp01((sIn + 1 - S.from) / (S.full - S.from)), gone = _clamp01((sOut - S.outFrom) / (S.outTo - S.outFrom));
-  const all = Math.hypot(half, Math.max(S.high, 1 - S.high)) + S.margin; // the radius that has every corner
-  const r = all * Math.pow(grown, S.grow);
-  let cy = S.low + (S.high - S.low) * _smooth(0, 0.6, grown);
-  // Out: until its lowest point is off the top (its corona with it).
-  cy += (1.35 + r - S.high) * gone;
-  Z.lag = 1 - _smooth(0, 0.12, gone); // the head's light: behind the edge on the way in, with it on the way out
-  Z.x = 0; Z.y = 1 - (1 - cy) * k; Z.r = r * k;
-  Z.shift = k * S.sky * (sIn < 0 ? Math.max(-1.1, sIn) : Math.min(1.1, Math.max(0, sOut)));
-  Z.full = grown >= 1 && gone <= 0;
-  Z.none = grown <= 0 || gone >= 1;
-  Z.entry = gone <= 0; // section 1, the way into section 2 and section 2 itself: not yet on the way out
-  // How much of the picture it has: by the head, where the eye is.
-  Z.share = Z.none ? 0 : Z.full ? 1 : _smooth(0.10, 0.60, r - 0.10) * (1 - _smooth(0.25, 0.75, cy - r));
-  // Whether it has reached the screen's sides, where the page's own pieces are (sceneTheme.js).
-  Z.wide = !Z.none && Math.hypot(half, 0.5 - cy) < r;
-  return Z;
+  const vh = window.innerHeight || 1;
+  return sunForScroll(_iridZone, getCurrentScrollPosition() || 0, pageLayout(), { vw: window.innerWidth || 1, vh, canvasH: _lastCSSH || vh });
 }
 
 // The eyes' change between section 1's and section 2's, either way: as a whole, a short fade as the sun's edge reaches
@@ -2873,51 +2569,12 @@ function handleScroll() {
   const L = pageLayout();
   if (L.n < 6) return;
   
-  // Calculate actual section boundaries (we now have 6 sections)
   const section1End = L.top[0] + L.height[0];
   const section2End = L.top[1] + L.height[1];
-  const section3Start = L.top[2];
   const section3End = L.top[2] + L.height[2];
   const section4End = L.top[3] + L.height[3];
   const section5End = L.top[4] + L.height[4];
-  
-  // Determine scroll progress based on actual section positions
-  // We maintain the original 0-1 range for sections 1-4, then extend for sections 5-6
-  let scrollProgress = 0;
-  
-  if (scrollY <= section1End) {
-    // Section 1 -> 2 transition (0 to 1/3)
-    scrollProgress = (scrollY / section1End) * (1/3);
-  } else if (scrollY <= section2End) {
-    // Section 2 -> 3 transition (1/3 to 2/3)
-    const progressInSection2 = (scrollY - section1End) / (section2End - section1End);
-    scrollProgress = (1/3) + (progressInSection2 * (1/3));
-  } else if (scrollY <= section3End) {
-    // Within section 3 - keep at 2/3 until near the end
-    // Only start the transition to section 4 in the last 100vh of section 3
-    const transitionZoneHeight = Math.min(window.innerHeight, section3End - section3Start);
-    const transitionStart = section3End - transitionZoneHeight;
-    
-    if (scrollY < transitionStart) {
-      // Still in section 3, before transition zone
-      scrollProgress = 2/3;
-    } else {
-      // In transition zone - section 3 -> 4 (2/3 to 1)
-      const progressInTransition = (scrollY - transitionStart) / transitionZoneHeight;
-      scrollProgress = (2/3) + (progressInTransition * (1/3));
-    }
-  } else if (scrollY <= section4End) {
-    // In section 4 - maintain progress at 1.0
-    scrollProgress = 1.0;
-  } else if (scrollY <= section5End) {
-    // In section 5 - maintain progress at 1.0
-    scrollProgress = 1.0;
-  } else {
-    // In section 6 - maintain progress at 1.0
-    scrollProgress = 1.0;
-  }
-  
-  scrollProgress = Math.min(scrollProgress, 1.0);
+  const scrollProgress = progressForScroll(scrollY, L, window.innerHeight);
   
   // Update reeded glass smoothly based on scroll position
   currentScrollProgress = scrollProgress;
@@ -2946,8 +2603,7 @@ function handleScroll() {
   // Apply zoom mapping:
   // 1. During full startup (no early scroll) we let the startup timeline drive zoom.
   // 2. After startup finishes OR early scroll takeover triggered, we smoothly lerp toward the scroll target.
-  // (While the face rig is on the zoom is its own.)
-  if ((!startupActive || startupCameraZoomKilled) && !faceRig.on) {
+  if (!startupActive || startupCameraZoomKilled) {
     // If at the very top, snap to 1.0 to avoid lingering interpolation
     if (scrollY <= 1) {
       if (camera.zoom !== 1.0) {
@@ -3149,7 +2805,13 @@ handleResize();
 // add all render passes -------------------------------------------------
 
 composer.addPass(renderScene);
-composer.addPass(new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect));
+narrowBloom(bloomEffect, camera, () => [GLTFHead], () => _expr.bones || null);
+const finePass = new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, smaaEffect);
+const quickPass = new EffectPass(camera, bloomEffect, hueSatEffect, brightnessContrastEffect, new QuickEdges()); // (weak devices: quality.js)
+finePass.enabled = !_level().quick;
+quickPass.enabled = _level().quick;
+composer.addPass(finePass);
+composer.addPass(quickPass);
 
 // The bottom blur's effect: it also steps the scene back behind copy (sceneCalm.js).
 let _bottomBlurEffect = null;
@@ -3182,9 +2844,14 @@ let _bottomBandPass = null; // the same blur over its band only, when the scene 
 const sceneText = createSceneText({
   camera, renderer,
   getDepthTarget: () => animate._depthRT || null,
+  getGlass: () => _reedEffect,
 });
 composer.addPass(sceneText.pass);
 sceneText.setEnabled(true);
+if (NO_SCENE) goStill(_ownGL ? 'no graphics card' : 'no WebGL');
+// The graphics driver was reset (or took the scene's memory back): the still stands in until three.js has its context again.
+theCanvas.addEventListener('webglcontextlost', () => { if (!NO_SCENE) goStill('the graphics context was lost'); });
+theCanvas.addEventListener('webglcontextrestored', () => { lightRoom(); stillScene.hide(); sceneText.setEnabled(true); _triggerResumeGuard(); });
 
 // Embers rising through the middle of the scene, on the hair's wind (embers.js): a back layer in the scene, under
 // the glass and behind the head, and a few nearer ones in this pass after it (hidden where the head is). None with reduced motion.
@@ -3222,26 +2889,34 @@ function updateEmbers(delta, calm) {
     dim: _themeMix(1, 0), // none in light mode (section 2's sun turns them white-hot as it reaches them: embers.js)
     scroll: (y / vh) * perScreen,
     shiftX: scene.position.x - SCENE_BASE_X,
-    quality: _effectQualityLevel,
+    quality: _level().sparks,
   });
 }
-// The scene's modes (sceneTheme.js): dark (the site's own), light (the switch, and Contact's end) and the iridescent
-// light, which section 2 brings with the scroll and takes away again (or the switch, everywhere).
+// The scene's modes (sceneTheme.js): dark (the site's own) and light (the switch, and Contact's end), and over either the
+// iridescent light, which section 2 brings with the scroll and takes away again.
 // Light mode: the head turns into its light theme as Blender baked it (headLook, headThemeMeshes), the room turns pale
 // (the background's uLight), the grade that warms and darkens the dark scene steps aside, the eyes and collar take the
 // theme's colours, and the type in the scene turns to ink. The room, the head and the page change together.
 // The iridescent light (iridescence.js): section 2's red room, the head black lacquer with glass ends to its hair. All that
 // belongs to the whole picture (the grade, the grain, the eyes, the bloom) stays as dark mode has it, so nothing ahead
 // of the light's edge changes.
-function loadThemeMaps(theme, maps) {
-  const loader = new THREE.TextureLoader();
-  return Promise.all(Object.entries(theme.maps).map(([key, url]) => new Promise((resolve, reject) => loader.load(url, (tex) => {
+// (Decoded off the main thread and handed to the GPU one a frame: together, they stopped the scroll through Work.)
+async function loadThemeMaps(theme, maps) {
+  const made = await Promise.all(Object.entries(theme.maps).map(async ([key, url]) => [key, await loadPicture(url)]));
+  for (const [key, tex] of made) {
     tex.flipY = false; // glTF's UVs
     tex.anisotropy = MAX_ANISOTROPY;
-    maps[key].value = tex;
+    // The GLB's UVs are quantized (gltfpack): its own textures carry the transform that undoes it, which a bake shown on
+    // its own needs too. (Blended in, the lit material's UVs already have it.)
+    const own = headThemeMeshes.find((h) => h.key === key)?.lit.map;
+    if (own) {
+      tex.offset.copy(own.offset); tex.repeat.copy(own.repeat);
+      tex.rotation = own.rotation; tex.center.copy(own.center);
+    }
+    await new Promise((r) => requestAnimationFrame(r));
     try { renderer.initTexture(tex); } catch {} // uploaded now, not on the first frame of the change
-    resolve();
-  }, undefined, reject))));
+    maps[key].value = tex;
+  }
 }
 // Draws the head once in the given end-state materials, out of sight and tiny: some drivers finish a shader only as it is
 // first drawn with, and then the swap at the end of a change stalled (0.2 s as Contact's light covered the screen).
@@ -3261,6 +2936,8 @@ function prewarmHead(which, irid) {
     rt.dispose();
   }
 }
+/** The hair, while it is glass (section 2). */
+function glassHair() { return _hairTheme && _hairTheme.mesh.material.transparent ? _hairTheme.mesh : null; }
 const LIGHT_THEME = headThemes.light;
 function loadLightMaps() {
   if (LIGHT_THEME.eye) THEME.eyeLight.set(LIGHT_THEME.eye);
@@ -3269,17 +2946,8 @@ function loadLightMaps() {
     prepareBaked();
     for (const h of headThemeMeshes) {
       if (!h.baked || !headLook.maps[h.key].value) continue;
-      // The GLB's UVs are quantized (gltfpack): its own textures carry the transform that undoes it, which a bake
-      // shown on its own needs too. (Blended in, the lit material's UVs already have it.)
-      const tex = headLook.maps[h.key].value.clone();
-      const own = h.lit.map;
-      if (own) {
-        tex.offset.copy(own.offset); tex.repeat.copy(own.repeat);
-        tex.rotation = own.rotation; tex.center.copy(own.center);
-      }
-      tex.needsUpdate = true;
+      const tex = headLook.maps[h.key].value;
       h.baked.map = tex;
-      try { renderer.initTexture(tex); } catch {}
     }
   });
 }
@@ -3322,7 +2990,7 @@ function prepareIridescence() {
     if (h.irid || h.key === 'Eyes' || !h.lit.map) continue;
     h.irid = createIridMaterial({
       mesh: h.mesh, key: h.key, lit: h.lit, shadow: h.shadow,
-      brush: (!IS_TOUCH_DEVICE && BRUSH[h.key]) || null, anisotropy: MAX_ANISOTROPY,
+      brush: (!IS_TOUCH_DEVICE && BRUSH[h.key]) || null,
     });
   }
   // Blended premultiplied: where the hair is still dark mode's, solid, it covers what is behind it all the same.
@@ -3337,6 +3005,7 @@ function compileShadersAhead() {
   if (process.env.NODE_ENV !== 'production') return () => {};
   prepareIridescence();
   prepareBaked();
+  placeLightFog(); _lightFog.visible = false; // (its shader too: made on arrival, it stopped the scroll at Contact)
   const wear = (which) => { for (const h of headThemeMeshes) h.mesh.material = (which && h[which]) || h.lit; };
   return compileAhead(renderer, scene, camera, composer, [() => wear('irid'), () => wear('baked'), () => wear()]);
 }
@@ -3349,6 +3018,10 @@ function prewarmLooks() {
 }
 const sceneTheme = createSceneTheme({
   prepare: { light: loadLightMaps },
+  cardAt(x, y) {
+    const at = y + (getCurrentScrollPosition() || 0);
+    return pageLayout().cards.some((c) => at > c.top && at < c.bottom && x > c.left && x < c.right);
+  },
   reducedMotion: PREFERS_REDUCED_MOTION,
 });
 // Console: window.__sceneTheme.status (the mode shown and the shares of each look as drawn).
@@ -3437,10 +3110,10 @@ function applySceneTheme(th, zone) {
   // (Its eyes are the dome's alone: the dark looks' glowing discs stand in front of it, and would cover the lids.)
   for (const e of eyeMeshes) if (e.material.name !== 'Eye outer') e.visible = eyesApart ? eyeShare < 1 : on < 2;
 
-  // What the visitor holds off (sceneTheme.js): then section 2 has dark mode's wine wash, and its words the page's reds
-  // (ink, in a held light room), not white.
+  // What the visitor holds off (sceneTheme.js): then section 2 has dark mode's wine wash, and its words the page's reds,
+  // not white. In light mode they are ink wherever the sun isn't behind them (sceneText.js goes by its edge).
   if (_bgGrad) _bgGrad.material.uniforms.uWashOn.value = th.held;
-  sceneText.setLook({ ink: wl * th.held, white: 1 - th.held });
+  sceneText.setLook({ ink: light, white: 1 - th.held });
 
   const key = `${light}|${irid}|${eyeShare}|${all}|${dawn.on ? dawn.front : 0}|${dawn.over}`;
   if (key === _themeKey) return;
@@ -3514,7 +3187,6 @@ try {
 
 // Apply initial DPR & quality (ensures correct sizing before first frame bursts heavy effects)
 _applyRendererPixelRatio();
-applyEffectQuality();
 
 // Animation pause state for performance optimization
 let isAnimationPaused = false;
@@ -3609,11 +3281,16 @@ function _syncRenderPauseWithOcclusion() {
 }
 
 // Keep checking occlusion even when the main render loop is paused.
+let _monitoredAt = 0;
 function _monitorRenderOcclusion() {
+  const now = performance.now(), passed = (now - _monitoredAt) / 1000;
+  _monitoredAt = now;
   _syncRenderPauseWithOcclusion();
+  if (faceRig.on) faceRig.cover(isAnimationPaused || _sceneVeiled());
 
   // Keep non-render smoothing responsive while paused.
   if (isAnimationPaused) {
+    sceneTheme.rest(passed);
     applyMusicVolumeSmoothing();
     applyVisualizerRangeSmoothing();
     applySpotlightIntensitySmoothing();
@@ -3641,17 +3318,23 @@ function animate() {
       return;
     }
   
-    const delta = clock.getDelta();
   // While the loading screen covers the page, the scene isn't drawn: it can't be seen yet, and on phones its
   // frames took the main thread and the GPU from the logo's drawing, which stuttered.
   // (Nor while the page's painting is warmed up, after the first frame: a weak GPU has enough to do.)
   if (!startupTriggered || warming) {
+    clock.getDelta(); // (no time has gone by for the scene)
     requestAnimationFrame(animate);
     return;
   }
+  perfAdaptiveUpdate();
+  // The lowest level draws every second frame: the page itself still scrolls at the screen's full rate.
+  animate._turn = !animate._turn;
+  if (_level().every > 1 && animate._turn && !stillScene.on) {
+    requestAnimationFrame(animate);
+    return;
+  }
+  const delta = clock.getDelta();
   renderer.info.reset(); // a new frame for three.js (see autoReset above)
-  // Adaptive performance update (hybrid DPR + effect tier)
-  perfAdaptiveUpdate(delta);
     
     // Update wind animation with scroll-based speed reduction
     const windDelta = windStep(delta);
@@ -3757,6 +3440,13 @@ function animate() {
     }
   }
 
+  if (stillScene.on) {
+    stillScene.update({ camera, shiftX: scene.position.x - SCENE_BASE_X, sun: _iridZone, shares: _themeShares, lit: _clamp01(renderer.toneMappingExposure),
+      calm: Math.max(stepSceneCalm(delta), _clamp01((currentScrollProgress - 0.5) * 2) * (1 - _faceClear)) }); // (behind copy, where the glass covers the head)
+    requestAnimationFrame(animate);
+    return;
+  }
+
   // --- Depth pass for reeded effect ---
   // Create depth RT lazily (once)
   if (!animate._depthRT) {
@@ -3780,25 +3470,21 @@ function animate() {
     }
   }
 
-  // Render scene to depth RT using override material
+  // The scene's places and bones are worked out once a frame, here, for everything that draws it below.
+  scene.updateMatrixWorld();
+  scene.autoUpdate = false;
+
+  // The head's depth (and the phones' bottom cover's): surfaces only. Light mode's floor is a veil of colour and the
+  // embers are sparks: in here the glass and the scene's type would stop at their edges. The room is just "far".
+  if (!animate._depthScene) animate._depthScene = partOf(() => [GLTFHead, _bottomCover]);
+  animate._depthScene.collect();
   const oldTarget = renderer.getRenderTarget();
   const oldAutoClear = renderer.autoClear;
-  renderer.autoClear = true;
-  animate._depthOverrideOld = scene.overrideMaterial;
-  scene.overrideMaterial = animate._depthMat;
-  // Light mode's floor is a veil of colour, not a surface: with the depth material it would stand in front of
-  // everything over the bottom third, and the glass and the scene's type would stop at its top edge.
-  const fogShown = !!(_lightFog && _lightFog.visible);
-  if (fogShown) _lightFog.visible = false;
-  // The embers too: sparks, not surfaces.
-  const embersShown = embers.backMesh.visible;
-  embers.backMesh.visible = false;
+  renderer.autoClear = false;
+  animate._depthScene.overrideMaterial = animate._depthMat;
   renderer.setRenderTarget(animate._depthRT);
-  renderer.clear();
-  renderer.render(scene, camera);
-  if (fogShown) _lightFog.visible = true;
-  embers.backMesh.visible = embersShown;
-  scene.overrideMaterial = animate._depthOverrideOld;
+  clearToFar(renderer);
+  renderer.render(animate._depthScene, camera);
   renderer.setRenderTarget(oldTarget);
   renderer.autoClear = oldAutoClear;
 
@@ -3807,6 +3493,10 @@ function animate() {
   // Section 2's words as the glass hair sees them (iridescent mode: sceneText.js draws them into a layer of their own).
   iridUniforms.uTextLayer.value = sceneText.layerTexture;
   iridUniforms.uTextOn.value = sceneText.layerOn ? 1 : 0;
+  if (sceneText.layerOn) {
+    const e = camera.projectionMatrix.elements;
+    iridUniforms.uTextUnit.value.set(e[0] / 2, e[5] / 2 * (COVER.matches ? 4 : 1), Math.log2(sceneText.layerTexture.image.height));
+  }
 
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   const _calm = stepSceneCalm(delta);
@@ -3837,6 +3527,7 @@ function animate() {
 
   // Post stack
   composer.render();
+  scene.autoUpdate = true;
   screenEdges.capture(_themeRoom, { lit: iridUniforms.uIridOn.value > 0, scrolled: iridUniforms.uIridOn.value === 1 || iridUniforms.uDawn.value.w === 1 });
 
   // Glow blobs removed
@@ -3848,12 +3539,13 @@ function animate() {
 
 animate();
 
-// The phones' film (src/headFilm.js, tools/phone/film.mjs): on a dev server, at ?film, the scene stops once the intro is
-// over and is drawn a frame at a time, as asked for.
+// The phones' footage of the head (src/headFilm.js, tools/phone/film.mjs): on a dev server, at ?film, the scene stops once
+// the intro is over and is drawn a frame at a time, as asked for.
 if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film')) {
   // The brushed metal (brushedMetal.js) is as fine as a desktop's pixels; a phone's head is smaller, and there it blurred
   // into plain metal. Wider streaks for the film, their sides as steep. (The materials are made later, from these numbers.)
   const wider = 0.55;
+  const _filmShoulders = [];
   for (const b of Object.values(BRUSH)) { b.rows *= wider; b.depth /= wider; }
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
@@ -3865,8 +3557,15 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
       allowBreathing = allowHeadLook = false;
       brushLevel.value = 1;
       placeLightFog();
+      _filmingPhones = true;
+      _bgGrad.material.uniforms.uTopColor.value.set(bgTopColors()[0]);
       createHeadFilm({
-        renderer, scene, camera, composer, model: GLTFHead, mixer, chin, expressions: headExpressions, eyeLook, iridUniforms,
+        renderer, scene, camera, composer, model: GLTFHead, mixer, chin, expressions: headExpressions, eyeLook, iridUniforms, eyes: () => _expr.bones,
+        frame: () => { updateOrthoFrustum(camera, _lastCSSW / _lastCSSH); positionGradientBackgroundFromFrustum(); },
+        breathe: (k) => {
+          for (const [bone, i] of [[leftShoulder, 0], [rightShoulder, 1]]) if (bone) bone.position.y = (_filmShoulders[i] ??= bone.position.y) + SHOULDER_BREATH * k;
+          chin.rotation.x -= CHIN_BREATH_RAD * k;
+        },
         passes: [_reedPass, _bottomBlurPass, _bottomBandPass, sceneText.pass, embers.pass, eyeLasers.pass],
         hide: [_bottomCover, _lightFog, embers.backMesh],
         room: () => _bgGrad,
@@ -3889,6 +3588,8 @@ function delay(ms){ return new Promise(res=>setTimeout(res, ms)); }
 
 const INTRO_BRUSH = 0.35; // the grooves' strength in the dark, before the eyes open
 async function startStartupSequence(){
+  _opened = true;
+  _triggerResumeGuard();
   const tl = gsap.timeline();
   // Build blinds overlay for a curtain-style reveal (skipped for reduced motion)
   let blindsWrap = null;

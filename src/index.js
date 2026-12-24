@@ -143,7 +143,7 @@ import { updateVeil } from './backgroundVeil.js';
 import { setSceneCalmTarget } from './sceneCalm.js';
 import { setRailContext, holdRail, releaseRail } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
-import { ONE_COLUMN } from './layout.js';
+import { ONE_COLUMN, IS_PHONE } from './layout.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const docTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
@@ -227,17 +227,20 @@ function updateNavbarOnScroll(scrollY = null) {
 	// Intro and eye candy: clear. About: on phones, where the copy covers the head. Work: everywhere (it sits
 	// under the blur). The empty stretch after Work: clear, so leaving Work racks the head back into focus (the glass
 	// still covers it there for a while: main.js). Contact: where it is one column (phones, tablets in portrait,
-	// ≤1024px: layout.js ONE_COLUMN), for the form, which lies over the head there; About too.
-	if (darkOverlay) {
+	// ≤1024px: layout.js ONE_COLUMN), for the form, which lies over the head there; About too. On phones' own scene the
+	// head stands clear at Contact and the form comes below it (phone/phone.css).
+	{
 		const oneColumn = ONE_COLUMN.matches;
 		let calm = 0, scrim = 0;
 		// Phones keep it light (main.js also eases the scene's own settling there): mostly the focus pull.
 		if (current.id === 'about') { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.15 : 0; }
 		else if (current.id === 'work') { calm = 1; scrim = 0.2; }
-		else if (current.id === 'contact') { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.35 : 0; }
+		else if (current.id === 'contact' && !IS_PHONE) { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
-		darkOverlay.classList.toggle('is-visible', scrim > 0);
-		setStyle(darkOverlay, 'opacity', scrim);
+		if (darkOverlay) {
+			darkOverlay.classList.toggle('is-visible', scrim > 0);
+			setStyle(darkOverlay, 'opacity', scrim);
+		}
 	}
 
 	// Progressive blur to black behind the work cards. It rises a quarter to a third of a screen ahead of the first
@@ -256,7 +259,7 @@ function updateNavbarOnScroll(scrollY = null) {
 }
 
 function initContactButton() {
-	const contactButton = document.querySelector('.enterprise-buttons button:first-child');
+	const contactButton = document.querySelector('.enterprise-buttons button');
 	if (!contactButton) return;
 
 	contactButton.addEventListener('click', () => {

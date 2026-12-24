@@ -362,9 +362,10 @@ export function createFaceRig(model, clips, { handles = true } = {}) {
     bones: [...states.values()],
     /** The head's turn that goes with the face now (degrees: right and up, and the crown's tilt to the right). */
     get headTurn() { const v = playing ? at : to; return { right: v.head[0] * HEAD_DEG, up: v.head[1] * HEAD_DEG, tilt: v.tilt[0] * HEAD_DEG }; },
-    /** The Chin bone's matrix in its parent with the head turned as in a pose (updateScrollLook in main.js turns it so). */
-    headMatrix(p, out) {
-      const right = p.head[0] * HEAD_DEG * DEG, up = p.head[1] * HEAD_DEG * DEG, tilt = p.tilt[0] * HEAD_DEG * DEG;
+    /** The Chin bone's matrix in its parent with the head turned as in a pose, on top of the scroll's own turn of it
+        (base, degrees), as updateScrollLook in main.js turns it. */
+    headMatrix(p, out, base) {
+      const right = (p.head[0] * HEAD_DEG + base.right) * DEG, up = (p.head[1] * HEAD_DEG + base.up) * DEG, tilt = p.tilt[0] * HEAD_DEG * DEG;
       return out.compose(chin.position, _q.setFromEuler(_e.set(Math.PI / 2 - up, -right / 2.5 - tilt, -right)), chin.scale);
     },
     /** Plays the pose asked for from rest and back (seconds), then shows it again. */

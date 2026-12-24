@@ -1,7 +1,11 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { IS_PHONE } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
+
+// The reveals come into focus as they arrive. Not on phones: an animated blur is redrawn from scratch at every step.
+const soft = (px) => (IS_PHONE ? 'none' : `blur(${px}px)`);
 
 /**
  * Text Reveal Animations
@@ -73,7 +77,7 @@ class TextAnimations {
         if (isSmallScreen) {
           // On small screens, use simple fade animation to prevent character-by-character wrapping
           if (!subtitleHeading._initSet) {
-            gsap.set(subtitleHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+            gsap.set(subtitleHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
             subtitleHeading._initSet = true;
           }
           this.createScrollTriggerAnimation(subtitleHeading, {
@@ -102,9 +106,9 @@ class TextAnimations {
 
       // 4. Right column - animate based on scroll trigger
       if (rightColumn) {
-        const rightColumnStart = window.innerWidth < 1024 ? 'top 70%' : 'top 36%';
+        const rightColumnStart = window.innerWidth < 1024 ? 'top 70%' : 'top 50%'; // main.js times section 2's wash by these too (updateSection2Wash)
         this.createScrollTriggerAnimation(rightColumn, {
-          start: rightColumnStart, // Trigger after CTAs
+          start: rightColumnStart, // On desktop just before the CTAs
           duration: 1.4,
           ease: 'expo.out',
         });
@@ -134,7 +138,7 @@ class TextAnimations {
         }
         // One-time initial hidden state to prevent first-paint flash
         if (!workHeading._initSet) {
-          gsap.set(workHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(10px)' });
+          gsap.set(workHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(10) });
           workHeading._initSet = true;
         }
         // Animate via container animation
@@ -154,7 +158,7 @@ class TextAnimations {
         }
         // One-time initial hidden state to prevent first-paint flash
         if (!bigCatsHeading._initSet) {
-          gsap.set(bigCatsHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(10px)' });
+          gsap.set(bigCatsHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(10) });
           bigCatsHeading._initSet = true;
         }
         // Animate via container animation
@@ -169,7 +173,7 @@ class TextAnimations {
       const instagramButton = section5.querySelector('.btn-instagram');
       if (instagramButton) {
         if (!instagramButton._initSet) {
-          gsap.set(instagramButton, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+          gsap.set(instagramButton, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
           instagramButton._initSet = true;
         }
         this.createScrollTriggerAnimation(instagramButton, {
@@ -200,7 +204,7 @@ class TextAnimations {
       // Contact email wrapper - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactEmailWrapper) {
         if (!contactEmailWrapper._initSet) {
-          gsap.set(contactEmailWrapper, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+          gsap.set(contactEmailWrapper, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
           contactEmailWrapper._initSet = true;
         }
         this.createScrollTriggerAnimation(contactEmailWrapper, {
@@ -213,7 +217,7 @@ class TextAnimations {
       // Contact form - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactForm) {
         if (!contactForm._initSet) {
-          gsap.set(contactForm, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+          gsap.set(contactForm, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
           contactForm._initSet = true;
         }
         this.createScrollTriggerAnimation(contactForm, {
@@ -226,7 +230,7 @@ class TextAnimations {
       // Contact footer - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactFooter) {
         if (!contactFooter._initSet) {
-          gsap.set(contactFooter, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+          gsap.set(contactFooter, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
           contactFooter._initSet = true;
         }
         const contactFooterStart = window.innerWidth < 1024 ? 'top 75%' : 'top 60%';
@@ -267,7 +271,7 @@ class TextAnimations {
       const curtainsLogo = section6.querySelector('.curtains-logo');
       if (curtainsLogo) {
         if (!curtainsLogo._initSet) {
-          gsap.set(curtainsLogo, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' });
+          gsap.set(curtainsLogo, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
           curtainsLogo._initSet = true;
         }
         this.createScrollTriggerAnimation(curtainsLogo, {
@@ -459,12 +463,12 @@ class TextAnimations {
     // Animate tagline with beautiful fade, y movement, skew, and blur
     tagline._tl = gsap.fromTo(
       tagline,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
       { 
         autoAlpha: 1, 
         y: 0, 
         skewY: 0, 
-        filter: 'blur(0px)', 
+        filter: soft(0), 
         duration: 1, 
         ease: 'expo.out', 
         overwrite: 'auto',
@@ -478,7 +482,7 @@ class TextAnimations {
     if (tagline._tl) tagline._tl.kill();
     
     // Hide tagline with reverse animation
-    gsap.to(tagline, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)', duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
+    gsap.to(tagline, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
   }
 
   animateEnterpriseButtons(buttons, onComplete = null) {
@@ -488,12 +492,12 @@ class TextAnimations {
     // Animate buttons with beautiful fade, y movement, skew, and blur (like tagline)
     buttons._tl = gsap.fromTo(
       buttons,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
       { 
         autoAlpha: 1, 
         y: 0, 
         skewY: 0, 
-        filter: 'blur(0px)', 
+        filter: soft(0), 
         duration: 1, 
         ease: 'expo.out', 
         overwrite: 'auto',
@@ -509,12 +513,12 @@ class TextAnimations {
     // Animate right column with beautiful fade, y movement, skew, and blur (like tagline)
     rightColumn._tl = gsap.fromTo(
       rightColumn,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
       { 
         autoAlpha: 1, 
         y: 0, 
         skewY: 0, 
-        filter: 'blur(0px)', 
+        filter: soft(0), 
         duration: 1, 
         ease: 'expo.out', 
         overwrite: 'auto'
@@ -527,7 +531,7 @@ class TextAnimations {
     if (buttons._tl) buttons._tl.kill();
     
     // Hide buttons with reverse animation
-    gsap.to(buttons, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)', duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
+    gsap.to(buttons, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
   }
 
   hideEnterpriseRight(rightColumn) {
@@ -535,7 +539,7 @@ class TextAnimations {
     if (rightColumn._tl) rightColumn._tl.kill();
     
     // Hide right column with reverse animation
-    gsap.to(rightColumn, { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)', duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
+    gsap.to(rightColumn, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
   }
 
   createScrollTriggerAnimation(element, options = {}) {
@@ -568,12 +572,12 @@ class TextAnimations {
         // Animate in
         gsap.fromTo(
           element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
           { 
             autoAlpha: 1, 
             y: 0, 
             skewY: 0, 
-            filter: 'blur(0px)', 
+            filter: soft(0), 
             duration: duration, 
             ease: ease, 
             overwrite: 'auto'
@@ -589,7 +593,7 @@ class TextAnimations {
               autoAlpha: 0, 
               y: 24, 
               skewY: 2, 
-              filter: 'blur(6px)', 
+              filter: soft(6), 
               duration: 0.35, 
               ease: 'power2.in', 
               overwrite: 'auto' 
@@ -605,12 +609,12 @@ class TextAnimations {
         }
         gsap.fromTo(
           element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
           { 
             autoAlpha: 1, 
             y: 0, 
             skewY: 0, 
-            filter: 'blur(0px)', 
+            filter: soft(0), 
             duration: duration, 
             ease: ease, 
             overwrite: 'auto'
@@ -652,12 +656,12 @@ class TextAnimations {
         // Animate in
         gsap.fromTo(
           element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: 'blur(6px)' },
+          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
           { 
             autoAlpha: 1, 
             y: 0, 
             skewY: 0, 
-            filter: 'blur(0px)', 
+            filter: soft(0), 
             duration: duration, 
             ease: ease, 
             overwrite: 'auto'
@@ -673,7 +677,7 @@ class TextAnimations {
               autoAlpha: 0, 
               y: 24, 
               skewY: 2, 
-              filter: 'blur(6px)', 
+              filter: soft(6), 
               duration: 0.35, 
               ease: 'power2.in', 
               overwrite: 'auto' 
@@ -688,7 +692,7 @@ class TextAnimations {
           reverseTimeout = null;
         }
         // Instantly set to visible state without animation
-        gsap.set(element, { autoAlpha: 1, y: 0, skewY: 0, filter: 'blur(0px)' });
+        gsap.set(element, { autoAlpha: 1, y: 0, skewY: 0, filter: soft(0) });
       },
     });
 

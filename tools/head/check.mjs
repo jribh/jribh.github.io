@@ -1,13 +1,14 @@
 // Checks a packed head model against the site's needs, its size budget and, optionally, a baseline
 // (the model it replaces). Exits 1 on any failure.
 //
-//   node tools/head/check.mjs NEW.glb [BASELINE.glb]
+//   node tools/head/check.mjs NEW.glb [BASELINE.glb [--grown Sweater,Hair]]
 //
 // Budget (bytes): the whole file must stay under 2.0 MB so the site still loads on slow connections,
 // textures under 1.2 MB with no side over 2048 px, and no mesh may gain more than 5% vertices (what the GPU
 // skins each frame) or 60% triangles over the baseline. (The desktop model grew once, on request, for smooth, rounded
-// edges: curves.py and fillet.py, face and hair by about a quarter, the small sweater to three times. The model for
-// touch devices has none of that.) Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under
+// edges: curves.py and fillet.py, face and hair by about a quarter. The model for touch devices has none of that. The
+// sweater grew in both when it became smooth, migrations/27: 5,100 triangles from 600. A change like that is let through
+// once, by name: --grown.) Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under
 // 0.5 MB, which needs the planned mesh cleanup (the shipped meshes alone are about 0.6 MB).
 // The Wind clip must loop: start at 0 s and end where it starts (tools/head/export.py, close_loop).
 import fs from 'node:fs';
@@ -144,9 +145,10 @@ const fail = (m) => fails.push(m);
 const warn = (m) => warns.push(m);
 const kb = (n) => `${(n / 1000).toFixed(1)} KB`;
 
-const [newPath, basePath] = process.argv.slice(2);
+const [newPath, basePath, , grown = ''] = process.argv.slice(2);
+const GROWN = grown.split(',').filter(Boolean); // meshes that may grow, this once
 if (!newPath) {
-  console.error('usage: node tools/head/check.mjs NEW.glb [BASELINE.glb]');
+  console.error('usage: node tools/head/check.mjs NEW.glb [BASELINE.glb [--grown Mesh,Mesh]]');
   process.exit(2);
 }
 const cur = summarize(newPath);
@@ -190,7 +192,9 @@ if (base) {
     // Vertices are what the GPU skins every frame: they may not grow (5% slack for the exporter's splits).
     // Triangles cost little more: a growth cap keeps them in check.
     const d = `verts ${b.verts} -> ${m.verts}, tris ${b.tris} -> ${m.tris}`;
-    if (m.verts > Math.max(b.verts * LIMITS.verts, b.verts + SLACK.verts) || m.tris > Math.max(b.tris * LIMITS.tris, b.tris + SLACK.tris)) fail(`mesh "${key}" grew too much: ${d}`);
+    const over = m.verts > Math.max(b.verts * LIMITS.verts, b.verts + SLACK.verts) || m.tris > Math.max(b.tris * LIMITS.tris, b.tris + SLACK.tris);
+    if (over && GROWN.includes(key.split(' / ')[0])) warn(`mesh "${key}" grew, as allowed (--grown): ${d}`);
+    else if (over) fail(`mesh "${key}" grew too much: ${d}`);
     else if (m.verts !== b.verts || m.tris !== b.tris) console.log(`  mesh ${key}: ${d}`);
     if (m.attrs !== b.attrs) console.log(`  mesh ${key}: attributes ${b.attrs} -> ${m.attrs}`);
   }

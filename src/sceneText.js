@@ -18,8 +18,9 @@
 // cost phones frames in section 2.)
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
-import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
-import { iridUniforms } from './iridescence.js';
+import { BOTTOM_BLUR, REED_BEND_GLSL, glassReeds } from './effects/OverlayEffects.js';
+import { iridUniforms, IRID_COVER_GLSL } from './iridescence.js';
+import { drawSvg, drawText } from './wordsCanvas.js';
 
 // Where the text stands in depth (the camera is at z 200, the background plane at z -80): behind the head and all its
 // hair, in front of the room. The glass hair sees the words through a layer of their own (LAYER_SCALE of the
@@ -70,8 +71,10 @@ const frag = /* glsl */`
   uniform sampler2D tDepth;      // the scene's depth (RGBADepthPacking)
   uniform vec2 uDepthTexel;      // 1 / its size
   uniform float uNear, uFar, uTextDist;
-  uniform float uInk;
+  uniform float uInk;            // light mode's share: ink wherever the pale room is behind the words (not the sun: onSun)
   uniform vec3 uInkColor;
+  uniform vec4 uReed;            // the glass's reeds, which break the sun's edge (OverlayEffects.js, glassReeds)
+  uniform vec2 uReedClear;
   uniform float uBevel;          // bevel width in texture px (0: flat)
   uniform float uBevelDepth;     // its steepest slope (at the letter's edge)
   uniform vec2 uLightPos;        // the chamfer's light, in screen 0..1 (y up)
@@ -79,7 +82,7 @@ const frag = /* glsl */`
   uniform float uLightLift;      // the light's height above the page, CSS px
   uniform float uLayer;          // 1: drawing the layer the glass hair sees (nothing covers the words, no bevel)
   uniform float uSmall;          // 1: small type (the tagline)
-  uniform float uWhite;         // 1: the red room's warm white, 0: the page's own colours
+  uniform float uWhite;          // 1: the red room's warm white, 0: the page's own colours
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -89,6 +92,20 @@ const frag = /* glsl */`
   #else
     #define TEXT_TEX_LOD(s, p, l) texture2D(s, p)
   #endif
+  ${IRID_COVER_GLSL}
+  ${REED_BEND_GLSL}
+  // How much of what is behind this point is section 2's sun, 0..1, by its edge as the glass shows it: every reed looks a
+  // little to the side, so the edge goes in steps, and the words change colour along the same ones.
+  float onSun() {
+    if (uIridOn < 0.5) return 0.0;
+    if (uIridOn > 1.5) return 1.0;
+    float x = vScreen.x - 0.5;
+    float whole = clamp((abs(x) - uReedClear.x) / max(uReedClear.y - uReedClear.x, 0.001), 0.0, 1.0);
+    x += uReed.y * mix(whole, 1.0, x < 0.0 ? uReed.z : uReed.w) * bend(fract(x / uReed.x) * 2.0 - 1.0);
+    float d = length(vec2(x * uIridRes.x / max(uIridRes.y, 1.0), vScreen.y) - uIridZone.xy) - uIridZone.z;
+    vec3 edge = vec3(0.0);
+    return iridCoverOf(vec2(x + 0.5, vScreen.y) * uIridRes, 0.0, 1.0 - smoothstep(-0.004, 0.004, d), edge);
+  }
   float inside(vec2 p) { return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0); }
   vec4 textSample(vec2 tuv, out float rPx) {
     float t = 1.0 - smoothstep(uBlurTo, uBlurFrom, vYTop);
@@ -185,160 +202,20 @@ const frag = /* glsl */`
     if (t.a < 0.004) discard;
     float a = t.a * uOpacity * (uLayer > 0.5 ? 1.0 : 1.0 - covered());
     if (a < 0.004) discard;
-    a = mix(a, min(1.0, a * 1.7), uSmall * uWhite); // (the tagline's grey is too faint on red)
-    // Light mode (main.js): the white words in a dark ink, their greys a little lighter than it.
-    vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), uInk);
-    if (uWhite > 0.001) c = mix(c, mix(whiteLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), uWhite);
+    // Light mode's ink, point by point: the sun covers only part of the screen as it comes and goes, and white words over
+    // the pale room beside it couldn't be read. (The hair's glass is inside the sun, so its layer goes by the look alone.)
+    float ink = uInk < 0.001 ? 0.0 : uInk * (1.0 - (uLayer > 0.5 ? uWhite : onSun()));
+    float white = uWhite * (1.0 - ink);
+    a = mix(a, min(1.0, a * 1.7), uSmall * max(white, ink)); // (the tagline's grey is too faint on red, and on the pale room)
+    // The white words in a dark ink, their greys a little lighter than it.
+    vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), ink);
+    if (white > 0.001) c = mix(c, mix(whiteLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), white);
     // The chamfer fades as the words blur away, and softens on light mode's ink.
-    float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * uInk);
+    float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * ink);
     if (uLayer < 0.5 && uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
     gl_FragColor = vec4(c, a);
   }
 `;
-
-// ---------------- A small SVG renderer for these SVGs ----------------
-
-// Parsed paths, by their d (the outlines never change, only how they're stroked and masked).
-const pathCache = new Map();
-function pathFor(d) {
-  let p = pathCache.get(d);
-  if (!p) { p = new Path2D(d); pathCache.set(d, p); }
-  return p;
-}
-
-function parseDash(value) {
-  if (!value || value === 'none') return [];
-  return String(value).split(/[\s,]+/).map(parseFloat).filter((n) => Number.isFinite(n) && n >= 0);
-}
-
-function gradientFor(ctx, svg, ref, colorFallback, { mask = false } = {}) {
-  const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(ref || '')?.[1];
-  const g = id ? svg.ownerDocument.getElementById(id) : null;
-  if (!g || g.tagName.toLowerCase() !== 'lineargradient') return null;
-  const num = (k, d) => { const v = g.getAttribute(k); return v == null ? d : parseFloat(v); };
-  const grad = ctx.createLinearGradient(num('x1', 0), num('y1', 0), num('x2', 1), num('y2', 0));
-  for (const stop of g.querySelectorAll('stop')) {
-    const off = Math.max(0, Math.min(1, parseFloat(stop.getAttribute('offset')) || 0));
-    let color = stop.getAttribute('stop-color') || colorFallback || 'black';
-    const op = stop.getAttribute('stop-opacity');
-    const c = new THREE.Color(color);
-    const a = op == null ? 1 : Math.max(0, Math.min(1, parseFloat(op)));
-    // In a mask, a stop's opacity is its weight; its colour says whether it adds (white) or removes (black).
-    grad.addColorStop(off, `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`);
-  }
-  if (mask) grad.__erase = new THREE.Color(g.querySelector('stop')?.getAttribute('stop-color') || 'white').getHSL({}).l < 0.5;
-  return grad;
-}
-
-function drawMask(mctx, svg, mask, reveal = null) {
-  for (const n of mask.children) {
-    if (reveal === null && n.style && n.style.visibility === 'hidden') continue;
-    const tag = n.tagName.toLowerCase();
-    if (tag === 'path') {
-      const d = n.getAttribute('d');
-      if (!d) continue;
-      const stroke = n.style.stroke || n.getAttribute('stroke');
-      const p = pathFor(d);
-      if (stroke && stroke !== 'none') {
-        mctx.globalCompositeOperation = 'source-over';
-        mctx.strokeStyle = '#fff';
-        mctx.lineWidth = parseFloat(n.style.strokeWidth || n.getAttribute('stroke-width') || '1');
-        mctx.lineCap = n.getAttribute('stroke-linecap') || 'butt';
-        mctx.lineJoin = n.getAttribute('stroke-linejoin') || 'miter';
-        const dash = parseDash(n.style.strokeDasharray || n.getAttribute('stroke-dasharray'));
-        mctx.setLineDash(dash.length ? dash : []);
-        mctx.lineDashOffset = reveal !== null && dash.length ? dash[0] * (1 - reveal) : parseFloat(n.style.strokeDashoffset || n.getAttribute('stroke-dashoffset') || '0') || 0;
-        mctx.stroke(p);
-        mctx.setLineDash([]);
-      }
-    } else if (tag === 'rect') {
-      const x = parseFloat(n.getAttribute('x')) || 0, y = parseFloat(n.getAttribute('y')) || 0;
-      const w = parseFloat(n.getAttribute('width')) || 0, h = parseFloat(n.getAttribute('height')) || 0;
-      const fill = n.getAttribute('fill');
-      const grad = gradientFor(mctx, svg, fill, 'white', { mask: true });
-      if (grad) {
-        mctx.globalCompositeOperation = grad.__erase ? 'destination-out' : 'source-over';
-        mctx.fillStyle = grad;
-      } else {
-        const erase = fill && new THREE.Color(fill).getHSL({}).l < 0.5;
-        mctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
-        mctx.fillStyle = '#fff';
-      }
-      mctx.fillRect(x, y, w, h);
-    }
-  }
-  mctx.globalCompositeOperation = 'source-over';
-}
-
-function drawFills(ctx, svg, node, color) {
-  const paths = node.tagName.toLowerCase() === 'path' ? [node] : node.querySelectorAll('path');
-  for (const p of paths) {
-    const d = p.getAttribute('d');
-    if (!d) continue;
-    const fill = p.getAttribute('fill') || 'black';
-    ctx.fillStyle = fill === 'currentColor' ? color : (gradientFor(ctx, svg, fill, color) || fill);
-    ctx.fill(pathFor(d), p.getAttribute('fill-rule') === 'evenodd' ? 'evenodd' : 'nonzero');
-  }
-}
-
-/** Draws an SVG with its masked content onto a canvas of w × h px (color: its currentColor; reveal: how much of its strokes, 0..1, else as they stand). */
-function drawSvg(svg, canvas, scratch, color, reveal = null) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const vb = svg.viewBox.baseVal;
-  if (!vb || !vb.width) return;
-  const sx = w / vb.width, sy = h / vb.height;
-  for (const node of svg.querySelectorAll('[mask]')) {
-    const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(node.getAttribute('mask') || '')?.[1];
-    const mask = id ? svg.ownerDocument.getElementById(id) : null;
-    if (!mask) continue;
-    for (const c of scratch) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
-    const [mc, cc] = scratch;
-    const mctx = mc.getContext('2d'), cctx = cc.getContext('2d');
-    for (const x of [mctx, cctx]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.setTransform(sx, 0, 0, sy, -vb.x * sx, -vb.y * sy); }
-    drawMask(mctx, svg, mask, reveal);
-    drawFills(cctx, svg, node, color);
-    cctx.setTransform(1, 0, 0, 1, 0, 0);
-    cctx.globalCompositeOperation = 'destination-in';
-    cctx.drawImage(mc, 0, 0);
-    cctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(cc, 0, 0);
-  }
-}
-
-/** Draws a block of plain text (the tagline) as the page lays it out. */
-function drawText(el, canvas, scale) {
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const cs = getComputedStyle(el);
-  // Lines as the markup breaks them (innerText can be empty while the reveal keeps it visibility: hidden).
-  const lines = [''];
-  for (const n of el.childNodes) {
-    if (n.nodeName === 'BR') lines.push('');
-    else lines[lines.length - 1] += n.textContent;
-  }
-  for (let i = 0; i < lines.length; i++) lines[i] = lines[i].replace(/\s+/g, ' ').trim();
-  const size = parseFloat(cs.fontSize) || 14;
-  const lh = cs.lineHeight === 'normal' ? size * 1.2 : parseFloat(cs.lineHeight);
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
-  ctx.fillStyle = cs.color;
-  ctx.textBaseline = 'alphabetic';
-  const blur = /blur\(([\d.]+)px\)/.exec(cs.filter || '')?.[1];
-  if (blur && 'filter' in ctx) ctx.filter = `blur(${blur}px)`;
-  const m = ctx.measureText('Hg');
-  const asc = m.fontBoundingBoxAscent ?? size * 0.8, desc = m.fontBoundingBoxDescent ?? size * 0.2;
-  const padTop = parseFloat(cs.paddingTop) || 0, padLeft = parseFloat(cs.paddingLeft) || 0;
-  lines.forEach((line, i) => {
-    const text = cs.textTransform === 'uppercase' ? line.toUpperCase() : line;
-    ctx.fillText(text, padLeft, padTop + i * lh + (lh - asc - desc) / 2 + asc);
-  });
-  ctx.filter = 'none';
-}
 
 // ---------------- The planes ----------------
 
@@ -347,9 +224,10 @@ function drawText(el, canvas, scale) {
  * @param {THREE.OrthographicCamera} o.camera     the scene's camera
  * @param {THREE.WebGLRenderer} o.renderer
  * @param {() => (THREE.WebGLRenderTarget|null)} o.getDepthTarget  the scene's depth (main.js)
+ * @param {() => (object|null)} o.getGlass  the fluted glass (OverlayEffects.js), which these are drawn over
  * @returns {{ pass: RenderPass, setEnabled(on: boolean): void, update(): void, setDepth(z: number): void }}
  */
-export function createSceneText({ camera, renderer, getDepthTarget }) {
+export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) {
   const quad = new THREE.PlaneGeometry(1, 1);
   const textScene = new THREE.Scene();
   const pass = new RenderPass(textScene, camera);
@@ -365,7 +243,10 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     uLightLift: { value: 300 }, uBevelDepth: { value: BEVEL_DEPTH },
     uLayer: { value: 0 },
     uWhite: { value: 0 },
+    uReed: { value: new THREE.Vector4(1, 0, 0, 0) }, uReedClear: { value: new THREE.Vector2(0, 1) },
   };
+  // Where the sun is (iridescence.js), the very uniforms the room is drawn by.
+  for (const key of ['uIridOn', 'uIridZone', 'uIridPick', 'uIridTurn', 'uIridTime', 'uIridRes', 'uDawn']) shared[key] = iridUniforms[key];
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
   const items = [
@@ -489,6 +370,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     // The blur band is measured on the screen; the shader knows where it is on the canvas.
     shared.uYToScreen.value.set(box.height / H, box.top / H);
     updateLight(box);
+    if (shared.uInk.value > 0 && iridUniforms.uIridOn.value === 1) glassReeds(getGlass(), shared.uReed.value, shared.uReedClear.value);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false, room = Infinity;
     for (const it of items) {
@@ -554,16 +436,34 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
 
   // The words alone (nothing covering them), in a layer the size of the picture (LAYER_SCALE), for the glass hair to see
   // through (iridescence.js iridThroughGlass). Drawn before the scene, only while some of the hair is glass and the
-  // words are on screen.
+  // words are on screen, and only when they have changed since: at rest the last drawing stands.
   let layerRT = null, layerOn = false;
   const _size = new THREE.Vector2(), _clear = new THREE.Color();
+  const drawnAs = []; // everything the layer's drawing depends on, as it was last drawn
+  function layerStands(w, h) {
+    let i = 0, same = true;
+    const is = (x) => { if (drawnAs[i] !== x) { drawnAs[i] = x; same = false; } i++; };
+    is(w); is(h); is(renderer.properties.get(layerRT).__webglFramebuffer); // (made anew after a lost context)
+    is(camera.left); is(camera.right); is(camera.top); is(camera.bottom); is(camera.zoom); is(camera.position.x); is(camera.position.y);
+    is(shared.uWhite.value); is(shared.uInk.value); is(shared.uBlurFrom.value); is(shared.uBlurTo.value); is(shared.uBlurMaxPx.value);
+    is(shared.uYToScreen.value.x); is(shared.uYToScreen.value.y);
+    for (const { mesh, tex } of items) {
+      is(mesh.visible); is(mesh.material.uniforms.uOpacity.value); is(tex.version);
+      is(mesh.position.x); is(mesh.position.y); is(mesh.scale.x); is(mesh.scale.y);
+    }
+    return same;
+  }
   function renderLayer(any) {
     layerOn = false;
     if (!any || iridUniforms.uIridOn.value < 0.5) return;
     renderer.getDrawingBufferSize(_size);
     const w = Math.max(2, Math.round(_size.x * LAYER_SCALE)), h = Math.max(2, Math.round(_size.y * LAYER_SCALE));
-    if (!layerRT) layerRT = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, stencilBuffer: false });
+    if (!layerRT) { // (with mips: the head and the sweater mirror the words, blurred)
+      layerRT = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+    }
     else if (layerRT.width !== w || layerRT.height !== h) layerRT.setSize(w, h);
+    layerOn = true;
+    if (layerStands(w, h)) return;
     const oldTarget = renderer.getRenderTarget(), oldAlpha = renderer.getClearAlpha(), oldAuto = renderer.autoClear;
     renderer.getClearColor(_clear);
     shared.uLayer.value = 1;
@@ -576,7 +476,6 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     renderer.setClearColor(_clear, oldAlpha);
     renderer.autoClear = oldAuto;
     shared.uLayer.value = 0;
-    layerOn = true;
   }
 
   /**
@@ -610,7 +509,8 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  /** How the words look (main.js): white 0..1, section 2's red room (else the page's own colours), ink 0..1 (a light room's dark ink). */
+  /** How the words look (main.js): white 0..1, section 2's red room (else the page's own colours), ink 0..1 (light mode: a dark
+   *  ink wherever its pale room, and not the red sun, is behind them). */
   function setLook({ ink = 0, white = 0 }) { shared.uInk.value = ink; shared.uWhite.value = white; }
 
   return {

@@ -975,6 +975,9 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     border-radius: calc(2.6 * var(--vw)) calc(2.6 * var(--vw)) calc(2 * var(--vw)) calc(2.6 * var(--vw));
 }
 
+/* While the head is on its way it has the line to itself: these are 1.7 MB (fetchPictures in main.js). */
+html.head-first .work-card-background { background: none !important; }
+
 #work-card-tata-neu .work-card-background {
     background: url('./assets/tata_neu_image.jpg') center / cover no-repeat;
 }
@@ -1902,14 +1905,38 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     display: none; /* Hidden by default, shown via JavaScript on copy */
 }
 
-/* Contact Form */
+/* Contact Form. The fields are panes of glass, with no borders or shadows: a see-through fill, flat in dark mode (a sheen
+   was turned down there), with a sheen from above in light mode (no reeds: turned down). Painted once: a backdrop-filter here would blur the live scene again every frame. Brighter under the cursor, and nearly solid in use. A label turns red only for a mistake. */
+@property --field-sheen { syntax: '<color>'; inherits: true; initial-value: transparent; } /* (registered, so they can fade with the mode: a gradient can't) */
+@property --field-sheen-low { syntax: '<color>'; inherits: true; initial-value: transparent; }
 .contact-form {
+    --field: rgb(255 226 220 / 0.09); /* light on the room rather than a colour of its own, so the room's red and black show through */
+    --field-hover: rgb(255 226 220 / 0.13);
+    --field-focus: rgb(255 226 220 / 0.18);
+    --field-invalid: rgb(250 82 66 / 0.2);
+    --field-invalid-focus: rgb(250 82 66 / 0.28);
+    --field-filled: #241B1C; /* what the browser filled in: solid, to cover its own pale blue */
+    --field-caret: var(--primary-light);
+    --field-error: #FFB4AB;
+    --field-sheen: rgb(255 255 255 / 0);
+    --field-sheen-low: rgb(255 255 255 / 0);
     display: flex;
     flex-direction: column;
     gap: 1.5em;
     margin-top: 2em;
     width: 100%;
     max-width: 35em;
+}
+
+/* In one column (layout.js, ONE_COLUMN) the form stands over the head: a deeper tint, for the type to read on its light. */
+@media (width <= 1024px) {
+    .contact-form {
+        --field: rgb(38 27 30 / 0.66);
+        --field-hover: rgb(56 41 45 / 0.74);
+        --field-focus: rgb(72 54 58 / 0.9);
+        --field-invalid: rgb(104 34 30 / 0.76);
+        --field-invalid-focus: rgb(124 44 38 / 0.92);
+    }
 }
 
 .contact-form-field {
@@ -1922,16 +1949,19 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     color: var(--text-primary);
     padding-left: 1.25em;
     text-align: left;
+    transition: color 0.2s ease;
 }
 
 .contact-form-input {
-    background: none;
-    border: 1px solid var(--text-secondary);
+    appearance: none;
+    background: linear-gradient(var(--field-sheen), var(--field-sheen-low) 3em, transparent) var(--field);
+    border: 0;
     border-radius: 1em;
-    padding: 1em 1.25em;
+    padding: calc(1em + 1px) 1.25em;
     color: var(--text-primary);
+    caret-color: var(--field-caret);
     font-family: inherit;
-    transition: border-color 0.2s ease;
+    transition: background-color 0.2s ease;
     cursor: text;
 }
 
@@ -1940,13 +1970,31 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     opacity: 0.6;
 }
 
-.contact-form-input:hover {
-    border-color: var(--text-primary);
+@media (hover: hover) {
+    .contact-form-input:hover { background-color: var(--field-hover); }
 }
 
 .contact-form-input:focus {
     outline: none;
-    border-color: var(--primary-main);
+    background-color: var(--field-focus);
+}
+
+/* Left empty or wrong, once the visitor has been in it or tried to send. */
+.contact-form-input:user-invalid { background-color: var(--field-invalid); }
+.contact-form-input:user-invalid:focus { background-color: var(--field-invalid-focus); }
+.contact-form-field:has(:user-invalid) .contact-form-label { color: var(--field-error); }
+
+/* Browsers paint what they fill in themselves; only a shadow inside the field goes over that. */
+.contact-form-input:-webkit-autofill {
+    -webkit-text-fill-color: var(--text-primary);
+    box-shadow: inset 0 0 0 100em var(--field-filled);
+}
+.contact-form-input:-webkit-autofill:focus { box-shadow: inset 0 0 0 100em var(--field-focus); }
+
+/* High contrast modes drop the fills, so the outlines come back there. */
+@media (forced-colors: active) {
+    .contact-form-input { outline: 1px solid; background-image: none; }
+    .contact-form-input:focus { outline: 3px solid Highlight; }
 }
 
 .contact-form-textarea {
@@ -1961,7 +2009,7 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     justify-content: center;
     gap: 0.75em;
     background: none;
-    border: none; /* stroke drawn via :after like GSAP demo */
+    border: none;
     border-radius: 1em;
     padding: 1em 1.25em;
     color: var(--text-primary);
@@ -1972,7 +2020,7 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     overflow: hidden;
 }
 
-.contact-form-submit:hover { background: none; }
+/* (Dark: an outline, .button--stroke, which the hover fills with white, .button__flair. Light: solid brown, no outline.) */
 
 .contact-form-submit:active { transform: none; }
 
@@ -4771,16 +4819,15 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
 }
 
 /* ---------- Scene modes (temporary switch, sceneTheme.js) ---------- */
-/* The switch: three icons in a row at the top right (dark, iridescent, light), like the social icons (size, colour,
-   the cursor's magnetic hover), shown once the intro is done. Resting the pointer on one picks it (no click needed).
-   The mode shown is at full strength, the others dimmed; the iridescent glint fills with a soft spectrum when it is
-   the mode. */
+/* The switch: one icon at the top right, like the social icons (size, colour, the cursor's magnetic hover), shown once the
+   intro is done. It is the mode it goes to: the other one than is on screen (data-mode). Resting the pointer on it switches
+   (no click needed), and it turns into the other icon as the pointer leaves. */
 :root {
     --theme-dur: 0.8s;  /* sceneTheme.js DURATION */
     --theme-ease: cubic-bezier(0.65, 0, 0.35, 1); /* its ease, in and out */
 }
 .theme-switch {
-    /* The last glyph's right edge on the social icons' (the bottom bar's inset, per width below), their middles on
+    /* The glyph's right edge on the social icons' (the bottom bar's inset, per width below), their middles on
        the fps readout's line (top 30px, padded 0.35em, about 1.2em tall). The buttons' own padding is the hit area. */
     --theme-glyph: 1.5em;
     --theme-inset: 4em;
@@ -4789,72 +4836,44 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     top: calc(30px + 0.35em + 0.6em - var(--theme-glyph) / 2 - var(--theme-pad));
     right: calc(var(--theme-inset) - var(--theme-pad));
     z-index: 10600;
-    display: flex;
-    align-items: center;
-    gap: 0.15em;
-    color: #fff;
+    color: color-mix(in srgb, rgb(22 22 24 / 0.78) calc(var(--theme-ink, 0) * 100%), #fff); /* white to ink, as the social icons, with the light behind it (sceneTheme.js) */
     opacity: 0;
     pointer-events: none;
-    transition: opacity 0.5s ease, color var(--theme-dur) var(--theme-ease);
+    transition: opacity 0.5s ease;
 }
 .theme-switch.is-shown { opacity: 1; pointer-events: auto; }
-.theme-switch__option {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+.theme-switch__button {
+    display: grid;
+    place-items: center;
     padding: var(--theme-pad);
     border: none;
     background: none;
     color: inherit;
     cursor: pointer;
-    opacity: 0.42;
-    transition: opacity 0.35s ease;
 }
-.theme-switch__option:hover,
-.theme-switch__option.is-active { opacity: 1; }
-.theme-switch__option:focus-visible { outline: 1px solid currentColor; outline-offset: -0.2em; border-radius: 0.6em; }
-/* The mode shown: a small dot under its glyph. */
-.theme-switch__option::after {
-    content: '';
-    position: absolute;
-    left: 50%;
-    bottom: calc(var(--theme-pad) - 0.5em);
-    width: 0.22em;
-    height: 0.22em;
-    margin-left: -0.11em;
-    border-radius: 50%;
-    background: currentColor;
-    opacity: 0;
-    transform: scale(0.4);
-    transition: opacity 0.35s ease, transform 0.35s ease;
-}
-.theme-switch__option.is-active::after { opacity: 0.9; transform: none; }
+.theme-switch__button:focus-visible { outline: 1px solid currentColor; outline-offset: -0.2em; border-radius: 0.6em; }
+/* (Both glyphs in the one place: one turns away as the other turns in.) */
 .theme-switch__glyph {
+    grid-area: 1 / 1;
     display: block;
     width: var(--theme-glyph);
     height: var(--theme-glyph);
     fill: currentColor;
-    transition: transform 0.35s ease;
+    opacity: 0;
+    transform: rotate(-60deg) scale(0.5);
+    transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.theme-switch__option:hover .theme-switch__glyph { transform: scale(1.08); }
-.theme-switch__option--dark .theme-switch__glyph { transform: scale(0.92); }
-.theme-switch__option--dark:hover .theme-switch__glyph { transform: scale(1); }
-/* (Plain colour, not a gradient: the first gradient-filled shape on the page cost the browser a tenth of a second, in the
-   middle of the scroll into section 2, which lights this glyph.) */
-.theme-switch__option--iridescent.is-active,
-.theme-switch__option--iridescent:hover { color: #d9c9ff; }
-.theme-switch__option.is-loading .theme-switch__glyph { animation: themeSwitchWait 0.8s ease-in-out infinite alternate; }
-@keyframes themeSwitchWait { from { opacity: 0.35; } to { opacity: 1; } }
+.theme-switch__button[data-mode="light"] .theme-switch__glyph--light { opacity: 1; transform: none; }
+.theme-switch__button[data-mode="dark"] .theme-switch__glyph--dark { opacity: 1; transform: scale(0.92); }
+@media (prefers-reduced-motion: reduce) { .theme-switch__glyph { transition: opacity 0.2s ease; } }
+.theme-switch__button.is-loading { animation: themeSwitchWait 0.8s ease-in-out 0.25s infinite alternate; } /* (a quick load doesn't show) */
+@keyframes themeSwitchWait { from { opacity: 1; } to { opacity: 0.35; } }
 /* Section 2's red room (sceneTheme.js, scene-red): the strip's red dot would vanish on it, and the faint greys nearly. */
 html.scene-red .site-rail__item.is-active .site-rail__dot { background: #fff; }
 html.scene-red .site-rail__dot { background: rgb(255 255 255 / 0.72); }
 html.scene-red .site-rail__label { color: rgb(255 255 255 / 0.85); }
 html.scene-red .performance-hud__label,
 html.scene-red .performance-hud__details { color: rgb(255 255 255 / 0.85); }
-html.scene-red .theme-switch__option { opacity: 0.7; }
-html.scene-red .theme-switch__option.is-active,
-html.scene-red .theme-switch__option:hover { opacity: 1; color: #fff; }
 body.project-overlay-open .theme-switch { display: none; }
 @media (width <= 1440px) { .theme-switch { --theme-glyph: 1.4em; --theme-inset: 3em; } }
 @media (width <= 1280px) { .theme-switch { --theme-inset: 2.5em; } }
@@ -4865,40 +4884,40 @@ body.project-overlay-open .theme-switch { display: none; }
         --theme-glyph: 1.3em;
         top: calc(env(safe-area-inset-top, 0px) + 26px - var(--theme-pad));
         right: calc(26px - var(--theme-pad));
-        gap: 0;
     }
 }
-/* Over the pale scene the nav, the strips and the switch turn to ink (Work's veil is pale too in light mode). Three
+/* Over the pale scene the nav, the strips and the switch turn to ink (Work's veil is pale too in light mode). Five
    classes, for where on the screen it is light: theme-light-foot (the nav, and Contact's copy, which comes up with the
-   light), theme-light (the middle) and theme-light-top. They differ only while Contact's light is on its way up or down
-   (sceneTheme.js, dawn.js). */
-html.theme-light-top .theme-switch { color: rgb(22 22 24 / 0.78); } /* as the social icons */
+   light), theme-light-corners (the music button and the social icons), theme-light (the middle), theme-light-label (the
+   left strip's name) and theme-light-top (the fps readout). They
+   differ only while Contact's light, or section 2's sun, is on its way in or out (sceneTheme.js, PARTS). The switch and the
+   cursor's shape go by the light itself, not by these. */
 html.theme-light-foot .navbar__link { color: rgb(22 22 24 / 0.52); }
 html.theme-light-foot .navbar__link:hover,
 html.theme-light-foot .navbar__link.is-active { color: #161618; }
 /* The logo's pale parts in ink and the i's dot kept red, as the curtains logo (.curtains-logo-ink). */
 html.theme-light-foot .navbar__logo,
 html.theme-light-foot .navbar__logo-hero { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
-html.theme-light-foot .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
+html.theme-light-corners .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
 html.theme-light-top .home-logo__img { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
 html.theme-light-top .home-logo__img--soft { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9) blur(8px); }
 html.theme-light-foot .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
 html.theme-light-foot .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
-html.theme-light-foot .music-wave__a,
-html.theme-light-foot .music-wave__c { stroke: #161618; }
-html.theme-light-foot .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
+html.theme-light-corners .music-wave__a,
+html.theme-light-corners .music-wave__c { stroke: #161618; }
+html.theme-light-corners .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
 html.theme-light-top .performance-hud__label { color: rgb(22 22 24 / 0.5); }
 html.theme-light-top .performance-hud__value { color: #161618; }
 html.theme-light-top .performance-hud__details { color: rgb(22 22 24 / 0.55); }
 html.theme-light .site-rail__line--l { background: rgb(22 22 24 / 0.16); }
 html.theme-light .site-rail__line--r { background: rgb(22 22 24 / 0.12); }
 html.theme-light .site-rail__progress { background: rgb(22 22 24 / 0.55); }
-html.theme-light-top .site-rail__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light-label .site-rail__label { color: rgb(22 22 24 / 0.5); }
 html.theme-light .site-rail__dot { background: rgb(22 22 24 / 0.42); }
 html.theme-light .site-rail__item:hover .site-rail__dot { background: #161618; }
 html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
 @media (width <= 768px) {
-    html.theme-light-foot .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
+    html.theme-light-corners .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
 }
 /* The page's copy over the pale scene: About, "what I craft" (its page lines, shown without WebGL) and Contact take
    ink (color too: what inherits takes the computed colour, not the token). Work's veil turns pale and its headings
@@ -4929,27 +4948,28 @@ html.theme-light-foot .contact-return-btn { background: rgb(22 22 24 / 0.07); }
 html.theme-light-foot .contact-return-btn:hover { background: rgb(22 22 24 / 0.12); }
 html.theme-light-foot .contact-return-icon,
 html.theme-light-foot .contact-email-icon,
-html.theme-light-foot .contact-copy-icon,
-html.theme-light-foot .contact-form-submit-icon { filter: brightness(0); }
-/* The form stands over the head, so it needs edges of its own: nearly solid ivory fields with an ink outline (3:1 or more
-   against whatever is behind), a brown one on focus, and a solid send button. Faint tints alone were lost against the face. */
-html.theme-light-foot .contact-form-input {
-    background: rgb(250 246 240 / 0.8);
-    border-color: rgb(22 22 24 / 0.62);
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+html.theme-light-foot .contact-copy-icon { filter: brightness(0); }
+/* The form stands over the head, so its panes are milky enough to be seen against the face (faint tints alone were
+   lost there), and the send button is solid: LET'S TALK's brown, a little deeper for its type to read. */
+html.theme-light-foot .contact-form {
+    --field: rgb(255 253 250 / 0.5);
+    --field-hover: rgb(255 253 250 / 0.72);
+    --field-focus: #FFFFFF;
+    --field-invalid: rgb(255 206 196 / 0.75);
+    --field-invalid-focus: #FFECE7;
+    --field-filled: #FCF9F4;
+    --field-caret: var(--light-accent-deep);
+    --field-error: #A3201A;
+    --field-sheen: rgb(255 255 255 / 0.45);
+    --field-sheen-low: rgb(255 255 255 / 0.1);
 }
-html.theme-light-foot .contact-form-input:hover { background: rgb(250 246 240 / 0.9); border-color: #161618; }
-html.theme-light-foot .contact-form-input:focus { background: #FAF6F0; border-color: var(--light-accent-deep); box-shadow: 0 0 0 1px var(--light-accent-deep); }
 html.theme-light-foot .contact-form-input::placeholder { color: rgb(22 22 24 / 0.6); opacity: 1; }
-html.theme-light-foot .contact-form-submit { background: var(--light-slate-deep); color: #F4EFE8; }
-html.theme-light-foot .contact-form-submit .contact-form-submit-icon { filter: brightness(0) invert(1); }
+html.theme-light-foot .contact-form .contact-form-submit.button { background: color-mix(in srgb, var(--light-accent), var(--light-accent-deep)); color: #F4EFE8; }
 html.theme-light-foot .contact-form-submit.button--stroke:after { border-color: transparent; }
-/* The buttons' hover fill: a deep slate with ivory type, where the dark page has white with black type; the send button is
-   that slate already, so it fills with ink. */
+/* The buttons' hover fill: a deep slate with ivory type, where the dark page has white with black type. */
 html.theme-light-foot .button__flair:before { background-color: var(--light-slate-deep); }
-html.theme-light-foot .contact-form-submit .button__flair:before { background-color: #161618; }
 html.theme-light-foot .button.is-on-white .button__label { color: #F4EFE8; }
-html.theme-light-foot .button.is-on-white .contact-form-submit-icon { filter: brightness(0) invert(1); }
+html.theme-light-foot .button.is-on-white .contact-form-submit-icon { filter: none; }
 html.theme-light-foot .form-message--success { color: rgb(21 110 52); background: rgba(34, 197, 94, 0.1); }
 html.theme-light-foot .form-message--error { color: rgb(170 30 30); background: rgba(239, 68, 68, 0.08); }
 /* The logo's pale parts in ink, its red kept red. On a wrapper: the logo's reveal animates its own filter (a blur). */
@@ -4959,11 +4979,14 @@ html.theme-light-foot .curtains-logo-ink { filter: invert(1) hue-rotate(180deg) 
 html.theme-light #dark-overlay {
     --scrim-0: #EEE7DE; --scrim-1: rgb(238 231 222 / 0.82); --scrim-2: rgb(238 231 222 / 0.45);
 }
-/* The cursor's hover shape is a white veil on the dark page: ink here. */
-html.theme-light .custom-cursor--locked .custom-cursor__circle { background-color: #161618; opacity: 0.08; }
-html.theme-light .custom-cursor--exiting .custom-cursor__circle { background-color: rgb(22 22 24 / 0.3); }
+/* The cursor's hover shape is a white veil on the dark page and ink on the pale one: from one to the other with the light
+   behind the pointer (sceneTheme.js, --cursor-ink), not with the page's classes, which turned it ahead of the room. */
+html .custom-cursor--locked .custom-cursor__circle {
+    background-color: color-mix(in srgb, #161618 calc(var(--cursor-ink, 0) * 100%), #fff);
+    opacity: calc(0.16 - 0.08 * var(--cursor-ink, 0));
+}
+html .custom-cursor--exiting .custom-cursor__circle { background-color: color-mix(in srgb, rgb(22 22 24 / 0.3) calc(var(--cursor-ink, 0) * 100%), rgb(255 255 255 / 0.4)); }
 /* While the theme changes, these follow it over the same time (sceneTheme.js adds .theme-anim). */
-html.theme-anim .theme-switch,
 html.theme-anim .navbar__link,
 html.theme-anim .navbar__logo,
 html.theme-anim .navbar__logo-hero,
@@ -4986,17 +5009,26 @@ html.theme-anim .site-rail__halo {
 }
 /* The copy: colours only. Not filter: the reveals (textAnimations.js) write a blur inline every frame, and with a
    filter transition each write restarted it, so a reveal still running as the page flips (a quick scroll to the
-   footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it. */
-html.theme-anim .content-section:is([data-section="3"], [data-section="6"]),
-html.theme-anim .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
-html.theme-anim :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
+   footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it.
+   (Not on phones: the copy is off screen as the light changes there, and fading it restyled 240 elements a frame.) */
+html.theme-anim:not(.is-phone) .content-section:is([data-section="3"], [data-section="6"]),
+html.theme-anim:not(.is-phone) .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
+html.theme-anim:not(.is-phone) :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
+/* The form: its fields' sheen, and what covers the browser's own fill. */
+html.theme-anim .content-section .contact-form {
+    transition: --field-sheen var(--theme-dur) var(--theme-ease), --field-sheen-low var(--theme-dur) var(--theme-ease) !important;
+}
+html.theme-anim .content-section .contact-form-input {
+    transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
+        box-shadow var(--theme-dur) var(--theme-ease), -webkit-text-fill-color var(--theme-dur) var(--theme-ease) !important;
+}
 /* (Inside the sections with .content-section, to outweigh the rule above.) */
 html.theme-anim :is(.home-logo__img, .contact-return-icon),
-html.theme-anim .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
-    .contact-form-submit-icon, .curtains-logo-ink) {
+html.theme-anim:not(.is-phone) .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
+    .curtains-logo-ink) {
     transition: filter var(--theme-dur) var(--theme-ease) !important;
 }
 /* The screen's edge colours, when the scene isn't drawing (screenEdges.js follows it as it draws). */
@@ -5027,18 +5059,9 @@ html.theme-anim #dark-overlay {
     .content-section[data-section="6"] .section-content { grid-column: 2 / 6; }
 }
 
-/* ---------- Phones: a project page's foot names the next project (projectNav.js) ---------- */
-@media (width <= 768px) {
-    .project-details-content .pj-nav--named { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 0; padding: 0 0 2em; border-top: 0; }
-    .pj-nav--named .pj-nav__link--next,
-    .pj-nav--named .pj-nav__link--next:hover { display: flex; flex-direction: column; align-items: flex-start; justify-self: stretch; margin: 0 -1em; padding: 20px 1em 28px; min-height: 46vh; border: 0; text-align: left; letter-spacing: normal; text-transform: none; color: #fff; background: var(--next); }
-    .pj-nav__next { font: 500 16px/1.3 var(--font-body); }
-    .pj-nav__lead { margin-top: auto; font: 300 12vw/1.05 'Antonio', 'Anton', sans-serif; text-transform: uppercase; }
-    .pj-nav__subject { font: 400 17vw/1.06 'Anton', sans-serif; text-transform: uppercase; text-wrap: balance; }
-    .pj-nav__next + .pj-nav__subject { margin-top: auto; }
-    .pj-nav--named .pj-nav__link--prev { align-self: flex-start; margin-top: 12px; padding: 14px 0; border: 0; background: none; letter-spacing: normal; text-transform: none; font: 500 16px/1.3 var(--font-body); }
-    .pj-nav--named .pj-nav__link--prev .pj-nav__kicker { font: inherit; text-transform: none; }
-    /* "All projects": a chip like the home page's nav, readable over any picture. */
-    .project-details-content .pj-btn, .project-details-content .pj-btn:hover { top: 12px; left: 12px; margin: 0; padding: 14px 16px; font: 500 16px/1 var(--font-body); letter-spacing: normal; text-transform: none; text-shadow: none; color: #fff; background: rgb(12 12 16 / 0.78); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-    .project-details-content .pj-btn::before, .project-details-content .pj-btn::after { display: none !important; }
-}
+/* The scene as still pictures of the head, for a device that can't draw it (stillScene.js): a last resort. */
+.scene-still { position: fixed; inset: 0; overflow: hidden; pointer-events: none; background: radial-gradient(ellipse 60% 55% at 50% 78%, rgba(119, 33, 26, 0.5), transparent), linear-gradient(#0C0C26, #0A0707 70%); }
+.scene-still[hidden] { display: none; }
+.scene-still__sky { position: absolute; inset: 0; background: linear-gradient(#F1EBE3, #E7DED3); opacity: 0; }
+.scene-still__sun { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 50%; background: #E8301B; visibility: hidden; }
+.scene-still__head { position: absolute; left: 0; max-width: none; opacity: 0; }

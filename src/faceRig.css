@@ -1,31 +1,21 @@
-/* The face rig (faceRigEditor.js, temporary): its switch at the top left, the handles on the face and the panel. Loaded
+/* The face rig (faceRigEditor.js, temporary): its switch in the fps readout's menu, the handles on the face and the panel. Loaded
    with it. The panel and the handles stay dark with light type in every scene mode, so they read over all three. */
 .face-rig-switch {
-    position: fixed;
-    top: 2.8em; /* (faceRigEditor.js sets both, beside the fps readout) */
-    left: 13em;
-    translate: 0 -50%;
-    z-index: 10600;
     display: flex;
     align-items: center;
     gap: 0.6em;
-    padding: 0.5em;
+    width: 100%;
+    margin: 0;
+    padding: 0.35em 0;
     border: none;
     background: none;
-    color: #fff;
-    font: 400 1rem var(--font-body);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 0.4s ease;
+    color: inherit;
+    font: inherit;
 }
-.face-rig-switch.is-shown { opacity: 1; pointer-events: auto; }
-.face-rig-switch__label { opacity: 0.6; transition: opacity 0.2s ease; }
-.face-rig-switch:hover .face-rig-switch__label,
-.face-rig-switch[aria-checked='true'] .face-rig-switch__label { opacity: 1; }
 .face-rig-switch__track {
     box-sizing: border-box;
-    width: 2em;
-    height: 1.15em;
+    width: 1.7em;
+    height: 1em;
     padding: 0.15em;
     border-radius: 1em;
     background: rgb(128 128 136 / 0.5);
@@ -33,33 +23,31 @@
 }
 .face-rig-switch__knob {
     display: block;
-    width: 0.85em;
-    height: 0.85em;
+    width: 0.7em;
+    height: 0.7em;
     border-radius: 50%;
     background: #fff;
     transition: transform 0.2s ease;
 }
 .face-rig-switch[aria-checked='true'] .face-rig-switch__track { background: var(--primary-main); }
-.face-rig-switch[aria-checked='true'] .face-rig-switch__knob { transform: translateX(0.85em); }
-.face-rig-switch:focus-visible { outline: 1px solid currentColor; border-radius: 0.6em; }
-html.theme-light-top .face-rig-switch { color: #161618; }
-body.project-overlay-open .face-rig-switch { display: none; }
-@media (width <= 768px) { .face-rig-switch, .face-rig { display: none; } }
+.face-rig-switch[aria-checked='true'] .face-rig-switch__knob { transform: translateX(0.7em); }
+.face-rig-switch:focus-visible { outline: 1px solid currentColor; border-radius: 0.3em; }
+body.project-overlay-open .face-rig { display: none; }
+@media (width <= 768px) { .face-rig { display: none; } }
 
 /* The page steps aside while it is on. */
 .bottom-bar, .site-rail { transition: opacity 0.35s ease; }
 html.face-rig-on .bottom-bar,
 html.face-rig-on .site-rail,
-html.face-rig-on #smooth-scroll-scrollbar,
-html.face-rig-on .performance-hud__details,
 html.face-rig-on .custom-cursor { opacity: 0 !important; pointer-events: none !important; }
+html.face-rig-on .performance-hud { z-index: 10600; } /* (over the rig's layer, so its menu and the switch stay in reach) */
 html.face-rig-on :is(body, *) { cursor: default !important; }
 html.face-rig-on :is(button, label, label *, input[type='checkbox']) { cursor: pointer !important; }
-html.face-rig-on input:is([type='text'], [type='number']) { cursor: text !important; }
+html.face-rig-on input[type='number'] { cursor: text !important; }
 
 .face-rig {
     position: fixed;
-    inset: 0;
+    inset: 0 var(--scrollbar-track-width) 0 0; /* (the page's scrollbar stays in reach) */
     z-index: 10500;
     touch-action: none;
     user-select: none;
@@ -86,8 +74,8 @@ html.face-rig-on .face-rig { opacity: 1; pointer-events: auto; }
     transition: opacity 0.2s ease;
 }
 html.face-rig-on .face-rig.is-over { cursor: grab !important; }
-html.face-rig-on .face-rig:is(.is-dragging, .is-turning),
-html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !important; }
+html.face-rig-on .face-rig.is-dragging,
+html.face-rig-on .face-rig.is-dragging * { cursor: grabbing !important; }
 .face-rig__handle::before {
     content: '';
     position: absolute;
@@ -122,6 +110,9 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
 .face-rig.is-dragging .face-rig__handle:not(.is-held, .is-linked, .is-away) { opacity: 0.25; }
 .face-rig.is-playing :is(.face-rig__handle, .face-rig__guide, .face-rig__tip) { opacity: 0; pointer-events: none; }
 
+/* "Show handles" off, or the head behind Work's veil: none to see, and none for the keyboard to reach. */
+.face-rig:is(.is-bare, .is-covered) :is(.face-rig__handle, .face-rig__guide, .face-rig__tip) { visibility: hidden; }
+
 .face-rig__guide { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; overflow: visible; }
 .face-rig__guide.is-shown { opacity: 1; }
 .face-rig__guide path { fill: none; stroke: #fff; stroke-width: 1.25; stroke-dasharray: 3 3; }
@@ -146,10 +137,11 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
 .face-rig__panel {
     position: absolute;
     left: 4.5em;
-    top: 5.25em;
+    top: calc(var(--face-rig-top, 4.25em) + 0.75em); /* (faceRigEditor.js: the readout's foot) */
     box-sizing: border-box;
     width: 17em;
-    max-height: calc(100vh - 7em);
+    max-height: calc(100vh - var(--face-rig-top, 4.25em) - 1.5em);
+    overflow-y: auto;
     padding: 1em;
     display: flex;
     flex-direction: column;
@@ -158,14 +150,14 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
     background: rgb(12 12 16 / 0.92);
     font-size: 0.9rem;
 }
-.face-rig__row:has([data-front]) > * { flex: 1; }
+.face-rig__row:has([data-reset]) > * { flex: 1; }
 .face-rig__row { display: flex; align-items: center; justify-content: space-between; gap: 0.6em; }
 .face-rig__check { display: flex; align-items: center; gap: 0.5em; }
 .face-rig__check input { width: 1.1em; height: 1.1em; margin: 0; accent-color: var(--primary-main); }
 .face-rig__times { align-items: flex-end; }
 .face-rig__times label { flex: 1; min-width: 0; }
 .face-rig__times label span { display: block; margin-bottom: 0.25em; color: rgb(255 255 255 / 0.65); font-size: 0.85em; white-space: nowrap; }
-.face-rig__panel input:is([type='text'], [type='number']) {
+.face-rig__panel input[type='number'] {
     box-sizing: border-box;
     width: 100%;
     min-width: 0;
@@ -180,7 +172,6 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
 }
 .face-rig__panel input[type='number'] { appearance: textfield; }
 .face-rig__panel input[type='number']::-webkit-inner-spin-button { appearance: none; margin: 0; }
-.face-rig__panel input::placeholder { color: rgb(255 255 255 / 0.55); }
 .face-rig__btn {
     flex: none;
     height: 2.2em;
@@ -193,34 +184,7 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
     transition: background-color 0.15s ease;
 }
 .face-rig__btn:hover { background: rgb(255 255 255 / 0.22); }
-.face-rig__btn--main { background: var(--primary-dark); }
-.face-rig__btn--main:hover { background: #b92214; }
-.face-rig__btn:disabled { opacity: 0.45; }
 .face-rig__panel :is(button, input):focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
-.face-rig__list { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; }
-.face-rig__list:empty { display: none; }
-.face-rig__item { display: flex; align-items: center; gap: 0.3em; padding: 0.15em 0; }
-.face-rig__item .face-rig__btn { background: none; padding: 0 0.45em; color: rgb(255 255 255 / 0.7); }
-.face-rig__item .face-rig__btn:hover { color: #fff; background: rgb(255 255 255 / 0.12); }
-.face-rig__name {
-    flex: 1;
-    min-width: 0;
-    height: 2.2em;
-    padding: 0 0.4em;
-    border: none;
-    border-radius: 0.4em;
-    background: none;
-    color: #fff;
-    font: inherit;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.face-rig__name:hover { background: rgb(255 255 255 / 0.12); }
-.face-rig__help { display: grid; grid-template-columns: auto 1fr; gap: 0.2em 0.9em; margin: 0; color: rgb(255 255 255 / 0.65); font-size: 0.85em; line-height: 1.4; }
-.face-rig__help dt { color: rgb(255 255 255 / 0.9); font-weight: 400; white-space: nowrap; }
-.face-rig__help dd { margin: 0; }
 
 /* Ready-made expressions, and how strongly the face shows the one it has. */
 .face-rig__strength { display: grid; grid-template-columns: auto 1fr 2.8em; align-items: center; gap: 0.6em; }

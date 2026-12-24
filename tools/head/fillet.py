@@ -17,6 +17,7 @@ nought all over: its cross edges are split along the middle, until the distances
 """
 import bpy, bmesh, math
 import numpy as np
+from mathutils import Vector
 from curves import triangulate
 
 OBJECTS = ('Face', 'Hair', 'Sweater')
@@ -29,6 +30,8 @@ ROUNDS = 6            # the first QUADS of them on the quads as they are (a stra
 QUADS = 3
 SHARP_BONES = ('lidUpIn.L', 'lidUpOut.L', 'lidUpIn.R', 'lidUpOut.R')  # creases these hold (by SHARP_WEIGHT or more) stay sharp
 SHARP_WEIGHT = 0.5
+RIM_ONLY = ('Sweater',)  # of the trim's two lines on each side only the one behind, along the top: lit as a rim light
+LIP = 8.0            # ... and none of the collar's lip: above this height the edges that run round it rather than up it (they join the lines)
 KEY = 'fillet_corner_normal'
 
 
@@ -56,6 +59,26 @@ def nearest(P, seg):
     n = np.einsum('ij,ijk->ik', w, NA[None] * (1 - t[..., None]) + NB[None] * t[..., None]) if len(A) * len(P) < 4e6 else \
         np.stack([(w[i, :, None] * (NA * (1 - t[i, :, None]) + NB * t[i, :, None])).sum(0) for i in range(len(P))])
     return d, unit(n)
+
+
+def behind(edges):
+    """Of the lines these edges make, on each side of the model the one furthest back (+Y)."""
+    lip = lambda e: min(v.co.z for v in e.verts) > LIP and abs(e.verts[0].co.z - e.verts[1].co.z) < 0.75 * e.calc_length()
+    edges = [e for e in edges if not lip(e)]
+    left, lines = set(edges), []
+    while left:
+        line, stack = [], [left.pop()]
+        while stack:
+            e = stack.pop(); line.append(e)
+            for f in [f for v in e.verts for f in v.link_edges if f in left]:
+                left.remove(f); stack.append(f)
+        at = sum(((e.verts[0].co + e.verts[1].co) / 2 * e.calc_length() for e in line), Vector()) / sum(e.calc_length() for e in line)
+        lines.append((at, line))
+    middle = sum(at.x for at, _line in lines) / len(lines)
+    pick = [max((q for q in lines if (q[0].x > middle) == right), key=lambda q: q[0].y)[1] for right in (False, True)]
+    keep = set(pick[0]) | set(pick[1])
+    print('rim: %d lines, kept %d of %d edges' % (len(lines), len(keep), len(edges)))
+    return [e for e in edges if e in keep]
 
 
 def build(ob):
@@ -94,6 +117,8 @@ def build(ob):
             crease.add(e)
             if min(a0.dot(b0), a1.dot(b1)) < cos_min and e.is_convex and not sharp(e):
                 convex.append(e)
+    if ob.name in RIM_ONLY:
+        convex = behind(convex)
     # surfaces: faces joined across everything else
     k = 0
     for f in bm.faces:
@@ -110,7 +135,9 @@ def build(ob):
                         if g[pl] < 0:
                             g[pl] = k; stack.append(g)
         k += 1
-    # the direction round the edge at each crease's ends: halfway between the sides that meet there across convex creases
+    # the direction round the edge at each crease's ends: halfway between the sides that meet there across convex creases.
+    # A side is a normal, not a surface: a crease that ends within a surface has the same one on both sides, and counted
+    # once it gave one side's own direction, now this side's, now that one's, so the light hopped along the line.
     at = {}
     for e in convex:
         for v in e.verts:
@@ -123,17 +150,17 @@ def build(ob):
                 p = group[p]
             return p
         normal = {}
+        side = lambda l: tuple(round(x, 3) for x in (l if l.vert is v else l.link_loop_next)[nl].normalized())
         for e in es:
-            ps = []
-            for l in e.link_loops:
-                c = l if l.vert is v else l.link_loop_next
-                normal.setdefault(l.face[pl], c[nl].normalized()); ps.append(l.face[pl])
+            ps = [side(l) for l in e.link_loops]
+            for q in ps:
+                normal.setdefault(q, Vector(q))
             group[root(ps[0])] = root(ps[1])
         total = {}
         for p, m in normal.items():
             r = root(p); total[r] = total[r] + m if r in total else m.copy()
         for e in es:
-            m = total[root(e.link_faces[0][pl])]
+            m = total[root(side(e.link_loops[0]))]
             turn[e, v] = m.normalized() if m.length > 1e-3 else e.link_faces[0].normal
     segs = {}
     for e in convex:

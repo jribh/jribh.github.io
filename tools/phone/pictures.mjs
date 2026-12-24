@@ -1,5 +1,5 @@
 // The phones' page's pictures, at the size phones show them: node tools/phone/pictures.mjs
-// The photos come from the desktop's (three to six times more pixels than a phone has for them). The two posters' line drawings
+// The photos come from the desktop's (three to six times more pixels than a phone has for them). The two cards' line drawings
 // become pictures too: as SVGs they were drawn shape by shape as they scrolled in, which held the scroll still for a third of
 // a second the first time (their gradients and strokes each need a GPU program of their own).
 import { createRequire } from 'node:module';
@@ -11,7 +11,7 @@ const { chromium } = createRequire(path.join(root, 'case-studies/nexus/package.j
 const from = path.join(root, 'src/assets'), to = path.join(root, 'src/assets/phone');
 const LIST = [ // file, the size it is made (width or height), quality
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`big-cat-${n}.jpg`, { w: 660 }, 0.8]),
-  ['tata_neu_image.jpg', { h: 900 }, 0.8], ['song-lyrics-image.jpg', { h: 900 }, 0.8], ['remote-touch-image.jpg', { h: 1050 }, 0.82],
+  ['song-lyrics-image.jpg', { h: 900 }, 0.8], ['remote-touch-image.jpg', { h: 1050 }, 0.82],
   ['nexus-card-demo.jpg', { w: 1800 }, 0.86],
   ['axis-mobile-image.svg', { w: 1640 }, 0.9], ['enterprise-mobile-image.svg', { w: 1800 }, 0.9],
 ];

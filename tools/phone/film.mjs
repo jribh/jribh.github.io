@@ -1,14 +1,19 @@
-// Shoots the phones' film of the head from the real scene: src/assets/phone/*.film, cut out, with alpha.
+// Shoots the phones' footage of the head from the real scene: src/assets/phone/head.mp4 (HEVC, for iPhones), head-h264.mp4
+// (everything else), head-first.webp (its first frame, shown until it plays), head-lids.webp (a blink, laid over its first
+// frames when the page wants one), head-wide.webp (one frame, wider, for a phone on its side), rooms.webp (the empty room in
+// each light) and head.json (what the page needs to know about them: phone/scene.js).
 //
 //   1. a dev server of the site:  npm run start:fast
-//   2. node tools/phone/film.mjs [http://localhost:1234] [--only wake,turn,dawn] [--cdp http://localhost:9333] [--out dir]
+//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,rooms,stills] [--out dir] [--size 768]
 //
-// It drives window.__headFilm (src/headFilm.js, loaded at ?film). Change a move here and shoot again; the page
-// (src/phone/film.js, which has the format) reads the rest from the file. Needs a real GPU. --frames also writes the frames.
+// It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
+// metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
+// its path in FFMPEG). About two minutes.
 import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(path.join(root, 'case-studies/nexus/package.json'))('playwright');
@@ -17,69 +22,113 @@ const opt = (name) => { const i = args.indexOf('--' + name); return i < 0 ? null
 const site = args[0] && !args[0].startsWith('--') ? args[0] : 'http://localhost:1234';
 const out = opt('out') || path.join(root, 'src/assets/phone');
 const only = opt('only')?.split(',');
+const wants = (name) => !only || only.includes(name);
+const ffmpeg = process.env.FFMPEG || 'ffmpeg';
 
-const SHOT = { w: 660, h: 880, ss: 2, quality: 0.5, frame: [0, 1, 24] }; // frame: its middle, foot and width, in the scene's units
-
-const { curve, sunAt } = await import(pathToFileURL(path.join(root, 'src/phone/path.js')).href);
+// ---- the loop: as long as the hair's Wind clip, so it has no seam. The head always faces us.
+const SECONDS = 9, FPS = 30;
+const W = +(opt('size') || 768), H = Math.round(W * 32 / 26 / 8) * 8; // one light's picture
+const FRAME = [0, 1, 26];      // its middle, its foot and its width, in the scene's units
+const NEAR = [150, 240];       // the depths from the camera that its depth picture spans, white to black
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-
-// The turn (the opening's scroll): away into profile, the sun up behind it (it is a disc on the page: src/phone/path.js), round to face us in the red room, then on to the other side as the dark returns.
-const yaw = curve([[0, 0], [0.30, 72], [0.40, 76], [0.60, 0], [0.72, -4], [1, -52]]);
-const right = curve([[0, 0], [0.16, 9], [0.36, 0], [0.50, -8], [0.62, 0], [0.86, -9], [1, -4]]);
-const up = curve([[0, 0], [0.36, 5], [0.62, 0], [1, 3]]);
-const REELS = {
-  // Played by time, once, as the page arrives; its last frames back and forth are the blink.
-  wake: { count: 9, at: (t) => ({ blink: clamp01(1 - (t - 0.35) / 0.65), exposure: 0.16 + 0.84 * clamp01((t - 0.2) / 0.7) ** 1.6, eyes: clamp01((t - 0.25) / 0.5) }) },
-  blink: { count: 3, at: (t) => ({ blink: [0.45, 0.8, 1][Math.round(t * 2)] }) },
-  turn: {
-    count: 60,
-    at: (t) => {
-      const { r, y, gone } = sunAt(t);
-      const irid = r <= 0 ? 0 : r >= 1.24 && gone <= 0 ? 9 : r; // (9: all of it)
-      return { yaw: yaw(t), right: right(t), up: up(t), wind: 5.5 * t, time: 4 * t, irid, sunY: y, lag: 1 - clamp01(gone / 0.12), shift: gone, lamp: [-0.5 + 0.9 * t, 0.8] };
-    },
-  },
-  // The other way from the front, for a thumb that turns the head (opening.js); the turn's first frames are the one way.
-  aside: { count: 13, at: (t) => ({ yaw: -58 * t, right: -7 * Math.sin(Math.PI * t), up: 3 * t, wind: 0.9 * t }) },
-  // Contact: day comes up over it as it turns to face us.
-  dawn: { count: 20, at: (t) => ({ yaw: -46 * (1 - t) ** 1.6, right: -6 * (1 - t), up: 3 * (1 - t), wind: 2 + 2.4 * t, dawn: -0.45 + 2 * Math.min(1, t * 1.12) }) },
+const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2;
+const FROM = 4.5; // the loop starts here in the clip: at the look aside, which a blink goes with (head-lids.webp)
+const LOOP = (from) => {
+  const t = (from + FROM) % SECONDS;
+  const p = t / SECONDS * TAU;
+  // Two breaths, the second a little shallower; the weight shifts by half a degree; one look aside, the eyes first.
+  const breath = (0.5 - 0.5 * Math.cos(2 * p)) * (0.92 + 0.08 * Math.cos(p));
+  const away = smooth(4.7, 5.6, t) * (1 - smooth(6.9, 8.2, t)), eyes = smooth(4.55, 4.75, t) * (1 - smooth(6.7, 6.95, t));
+  return {
+    wind: t, breath,
+    right: 0.5 * Math.sin(p + 0.6) - 4.2 * away,
+    up: 0.35 * Math.sin(p + 2.1) + 0.9 * away,
+    gaze: [-0.35 * (eyes - 0.75 * away), 0.12 * (eyes - 0.75 * away)],
+  };
 };
-
-const launch = async () => {
-  if (opt('cdp')) {
-    const b = await chromium.connectOverCDP(opt('cdp'));
-    return { b, p: b.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('film')), close: () => process.exit(0) };
-  }
-  const b = await chromium.launch({ args: ['--use-angle=' + (process.platform === 'win32' ? 'd3d11' : 'metal'), '--enable-gpu', '--ignore-gpu-blocklist'] });
-  const p = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-  await p.goto(site + '/?film');
-  return { b, p, close: () => b.close() };
+// (mood: the face's rest in the section that light belongs to, main.js SECTION_MOODS)
+const LIGHTS = {
+  dark: {},
+  red: { mood: 'intrigued', time: 2.5, irid: 9, sunY: 0.6, lag: 1, shift: 0, lamp: [0.06, 0.8] },
+  light: { mood: 'warm', dawn: 1.55 },
 };
-const { p, close } = await launch();
+const BLINK = [0.35, 0.85, 1, 0.9, 0.62, 0.34, 0.12]; // how far shut, over the loop's first frames
+const LIDS = [0.27, 0.335, 0.73, 0.465];               // where the eyes are in the frame: left, top, right, bottom
+const WIDE = [0, 1, 36];                               // the wide frame: its middle, its foot, its width
+
+// ---- the still head in place of the desktop's scene, and of the loop on a phone on its side (src/stillScene.js has the same frame)
+const STILL = { w: 1440, h: 1240, ss: 2, quality: 0.8, frame: [0, 1, 36] };
+const STILLS = { dark: { wind: 0 }, red: { wind: 3.4, ...LIGHTS.red }, light: { wind: 4.4, ...LIGHTS.light } };
+
+// (The room, and what the page adds to the look for its width, are a phone's.)
+const browser = await chromium.launch({ args: ['--use-angle=' + (process.platform === 'win32' ? 'd3d11' : 'metal'), '--enable-gpu', '--ignore-gpu-blocklist'] });
+const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+p.on('pageerror', (e) => console.error('page:', e.message));
+await p.goto(site + '/?film');
 await p.waitForFunction(() => window.__headFilm, null, { timeout: 90000 });
 fs.mkdirSync(out, { recursive: true });
-const pad = (i) => String(i).padStart(2, '0');
-/** Coarse to fine: every 8th, then every 4th, 2nd and the rest. */
-const coarseFirst = (n) => { const seen = new Set(); for (const step of [8, 4, 2, 1]) for (let i = 0; i < n; i += step) seen.add(i); return [...seen]; };
-let total = 0;
-for (const [name, reel] of Object.entries(REELS)) {
-  if (only && !only.includes(name)) continue;
-  const frames = [];
-  for (let i = 0; i < reel.count; i++) {
-    const spec = reel.at(reel.count > 1 ? i / (reel.count - 1) : 0);
-    const url = await p.evaluate(([s, o]) => window.__headFilm.shoot(s, o), [spec, SHOT]);
-    frames.push(Buffer.from(url.split(',')[1], 'base64'));
+const bytes = (url) => Buffer.from(url.split(',')[1], 'base64');
+const kb = (f) => `${(fs.statSync(f).size / 1024).toFixed(0)} KB`;
+const made = []; // [file, its bytes], written once everything is shot: the dev server reloads the page when a file of the site changes
+const run = (a, input) => new Promise((ok, no) => {
+  const c = spawn(ffmpeg, ['-hide_banner', '-loglevel', 'error', '-y', ...a], { stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] });
+  c.on('error', no); c.on('close', (code) => (code ? no(new Error('ffmpeg ' + code)) : ok()));
+  if (input) input(c.stdin);
+});
+const tmp = fs.mkdtempSync(path.join(out, '.film-'));
+try {
+  const shot = { w: W, h: H, ss: 2, frame: FRAME, near: NEAR, lights: LIGHTS };
+  const webp = async (name, png, quality) => {
+    const from = path.join(tmp, name + '.png'), file = path.join(tmp, name + '.webp');
+    fs.writeFileSync(from, png);
+    await run(['-i', from, '-c:v', 'libwebp', '-quality', String(quality), file]);
+    made.push([path.join(out, name + '.webp'), fs.readFileSync(file)]);
+    console.log(`${name}.webp: ${kb(file)}`);
+  };
+  if (wants('loop')) {
+    const count = SECONDS * FPS, raw = path.join(tmp, 'loop.mkv');
+    const eyes = await p.evaluate(([s, o]) => window.__headFilm.eyes(s, o), [LOOP(0), shot]);
+    await run(['-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264rgb', '-preset', 'ultrafast', '-qp', '0', raw], async (pipe) => {
+      for (let i = 0; i < count; i++) {
+        const png = bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [LOOP(i / FPS), shot]));
+        if (i === 0) fs.writeFileSync(path.join(tmp, 'first.png'), png);
+        if (!pipe.write(png)) await new Promise((r) => pipe.once('drain', r));
+        if (i % 60 === 59) console.log(`  ${i + 1} of ${count}`);
+      }
+      pipe.end();
+    });
+    const colour = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-an'];
+    const files = [path.join(tmp, 'head.mp4'), path.join(tmp, 'head-h264.mp4')];
+    await run(['-i', raw, ...colour, '-c:v', 'libx265', '-preset', 'slow', '-crf', opt('crf') || '27', '-tag:v', 'hvc1', '-x265-params', 'log-level=error:keyint=90:bframes=4', files[0]]);
+    await run(['-i', raw, ...colour, '-c:v', 'libx264', '-preset', 'slow', '-crf', opt('crf264') || '26', '-profile:v', 'high', '-g', '90', files[1]]);
+    await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
+    for (const f of files) { made.push([path.join(out, path.basename(f)), fs.readFileSync(f)]); console.log(`${path.basename(f)}: ${kb(f)}`); }
+    made.push([path.join(out, 'head.json'), Buffer.from(JSON.stringify({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, wide: WIDE, eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length }) + '\n')]);
   }
-  const order = coarseFirst(reel.count);
-  const head = Buffer.from(JSON.stringify({ width: SHOT.w, height: SHOT.h, count: reel.count, order, sizes: order.map((i) => frames[i].length) }));
-  const length = Buffer.alloc(4); length.writeUInt32LE(head.length);
-  const file = Buffer.concat([length, head, ...order.map((i) => frames[i])]);
-  fs.writeFileSync(path.join(out, name + '.film'), file);
-  if (name === 'wake') fs.writeFileSync(path.join(out, 'head-first.webp'), frames[0]); // the page's first paint
-  if (name === 'wake') fs.writeFileSync(path.join(out, 'head-still.webp'), frames[reel.count - 1]); // reduced motion
-  if (args.includes('--frames')) { fs.mkdirSync(path.join(out, 'frames'), { recursive: true }); frames.forEach((f, i) => fs.writeFileSync(path.join(out, 'frames', `${name}-${pad(i)}.webp`), f)); }
-  total += file.length;
-  console.log(`${name}: ${reel.count} frames, ${(file.length / 1024).toFixed(0)} KB`);
+  if (wants('lids')) await webp('head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
+  if (wants('wide')) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [{ ...LOOP(6.2), wind: 0 }, { ...shot, frame: WIDE }])), 72);
+  if (wants('rooms')) {
+    // Side by side: dark (three times as bright, to keep its few steps), red, light.
+    const size = { w: 48, h: 120 };
+    const list = [];
+    for (const name of ['dark', 'red', 'light']) { const f = path.join(tmp, name + '.png'); fs.writeFileSync(f, bytes(await p.evaluate(([s, o]) => window.__headFilm.room(s, o), [LIGHTS[name], size]))); list.push(f); }
+    const file = path.join(tmp, 'rooms.webp');
+    await run([...list.flatMap((f) => ['-i', f]), '-filter_complex', '[0]format=gbrp,lutrgb=r=val*3:g=val*3:b=val*3[a];[1]format=gbrp[b];[2]format=gbrp[c];[a][b][c]hstack=3,format=bgra', '-c:v', 'libwebp', '-lossless', '1', file]);
+    made.push([path.join(out, 'rooms.webp'), fs.readFileSync(file)]);
+    console.log(`rooms: ${kb(file)}`);
+  }
+  if (wants('stills')) {
+    const dir = opt('out') ? path.join(out, 'still') : path.join(root, 'src/assets/still');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [name, spec] of Object.entries(STILLS)) {
+      const file = bytes(await p.evaluate(([s, o]) => window.__headFilm.shoot(s, o), [spec, STILL]));
+      made.push([path.join(dir, name + '.webp'), file]);
+      console.log(`still ${name}: ${(file.length / 1024).toFixed(0)} KB`);
+    }
+  }
+  for (const [file, b] of made) fs.writeFileSync(file, b);
+} finally {
+  fs.rmSync(tmp, { recursive: true, force: true });
+  await browser.close();
 }
-console.log(`${(total / 1048576).toFixed(2)} MB in all`);
-await close();

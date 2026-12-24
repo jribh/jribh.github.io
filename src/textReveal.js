@@ -75,10 +75,10 @@ class TextReveal {
       span.style.opacity = '1';
     });
 
-    // Each word turns white as its top goes from 62% to 58% of the way down the screen. One trigger runs them all, over
+    // Each word turns white as its top goes from 72% to 68% of the way down the screen. One trigger runs them all, over
     // the whole column, with each word at its own place along it: one per word meant a hundred and more of them to
     // check on every frame of scrolling anywhere on the page.
-    const FROM = 0.62, TO = 0.58;
+    const FROM = 0.72, TO = 0.68;
     const column = paragraphs[0].closest('.enterprise-right');
     const words = allWordSpans.slice(initialWhiteWords);
     const topOf = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };

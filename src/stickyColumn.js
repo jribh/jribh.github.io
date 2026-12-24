@@ -4,6 +4,16 @@
  * since position: sticky doesn't work with transform-based scrolling
  */
 
+// How far below the middle of its line a font's baseline is, in em (Outfit: 1em above the baseline, 0.26em below).
+const BASELINE = (1 - 0.26) / 2;
+
+/** The baseline of an element of one line, from the top of `section`, without any transforms. */
+function baselineIn(section, el) {
+  let y = el.offsetHeight / 2 + BASELINE * parseFloat(getComputedStyle(el).fontSize);
+  for (let n = el; n && n !== section; n = n.offsetParent) y += n.offsetTop;
+  return y;
+}
+
 class StickyColumn {
   constructor() {
     this.stickyElement = null;
@@ -57,6 +67,21 @@ class StickyColumn {
     this.start();
   }
 
+  // How far the column may travel down its section: until its buttons stand on the baseline of the copy's last line.
+  // Measured, as the section's paddings differ from one window size to the next.
+  measureTravel() {
+    const section = this.stickyParent;
+    const label = this.stickyElement.querySelector('.btn-link__label');
+    // The words are there soon after loading (textReveal.js). The ornament after them can wrap to a line of its own.
+    const words = section.querySelectorAll('.enterprise-right .text-reveal-word');
+    let last = words.length - 1;
+    while (last > 0 && !words[last].textContent.trim()) last--;
+    const travel = label && last >= 0
+      ? baselineIn(section, words[last]) - baselineIn(section, label)
+      : section.offsetHeight - this.stickyElement.offsetHeight;
+    return Math.max(0, Math.round(travel));
+  }
+
   // y: the exact (rounded) offset the smooth scroll just gave the page. smoothScroll.js calls this in the
   // same frame, right after moving the page, so the column can't lag a frame behind it and jitter.
   updatePosition(y) {
@@ -72,19 +97,17 @@ class StickyColumn {
       this._m = {
         at: now, w: window.innerWidth, h: window.innerHeight,
         top: this.stickyParent.offsetTop,
-        height: this.stickyParent.offsetHeight,
-        sticky: this.stickyElement.offsetHeight,
+        travel: this.measureTravel(),
       };
     }
     const sectionTop = this._m.top;
-    const sectionBottom = sectionTop + this._m.height;
-    const stickyHeight = this._m.sticky;
+    const travel = this._m.travel;
     
     // When to start sticking (section enters viewport)
     const stickStart = sectionTop - this.topOffset;
     
-    // When to stop sticking (bottom of sticky element reaches bottom of section)
-    const stickEnd = sectionBottom - stickyHeight - this.topOffset;
+    // When to stop sticking (the buttons are in line with the last line of the copy beside them)
+    const stickEnd = stickStart + travel;
     
     let transform, willChange;
     if (scrollY >= stickStart && scrollY <= stickEnd) {
@@ -93,9 +116,8 @@ class StickyColumn {
       transform = `translate3d(0, ${translateY}px, 0)`;
       willChange = 'transform';
     } else if (scrollY > stickEnd) {
-      // Pin to bottom of section
-      const translateY = sectionBottom - sectionTop - stickyHeight;
-      transform = `translate3d(0, ${translateY}px, 0)`;
+      // Leave with the copy
+      transform = `translate3d(0, ${travel}px, 0)`;
       willChange = 'transform';
     } else {
       // Reset to natural position

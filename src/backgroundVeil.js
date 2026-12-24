@@ -26,6 +26,8 @@ export function veilDarkAt(p) {
   return lerp(RAMP[i], RAMP[i + 1], Math.min(x - i, 1));
 }
 export function onVeilUpdate(fn) { listeners.push(fn); }
+/** The band's edges, for the phones' scene, which draws it itself (phone/scene.js; there #blinds-overlay is taken out). */
+export const veilEdges = () => edges;
 
 function build(root) {
   // [blur radius px, where its ramp starts from the band's edge in %, the ramp's length in %]. Each layer fades in over a
@@ -58,15 +60,15 @@ const lerp = (a, b, t) => a + (b - a) * t;
  * Marks #blinds-overlay[data-blinds-covered] when the screen is solid black, so the scene can stop rendering.
  */
 export function updateVeil(enter, exit) {
-  const root = document.getElementById('blinds-overlay');
-  if (!root) return;
-  if (!veil) veil = build(root);
   const t = lerp(T_CLEAR, T_FULL, enter);
   const b = lerp(B_FULL, B_CLEAR, exit);
   const clear = enter <= 0 || exit >= 1;
   const covered = enter >= 1 && exit <= 0;
   edges.t = t; edges.b = b; edges.visible = !clear;
   for (const fn of listeners) fn(edges);
+  const root = document.getElementById('blinds-overlay');
+  if (!root) return;
+  if (!veil) veil = build(root);
   const key = `${t.toFixed(2)}|${b.toFixed(2)}`;
   if (key === lastKey) return;
   lastKey = key;

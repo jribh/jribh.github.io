@@ -14,15 +14,20 @@ const REACH = 8; // must match fillet.py's (model units)
 //            along an edge instead of outlining it.
 //   grooves  how many times deeper the brushed grooves are where they run out over the edge, cutting its light up (dark
 //            mode; 1: as deep as on the surface around it).
-//   lacquer  glint in section 2, on the black lacquer.
+//   lacquer  glint in section 2, on the black lacquer (the sweater has a rim light there instead: sheen in IRID.Sweater).
+// The sweater is matte black cloth, with next to nothing for a glint to brighten. Its edges get a sheen of their own:
+//   sheen    how much of the scene's light the edge mirrors, of 1 (the cloth: 0.04). Whatever the lights and the room
+//            give at each place, so it changes along the edge and as the shoulders move.
+//   least    the least its light is wide, on each side (pixels). It doesn't fade where it would be narrower, as the others do.
+//   turn     how far the surface has to turn at the edge for all of the light (1 - the cosine of half the angle; the others 0.03).
 export const FILLET = {
-  Face: { width: 0.055, round: 1.1, polish: 0.5, glint: 1, grooves: 2.5, lacquer: 0.5 },
-  Hair: { width: 0.055, round: 1.1, polish: 0.5, glint: 1, grooves: 2.5, lacquer: 0.35 },
-  Sweater: { width: 0.055, round: 1.1, polish: 0.6, glint: 0.4, grooves: 2, lacquer: 0.25 },
+  Face: { width: 0.0715, round: 1.2, polish: 1.04, glint: 1.09, grooves: 1.4, lacquer: 0.52 },
+  Hair: { width: 0.0572, round: 0.48, polish: 1.04, glint: 1.98, grooves: 0.658, lacquer: 0.379 },
+  Sweater: { width: 0.2, round: 1.6, polish: 0.4, glint: 0.5, grooves: 1, lacquer: 0, sheen: 0.32, least: 2.5, turn: 0.008 },
 };
 // In the scene's own pixels: the rounding is drawn at least MIN_PX wide; where a surface is seen so nearly edge-on that it
 // would really be narrower than FADE[1] it fades, and under FADE[0] it is gone (it showed as dotted lines on outlines).
-const MIN_PX = 1.25, FADE = [0.5, 1.25];
+const MIN_PX = 1.5, FADE = [0.8, 1.9];
 const FACING = 0.12; // the edge's direction never turns further from the viewer than this (0 is square to the view)
 const KNEE = 1;     // the reflection that takes half of the glint
 const CUT = 2.5;    // how much a groove takes from the glint
@@ -63,13 +68,19 @@ export const filletGLSL = (f) => /* glsl */`
   float filletLit = 0.0;
   vec3 filletRound(vec3 n, float side) {
     float px = fwidth(vFillet.w); // model units to a pixel, across the edge
-    float width = max(${f.width.toFixed(4)}, ${MIN_PX.toFixed(2)} * px);
+    float width = max(${f.width.toFixed(4)}, ${(f.least || MIN_PX).toFixed(2)} * px);
     vec3 edge = normalize(vFillet.xyz) * side;
     edge = normalize(vec3(edge.xy, max(edge.z, ${FACING.toFixed(2)})));
-    filletAt = pow(clamp(1.0 - vFillet.w / width, 0.0, 1.0), ${f.round.toFixed(3)})
-      * smoothstep(${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, ${f.width.toFixed(4)} / max(px, 1e-6));
-    filletLit = filletAt * smoothstep(0.002, 0.03, 1.0 - dot(n, edge));
+    filletAt = pow(clamp(1.0 - vFillet.w / width, 0.0, 1.0), ${f.round.toFixed(3)})${f.least ? '' : `
+      * smoothstep(${FADE[0].toFixed(2)}, ${FADE[1].toFixed(2)}, ${f.width.toFixed(4)} / max(px, 1e-6))`};
+    filletLit = filletAt * smoothstep(${((f.turn || 0.03) / 15).toFixed(5)}, ${(f.turn || 0.03).toFixed(4)}, 1.0 - dot(n, edge));
     return normalize(mix(n, edge, filletAt));
+  }
+  // The sweater's rim in section 2 (iridescence.js): 1 on the cloth that turns away from us (flat: the normal before it is
+  // rounded) and on the edge, fading into the front over twice the rounding's width, and at least three pixels.
+  float filletRim(vec3 flat_) {
+    float near = 1.0 - smoothstep(0.0, max(${(2 * f.width).toFixed(4)}, 3.0 * fwidth(vFillet.w)), vFillet.w);
+    return max(near, 1.0 - smoothstep(0.17, 0.37, abs(normalize(flat_).z)));
   }
   // How many times deeper the grooves are here (row: which one, a varying quantity across them). Only those that cross the
   // edge: ones running along it are thinner than a pixel there, and showed as a row of dots.
@@ -89,6 +100,8 @@ const LIGHTS = '#include <lights_physical_fragment>', LIT = '#include <lights_fr
 /** Puts the rounding into a lit (standard) material's fragment shader; streaks(frag) adds the brushed metal after it, whose
  *  grooves tilt the rounded normal as they tilt the flat one. */
 export function filletLighting(f, frag, streaks = null) {
+  if (f.sheen) frag = swap(frag, LIGHTS, LIGHTS + `
+    material.specularColor = mix(material.specularColor, vec3(${f.sheen.toFixed(3)}), filletLit);`);
   frag = filletGLSL(f) + swap(frag, LIGHTS, `
     normal = filletRound(normal, gl_FrontFacing ? 1.0 : -1.0);
     geometryNormal = normal; // (three widens the highlight by how fast this turns from pixel to pixel: no sparkle)

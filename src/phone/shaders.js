@@ -1,0 +1,231 @@
+// The phones' scene's three passes, as shader text (scene.js explains them).
+import { reededFrag, PYR_GLSL, DITHER_GLSL, BOTTOM_BLUR, CALM } from '../effects/glassGLSL.js';
+import { IRID_COVER_GLSL } from '../iridGLSL.js';
+
+export const IVORY = [238, 231, 222];            // the light room, where the page goes on below the head
+export const HEAD_LAG = 0.24, DAWN_LAG = 0.26;   // how far the head's light follows the room's (screen heights)
+export const NEAR = [150, 240];                  // the depths the footage's depth picture spans, white to black (head.json)
+
+const HEAD = /* glsl */`#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 vUv;
+out vec4 fragColor;
+`;
+
+// The footage's frame holds the head in each light, its depth (white near, black none) and, half size, how much of the words
+// behind the glass ends of its hair shows through. Tiles: dark | red over light | depth over clear.
+const TILES = /* glsl */`
+uniform sampler2D uFilm;
+uniform vec4 uView;   // the canvas's uv to the head's frame (both y up): x scale, x offset, y scale, y offset
+uniform vec2 uTexel;  // half a texel of a tile, as a share of it
+const float ROW = 0.4;
+// (Below the frame the sweater runs on, and at its sides whatever leaves it there.)
+vec2 tileAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return clamp(vec2(h.x, 1.0 - h.y), uTexel, 1.0 - uTexel); }
+vec3 tile(vec2 t, float col, float row) { return texture(uFilm, vec2((col + t.x) * 0.5, (row + t.y) * ROW)).rgb; }
+float matte(float depth) { return smoothstep(0.06, 0.26, depth); }
+`;
+
+export const COMPOSE = HEAD + IRID_COVER_GLSL + DITHER_GLSL + TILES + /* glsl */`
+uniform sampler2D uRooms, uLidsMap;
+uniform float uLit;           // the lights: 0 off (the intro), 1 on
+uniform vec4 uLids;           // the box the lids' pictures cover: left, top, right, bottom (y down)
+uniform float uLid, uLidRows; // which of them (-1: none), how many
+vec3 toOklab(vec3 c) {
+  c = pow(max(c, 0.0), vec3(2.2));
+  vec3 l = pow(vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)), dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
+  return vec3(dot(l, vec3(0.2104542553, 0.7936177850, -0.0040720468)), dot(l, vec3(1.9779984951, -2.4285922050, 0.4505937099)), dot(l, vec3(0.0259040371, 0.7827717662, -0.8086757660)));
+}
+vec3 fromOklab(vec3 c) {
+  vec3 l = vec3(c.x + 0.3963377774 * c.y + 0.2158037573 * c.z, c.x - 0.1055613458 * c.y - 0.0638541728 * c.z, c.x - 0.0894841775 * c.y - 1.2914855480 * c.z);
+  l = l * l * l;
+  return pow(max(vec3(dot(l, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(l, vec3(-1.2684380046, 2.6097574011, -0.3413193965)), dot(l, vec3(-0.0041960863, -0.7034186147, 1.7076147010))), 0.0), vec3(1.0 / 2.2));
+}
+vec3 room(vec2 uv, float i) { return texture(uRooms, vec2((i + clamp(uv.x, 0.011, 0.989)) / 3.0, 1.0 - uv.y)).rgb; }
+// The head's picture in a light (0 dark, 1 red, 2 light), its lids over it while it blinks.
+vec3 look(vec2 t, float light) {
+  vec3 c = light < 0.5 ? tile(t, 0.0, 0.0) : light < 1.5 ? tile(t, 1.0, 0.0) : tile(t, 0.0, 1.0);
+  if (uLid < -0.5) return c;
+  vec2 q = (t - uLids.xy) / (uLids.zw - uLids.xy);
+  vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), q));
+  float a = e.x * e.y;
+  if (a <= 0.0) return c;
+  vec2 m = 0.5 * vec2(3.0, uLidRows) / vec2(textureSize(uLidsMap, 0));
+  q = clamp(q, m, 1.0 - m);
+  return mix(c, texture(uLidsMap, vec2((light + q.x) / 3.0, (uLid + q.y) / uLidRows)).rgb, a);
+}
+void main() {
+  vec2 t = tileAt(vUv);
+  float depth = tile(t, 1.0, 1.0).r;
+  // Where the screen shows more than the frame's width (short phones), the hair that leaves the frame thins out at its
+  // sides rather than run on; the shoulders do run on.
+  float side = (vUv.x * uView.x + uView.y - 0.5) * 2.0;
+  depth *= 1.0 - smoothstep(0.86, 1.0, abs(side)) * (1.0 - smoothstep(0.74, 0.82, t.y));
+  float m = matte(depth);
+  vec3 col = vec3(0.0);
+  if (m < 0.999) {
+    vec3 edge;
+    float iw = iridCover(gl_FragCoord.xy, 0.0, edge), dd = dawnAt(gl_FragCoord.xy, 0.0);
+    if (iw < 0.999) {
+      col = room(vUv, 0.0) / 3.0 * mix(0.18, 1.0, uLit);
+      if (dd > 0.001) {
+        // A sunrise between the two: ember low in it, peach toward the light.
+        vec3 lab = mix(toOklab(col), toOklab(room(vUv, 2.0)), dd);
+        lab += 4.0 * dd * (1.0 - dd) * vec3(0.015, 0.115 - 0.085 * dd, 0.060 + 0.010 * dd);
+        col = fromOklab(lab);
+      }
+    }
+    if (iw > 0.001) col = iw > 0.999 ? room(vUv, 1.0) : mix(col, room(vUv, 1.0), iw);
+    col += edge * (1.0 - iw); // the sun's corona
+  }
+  if (m > 0.001) {
+    vec3 edge;
+    float w = iridCover(gl_FragCoord.xy, ${HEAD_LAG.toFixed(2)}, edge), dd = dawnAt(gl_FragCoord.xy, ${DAWN_LAG.toFixed(2)});
+    vec3 head = vec3(0.0);
+    if (w < 0.999 && dd < 0.999) {
+      head = look(t, 0.0);
+      if (uLit < 0.999) { // the intro's dark: nearly grey, a third of the light
+        float grey = dot(head, vec3(0.2126, 0.7152, 0.0722));
+        head = mix(mix(vec3(grey), head, 0.12) * 0.30, head, uLit);
+      }
+    }
+    if (dd > 0.001) {
+      vec3 day = look(t, 2.0);
+      head = dd > 0.999 ? day : mix(head, day, dd) + 4.0 * dd * (1.0 - dd) * vec3(0.10, 0.015, -0.03);
+    }
+    if (w > 0.001) head = mix(head, look(t, 1.0), w);
+    col = mix(col, head, m);
+  }
+  fragColor = vec4(col + ditherNoise(gl_FragCoord.xy), depth);
+}`;
+
+// The blur's steps. First a quarter of the picture's size, evenly averaged; then each step blurs along one axis, a bell curve
+// of 13 texels in 7 looks, halving the size as it goes. What stands in front of the glass counts for next to nothing (its
+// weight, in the alpha), so the frost beside the head holds what is behind it alone: with the head's own colours in it, it
+// stopped a reed short of its outline in a row of pale teeth.
+export const DOWN = HEAD + /* glsl */`
+uniform sampler2D uSource;
+uniform vec2 uStep;
+uniform vec3 uPane;   // the glass's depths, and how much it leaves out what is in front of it (0: it covers all, behind copy)
+uniform float uFootTo; // up to there the picture's foot is blurred, head and all
+vec4 seen(vec2 p) {
+  vec4 c = texture(uSource, p);
+  float far = c.a < 0.03 ? 280.0 : ${NEAR[1].toFixed(1)} - ${(NEAR[1] - NEAR[0]).toFixed(1)} * c.a;
+  float w = mix(1.0, max(smoothstep(uPane.x, uPane.y, far), 0.04), uPane.z * smoothstep(0.3 * uFootTo, 0.6 * uFootTo + 0.001, p.y));
+  return vec4(c.rgb * w, w);
+}
+void main() {
+  vec4 c = seen(vUv + uStep) + seen(vUv - uStep) + seen(vUv + vec2(uStep.x, -uStep.y)) + seen(vUv + vec2(-uStep.x, uStep.y));
+  fragColor = vec4(c.rgb / c.a, 0.25 * c.a);
+}`;
+export const BLUR = HEAD + DITHER_GLSL + /* glsl */`
+uniform sampler2D uSource;
+uniform vec2 uStep;
+vec4 seen(vec2 p) { vec4 c = texture(uSource, p); return vec4(c.rgb * c.a, c.a); }
+void main() {
+  vec4 c = seen(vUv) * 0.15165;
+  c += (seen(vUv + uStep * 1.4475) + seen(vUv - uStep * 1.4475)) * 0.25584;
+  c += (seen(vUv + uStep * 3.379) + seen(vUv - uStep * 3.379)) * 0.12997;
+  c += (seen(vUv + uStep * 5.316) + seen(vUv - uStep * 5.316)) * 0.03837;
+  fragColor = vec4(c.rgb / max(c.a, 1e-3) + ditherNoise(gl_FragCoord.xy), c.a);
+}`;
+
+// The glass is desktop's, text and all; only where it reads the picture and its depth from differs.
+const swap = (text, from, to) => { if (!from.test(text)) throw new Error('the glass has changed: ' + from); return text.replace(from, () => to); };
+const GLASS = swap(swap(swap(swap(swap(reededFrag,
+  /float depthAt\(vec2 p\) \{[\s\S]*?\n\}/, `float depthAt(vec2 p) { float d = GLASS_TEX(inputBuffer, clamp(p, vec2(0.0), vec2(1.0))).a; return d < 0.03 ? 280.0 : ${NEAR[1].toFixed(1)} - ${(NEAR[1] - NEAR[0]).toFixed(1)} * d; }`),
+/vec3 tap\(vec2 p\) \{[^\n]*\}/, 'vec3 tap(vec2 p) { return picture(p); }'),
+// (Frosted, the glass runs right up to the head: its blur has nothing of the head in it, see DOWN. Where it is clear, a view
+// that meets the head is still left out.)
+/vec3 reedView\(/, 'float clearOf(float a) { return 1.0 - smoothstep(0.2, 0.32, a); }\nvec3 reedView('),
+/pane\) \* frontAmt;/, 'pane) * frontAmt * clearOf(a);'),
+// (Its edge along the head is as soft as the picture's own: the mean of four looks half a step apart.)
+/float depthMask = mix\(smoothstep\(pane\.x, pane\.y, depthMeters\), 1\.0, uCalm\);/, `vec2 beside = 0.9 * texelSize;
+  float depthMask = 1.0 - 0.25 * (frontAt(uv + beside, pane) + frontAt(uv - beside, pane) + frontAt(uv + vec2(beside.x, -beside.y), pane) + frontAt(uv + vec2(-beside.x, beside.y), pane));
+  depthMask = mix(depthMask, 1.0, uCalm);`);
+if (!GLASS.includes(PYR_GLSL) || !GLASS.includes('frontAt(seen, pane) * frontAmt)')) throw new Error('the glass has changed: its blur');
+const GLASS_HERE = GLASS.replace('frontAt(seen, pane) * frontAmt)', 'frontAt(seen, pane) * frontAmt * clearOf(a))');
+
+export const FINISH = HEAD + /* glsl */`
+uniform sampler2D inputBuffer;
+uniform vec2 texelSize;
+vec3 picture(vec2 p);
+` + GLASS_HERE + TILES + /* glsl */`
+uniform vec4 uFoot;       // the bottom blur's height and strength; the ivory at the picture's foot (Contact): from there down, how much
+uniform float uFlat;      // the glass has nothing to bend (the red room fills the screen)
+uniform float uTone;      // the picture's tones settle behind copy
+uniform sampler2D uWords;
+uniform vec4 uWordsAt;    // the words: their top and height on the canvas (shares of it, y down), texture px per css px, how much
+uniform vec3 uWordsBlur;  // they blur toward the top of the screen: from, to (as above), css px at most
+uniform vec2 uWordsSeen;  // the hair's glass ends show them where the sun has reached the head: how much, its lag (IRID_COVER_GLSL)
+uniform vec4 uVeil;       // Work's veil: its top and bottom edge, a fifth of the screen (as above), whether it is there
+uniform vec3 uScrim;      // the light shade behind copy: how much, the middle's height, the screen's (as above)
+uniform float uGrain;
+
+vec3 picture(vec2 p) {
+  p = clamp(p, vec2(0.0), vec2(1.0));
+  vec3 c = textureLod(inputBuffer, p, 0.0).rgb;
+  float level = pow(1.0 - smoothstep(0.0, uFoot.x, p.y), 1.35) * uFoot.y;
+  level = max(level, uCalm * ${CALM.levels.toFixed(2)} + 0.5 * level * uCalm);
+  return level < 0.002 ? c : pyramid(c, p, level);
+}
+
+vec4 wordsAt(vec2 uv, float yTop) {
+  vec2 q = vec2(uv.x, (yTop - uWordsAt.x) / uWordsAt.y);
+  if (q.y < 0.0 || q.y > 1.0) return vec4(0.0);
+  float px = uWordsBlur.z * pow(1.0 - smoothstep(uWordsBlur.y, uWordsBlur.x, yTop), 1.6);
+  if (px < 0.4) return textureLod(uWords, q, 0.0);
+  vec2 r = px * uWordsAt.z / vec2(textureSize(uWords, 0));
+  float lod = log2(max(px * uWordsAt.z * 0.75, 1.0)), a = ditherNoise(gl_FragCoord.xy) * 400.0;
+  vec2 d = vec2(cos(a), sin(a));
+  vec4 c = textureLod(uWords, q + d * r, lod) + textureLod(uWords, q - d * r, lod);
+  d = vec2(-d.y, d.x) * 0.6;
+  return (c + textureLod(uWords, q + d * r, lod) + textureLod(uWords, q - d * r, lod)) * 0.25;
+}
+
+float ramp(float x) { // the veil's black, every 20% of the screen in from its edge (backgroundVeil.js, RAMP)
+  return x <= 0.0 ? 0.0 : x < 1.0 ? 0.08 * x : x < 2.0 ? mix(0.08, 0.24, x - 1.0) : x < 3.0 ? mix(0.24, 0.55, x - 2.0) : min(mix(0.55, 1.0, x - 3.0), 1.0);
+}
+
+void main() {
+  float yTop = 1.0 - vUv.y;
+  float veil = uVeil.w > 0.5 ? ramp(min(yTop - uVeil.x, uVeil.y - yTop) / uVeil.z) : 0.0;
+  if (veil > 0.996) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+
+  float depth = texture(inputBuffer, vUv).a;
+  vec4 c = vec4(picture(vUv), 1.0);
+  if (uFlat < 0.5) mainImage(vec4(c.rgb, 1.0), vUv, c);
+  vec3 col = c.rgb;
+
+  // The words: behind the head, and seen through the glass ends of its hair, a little bent there.
+  if (uWordsAt.w > 0.001 && yTop > uWordsAt.x && yTop < uWordsAt.x + uWordsAt.y) {
+    float m = matte(depth), clear = 0.0;
+    vec2 off = vec2(0.0);
+    float seen = uWordsSeen.x > 0.01 && m > 0.02 ? uWordsSeen.x * (1.0 - smoothstep(-0.09, 0.09, distance(vec2((vUv.x - 0.5) * resolution.x / resolution.y, vUv.y), uSun.xy) - uSun.z + uWordsSeen.y)) : 0.0;
+    if (seen > 0.01) {
+      vec2 at = tileAt(vUv) * vec2(0.25, 0.5 * ROW) + vec2(0.0, 2.0 * ROW), e = vec2(0.0016, 0.0);
+      clear = min(1.0, 1.25 * texture(uFilm, at).r) * seen;
+      off = vec2(1.0, 0.5) * (texture(uFilm, at + e).r - texture(uFilm, at - e).r) * 14.0 * m / resolution;
+    }
+    vec4 w = wordsAt(vUv + off, yTop + off.y) * uWordsAt.w * (1.0 - m + m * clear);
+    col = col * (1.0 - w.a) + w.rgb;
+  }
+
+  if (uTone > 0.001) {
+    float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
+    float settled = lum * mix(1.0, ${CALM.gain.toFixed(2)}, uTone) / (1.0 + lum * uTone * ${CALM.knee.toFixed(2)});
+    col = mix(col * settled / max(lum, 1e-4), vec3(settled), ${CALM.desat.toFixed(2)} * uTone);
+  }
+  if (uFoot.w > 0.001) col = mix(col, vec3(${IVORY.map((v) => (v / 255).toFixed(4)).join(', ')}), uFoot.w * smoothstep(uFoot.z, 0.985, yTop));
+  if (uScrim.x > 0.001) {
+    float d = length(vec2(vUv.x - 0.5, (yTop - uScrim.y) / uScrim.z) / vec2(1.2, 0.75));
+    col *= 1.0 - uScrim.x * mix(mix(1.0, 0.82, min(d / 0.45, 1.0)), 0.45, clamp((d - 0.45) / 0.55, 0.0, 1.0));
+  }
+  col *= 1.0 - veil;
+  // The grain (effects/glassGLSL.js, grainFrag).
+  float g = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);
+  col = mix(col, mix(2.0 * col * g, 1.0 - 2.0 * (1.0 - col) * (1.0 - g), step(0.5, g)), uGrain);
+  fragColor = vec4(col, 1.0);
+}`;
+
+export const FOOT = BOTTOM_BLUR;

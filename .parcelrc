@@ -9,7 +9,7 @@
     "*.webp": ["@parcel/transformer-raw"],
     "*.svg": ["@parcel/transformer-raw"],
     "*.mp3": ["@parcel/transformer-raw"],
-    "*.film": ["@parcel/transformer-raw"],
+    "*.mp4": ["@parcel/transformer-raw"],
     ".wasm": ["@parcel/transformer-raw"]
   }
 }

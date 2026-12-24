@@ -15,7 +15,7 @@ import { chromium } from "playwright";
 const out = resolve(process.argv[2] ?? "portfolio-shots");
 const mobile = process.argv.includes("--mobile");
 const root = resolve(fileURLToPath(new URL(".", import.meta.url)), "../../../dist");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".png": "image/png", ".wasm": "application/wasm" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".jpg": "image/jpeg", ".png": "image/png", ".webp": "image/webp", ".mp4": "video/mp4", ".wasm": "application/wasm" };
 const server = createServer(async (req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
   if (p.endsWith("/")) p += "index.html";
@@ -31,18 +31,21 @@ const browser = await chromium.launch({ args: ["--use-gl=swiftshader", "--enable
 const page = await browser.newPage(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
+const models = [];
+page.on("request", (r) => { if (/\.glb(\?|$)/.test(r.url())) models.push(r.url()); });
 let fails = 0;
 const check = (name, ok) => { console.log(`${ok ? "ok  " : "FAIL"} ${name}`); if (!ok) fails++; };
 
 await page.goto(`${base}/`, { waitUntil: "load" });
 await page.waitForTimeout(6000);
-// Phones have a page of their own (index.htm, .ph; src/phone/).
-const cards = mobile ? ".ph-posters a.ph-poster" : ".work-cards a.work-card-link";
+const cards = ".work-cards a.work-card-link";
 const hrefs = await page.$$eval(cards, (as) => as.map((a) => a.getAttribute("href")));
 check("Nexus card is first under Case studies", hrefs[0] === "nexus/" && /^project-details-axis\.html?$/.test(hrefs[1]));
 
 if (mobile) {
-  check("phones get their own page alone", await page.evaluate(() => !!document.querySelector(".ph") && !document.querySelector("#content, .work-cards")));
+  // Phones: the same page, the head as footage in place of the 3D scene (src/phone/).
+  check("the head is footage, the 3D model isn't loaded", (await page.evaluate(() => !!window.__phoneScene)) && models.length === 0);
+  check("the contact form is on the page, open", await page.evaluate(() => { const f = document.querySelector("#contact .contact-form"); return !!f && !f.closest("details") && f.getBoundingClientRect().height > 200; }));
   check("the page is no wider than the screen", await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 }
 
@@ -78,7 +81,7 @@ if (mobile) {
 // Marks this page load, to prove the home page is never reloaded.
 await page.evaluate(() => { window.__sameLoad = true; });
 if (!mobile) await page.evaluate(() => { const ss = window.smoothScroll; ss.scrollTarget = ss.scrollCurrent = 4100; });
-const before = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
+const before = await page.evaluate((mobile) => (mobile ? scrollY : window.smoothScroll?.scrollTarget ?? scrollY), mobile);
 await card.evaluate((el) => el.click());
 await page.waitForURL(/\/nexus$/, { timeout: 40000 });
 const article = page.frameLocator("iframe.project-overlay-frame");
@@ -94,7 +97,7 @@ await article.locator("[data-back]").evaluate((el) => el.click());
 await page.waitForFunction(() => !document.body.classList.contains("project-overlay-open"), null, { timeout: 40000 });
 await page.waitForTimeout(4000);
 check("back link closes without reloading the home page", await page.evaluate(() => window.__sameLoad === true));
-const after = await page.evaluate(() => window.smoothScroll?.scrollTarget ?? scrollY);
+const after = await page.evaluate((mobile) => (mobile ? scrollY : window.smoothScroll?.scrollTarget ?? scrollY), mobile);
 if (mobile) {
   check(`scroll position kept (${Math.round(before)} -> ${Math.round(after)})`, Math.abs(after - before) < 2);
   await page.screenshot({ path: join(out, "back-mobile.png") });

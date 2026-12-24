@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { IS_PHONE } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -15,8 +16,35 @@ const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning
 // The two-up rows stack into one column at this width (styles.css, .work-card-row).
 const STACKED = '(width <= 768px)';
 
+// Phones (index.htm): the same reveal by movement alone. A box as large as the card, clipping what is in it, rises from below
+// into the card's place while the card in it is held still against that, so it is uncovered from the bottom as by the clip.
+// Safari redraws a card at every step of a changing clip-path; a box that moves it only has to slide.
+export function uncover(el, { trigger, start, end, scrub, scale, stagger = 0 }) {
+  const box = document.createElement('div');
+  box.className = 'uncover';
+  el.before(box);
+  box.append(el);
+  gsap.set(box, { yPercent: 100 });
+  gsap.set(el, { yPercent: -100, scale, transformOrigin: '50% 100%' });
+  const ease = gsap.parseEase('power3.out'), settle = gsap.parseEase('power2.out'), p = { t: 0 };
+  const put = gsap.quickSetter(box, 'yPercent'), hold = gsap.quickSetter(el, 'css');
+  gsap.to(p, {
+    t: 1.1 + stagger, ease: 'none', duration: 1,
+    onUpdate() {
+      const t = Math.max(0, p.t - stagger), up = 100 * (1 - ease(Math.min(1, t)));
+      put(up);
+      hold({ yPercent: -up, scale: scale + (1 - scale) * settle(Math.min(1, t / 1.1)) });
+    },
+    scrollTrigger: { trigger, scroller: getScroller(), start, end, scrub, invalidateOnRefresh: true },
+  });
+}
+
 function revealCards() {
   const cards = gsap.utils.toArray('.work-cards .work-card');
+  if (IS_PHONE) {
+    cards.forEach((card) => uncover(card, { trigger: card.parentElement, start: 'top 94%', end: 'top 46%', scrub: 0.8, scale: 1.08 }));
+    return;
+  }
   const mm = gsap.matchMedia();
   // Rebuilt when the layout crosses the breakpoint; matchMedia reverts the previous set-up first.
   mm.add({ stacked: STACKED, sideBySide: `not all and ${STACKED}` }, ({ conditions }) => {

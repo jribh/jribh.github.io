@@ -8,6 +8,8 @@
 // WHOLE_GLASS: the glass covers the whole scene rather than its left half: phones either way up, and those tablets.
 // ONE_COLUMN: About and contact are a single column (≤1024px), so their copy lies over the head: the head stays
 //   in the middle at contact and the scene steps back behind both.
+// IS_PHONE: a phone, either way up (index.htm): the head is footage there (src/phone/) in place of the live 3D scene.
+export const IS_PHONE = document.documentElement.classList.contains('is-phone');
 export const PHONE = matchMedia('(width <= 768px)');
 export const COVER = matchMedia('(width <= 1100px) and (orientation: portrait)');
 export const WHOLE_GLASS = matchMedia('(width <= 768px), (width <= 1100px) and (orientation: portrait)');

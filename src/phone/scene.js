@@ -1,0 +1,406 @@
+// The home page's scene on phones: footage of the real head (tools/phone/film.mjs) in place of the 3D one, in the same rooms,
+// behind the same glass, timed by the same scroll (scrollScore.js, dawn.js, sceneTheme.js). No 3D library: three small WebGL
+// passes over one video (shaders.js), drawn only when the video or the page has moved.
+//
+//   1. compose   the room and the head in its light(s); the head's depth in the alpha
+//   2. blur      four steps of blur, each twice the last (the glass's frost, the bottom blur, the scene behind copy)
+//   3. finish    the glass (effects/glassGLSL.js: desktop's own), the words behind the head, Work's veil, the grain;
+//                then the sparks
+//
+// The head faces the visitor throughout; only its look wanders a few degrees, in the footage. All that lay over the live scene
+// on phones as layers of the page (the scrim, the veil, the words) is drawn in here: each such layer had Safari blend, and
+// often blur, the whole screen once more.
+//
+// The canvas is a little taller than the screen, so the bars of Safari sliding away uncover more of it, and it is stuck to the
+// screen by CSS (position: sticky) until LET'S TALK is in place. From there it leaves with the page, by itself.
+import filmUrl from '../assets/phone/head.mp4';
+import film264Url from '../assets/phone/head-h264.mp4';
+import firstUrl from '../assets/phone/head-first.webp';
+import lidsUrl from '../assets/phone/head-lids.webp';
+import wideUrl from '../assets/phone/head-wide.webp';
+import roomsUrl from '../assets/phone/rooms.webp';
+import META from '../assets/phone/head.json';
+import { reededParams as GLASS, computeFluteWidthPx, pebblePixels } from '../effects/glassGLSL.js';
+import { smooth, clamp01, pageLayout, progressForScroll, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, newSun, sunForScroll } from '../scrollScore.js';
+import { DAWN, dawnFront, dawnCover } from '../dawn.js';
+import { createSceneTheme } from '../sceneTheme.js';
+import { stepSceneCalm } from '../sceneCalm.js';
+import { veilEdges, veilDarkAt, onVeilUpdate } from '../backgroundVeil.js';
+import { COVER, WHOLE_GLASS } from '../layout.js';
+import { program, texture, upload, target } from './gl.js';
+import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
+import { createSparks } from './sparks.js';
+import { sectionWords, talkWords } from './words.js';
+
+// The scene's units the screen shows (main.js updateOrthoFrustum): upright, on a canvas 1.15 screens tall; and on its side.
+const TALL = 1.15, SPAN = 48, LOW = -5.5, SPAN_WIDE = 32, LOW_WIDE = 1;
+const SINK = { crown: 30.3, chin: 10.4, over: 0.42, clear: 100, zoom: 0.95 }; // main.js updateCover
+const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
+const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
+const TALK = { from: 0.34, to: 0.08, rise: 0.05, blur: 9 }; // LET'S TALK comes in above the head: screens before it is in place, its rise (screens), its blur (px)
+const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
+// Pixels per CSS pixel. The first that keeps up is kept: a phone that can't hold SLOW ms a frame while scrolling takes the next.
+const DENSITIES = [2, 1.6, 1.25], SLOW = 21;
+
+const picture = (url) => new Promise((done, fail) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => done(i)); i.onerror = () => fail(new Error('no ' + url)); i.src = url; });
+const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
+
+export function createScene({ canvas, reduced = false }) {
+  const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
+  if (!gl) return null;
+  const track = canvas.parentElement;
+  const theme = createSceneTheme({ prepare: { light: () => Promise.resolve() }, reducedMotion: reduced });
+  const sun = newSun();
+
+  // ---- what is drawn with
+  let parts = null, sparks = null, tex = null, composed = null, steps = null, half = null, lost = false;
+  const pictures = {};
+  function ask() {
+    parts = { compose: program(gl, COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
+    sparks = createSparks(gl);
+  }
+  function build() {
+    for (const k in parts) parts[k] = parts[k]();
+    sparks.build();
+    gl.bindVertexArray(null);
+    tex = { film: texture(gl), lids: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
+    composed = target(gl);
+    steps = [0, 1, 2, 3].map(() => target(gl));
+    half = [0, 1, 2, 3].map(() => target(gl));
+    const { data, size } = pebblePixels();
+    gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    if (pictures.rooms) { upload(gl, tex.rooms, pictures.rooms); upload(gl, tex.lids, pictures.lids); showStill(); }
+    words = talk = null;
+  }
+
+  // ---- the screen
+  const S = { w: 0, h: 0, vh: 0, big: 0, upright: true, dpr: 0, stuckTo: Infinity };
+  let density = 0;
+  const frameOf = () => (S.upright ? META.frame : META.wide);
+  const tall = (f) => f[2] * META.h / META.w;
+  function measure(force) {
+    const w = document.documentElement.clientWidth, upright = window.innerHeight >= window.innerWidth;
+    if (!force && w === S.w && upright === S.upright) return false;
+    const turned = upright !== S.upright;
+    S.w = w; S.upright = upright;
+    S.vh = probe('100svh') || window.innerHeight; S.big = Math.max(probe('100lvh'), S.vh);
+    S.h = Math.ceil(upright ? Math.max(TALL * S.vh, S.big) : S.big);
+    canvas.style.height = `${S.h}px`;
+    document.documentElement.style.setProperty('--scene-h', `${S.h}px`);
+    if (turned && pictures.rooms) showStill();
+    words = talk = null; wordsAt = -1e9;
+    resize();
+    return true;
+  }
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, DENSITIES[density]);
+    S.dpr = dpr;
+    canvas.width = Math.round(S.w * dpr); canvas.height = Math.round(S.h * dpr);
+  }
+  // Where the canvas lets go of the screen: with LET'S TALK in place (#contact's top at the top of the screen).
+  let trackH = 0;
+  // (The heading's box here is the head's whole stage, the heading some way down it.)
+  const talkTop = (L) => L.talkTop + (talk ? talk.inset : 0.2 * S.vh);
+  function layTrack(L) {
+    const end = L.pageTop[L.n - 1] || 0;
+    S.stuckTo = end;
+    if (Math.abs(end + S.h - trackH) > 0.5) { trackH = end + S.h; track.style.height = `${trackH}px`; }
+  }
+
+  // ---- the footage
+  const video = document.createElement('video');
+  let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
+  Object.assign(video, { muted: true, loop: true, playsInline: true, preload: 'auto', disableRemotePlayback: true });
+  video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
+  video.className = 'phone-film';
+  function load() {
+    const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
+    video.src = hevc ? filmUrl : film264Url;
+    if (hevc) video.addEventListener('error', () => { video.src = film264Url; if (wanted) play(); }, { once: true });
+    document.body.append(video);
+  }
+  function onFrame(_, meta) {
+    const t = meta ? meta.mediaTime : video.currentTime;
+    if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); }
+    if (!video.paused) nextFrame();
+  }
+  let asked = false;
+  const nextFrame = () => {
+    if (asked) return;
+    asked = true;
+    const go = (a, b) => { asked = false; onFrame(a, b); };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go); else requestAnimationFrame(() => go());
+  };
+  function play() {
+    wanted = true;
+    if (reduced || !S.upright || !video.paused) return;
+    video.play().then(() => { playing = true; nextFrame(); }, () => {}); // (Low Power Mode refuses: the still picture stays, until a tap)
+  }
+  const rest = () => { wanted = false; if (!video.paused) video.pause(); };
+  for (const type of ['touchend', 'click']) window.addEventListener(type, () => { if (wanted && video.paused) play(); }, { passive: true });
+  function showStill() { upload(gl, tex.film, S.upright ? pictures.first : pictures.wide); playing = false; }
+
+  // ---- the words
+  let words = null, talk = null, wordsAt = -1e9;
+  function setWords() {
+    const now = performance.now();
+    if ((words && talk) || now - wordsAt < 300) return;
+    wordsAt = now;
+    const put = (t, w) => { if (w) { upload(gl, t, w.canvas, { premultiply: true, mips: true }); w.canvas.width = w.canvas.height = 1; } return w; };
+    if (!words) words = put(tex.words, sectionWords(Math.min(window.devicePixelRatio || 1, 2)));
+    if (!talk) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
+  }
+
+  // ---- a frame
+  const state = { lit: 1, lid: -1, zoom: 1, sparks: 0, sink: 0 }; // (lit, lid, zoom: the intro's: intro.js)
+  let y = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
+  const colours = { rooms: null };
+
+  function step(now) {
+    const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
+    last = now; time += dt;
+    const L = pageLayout();
+    layTrack(L);
+    const at = Math.max(0, window.scrollY || 0);
+    if (at !== y) { y = at; movedAt = now; }
+    return { dt, L, vh: S.vh, k: S.vh / S.h };
+  }
+
+  function draw(now) {
+    if (!parts || lost || gl.isContextLost()) return;
+    const { dt, L, vh, k } = step(now);
+    if (L.n < 6) return;
+    settling = false;
+    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), dawnFront(y, talkTop(L), vh));
+    const calm = stepSceneCalm(dt), dawn = th.dawn;
+    if (calm > 0.0005 && calm < 0.9995) settling = true;
+    // (What it writes to the page comes after all that is read from it, or the browser works the page out twice a frame.)
+    queueMicrotask(() => tints(dawn, calm));
+
+    // Nothing of it in sight: under Work's veil, or the page has gone on past it.
+    const veil = veilEdges();
+    const gone = y > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(0) > 0.996 && veilDarkAt(100 * S.big / vh) > 0.996;
+    if (gone || hidden) {
+      if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+      covered = true;
+      if (state.lit >= 1) rest();
+      return;
+    }
+    if (covered || !wanted) { covered = false; if (state.lit > 0 || state.lid < 0) play(); }
+
+    // ---- the picture's frame: the scene's units on the canvas
+    const p = progressForScroll(y, L, vh);
+    const end1 = L.top[0] + L.height[0], end2 = L.top[1] + L.height[1];
+    const zoom = state.zoom * (y <= end1 ? 1 - 0.05 * y / end1 : y <= end2 ? 0.95 + 0.05 * (y - end1) / (end2 - end1) : 1);
+    const span = S.upright ? SPAN : SPAN_WIDE, low = S.upright ? LOW : LOW_WIDE;
+    const view = { h: span / zoom, w: span / zoom * S.w / S.h, cx: 0, cy: low + span / 2 };
+    sinkForWords(L, vh, dt);
+    const f = frameOf(), fh = tall(f), head = view.cy + state.sink;
+    const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (head - view.h / 2 - f[1]) / fh];
+
+    // ---- the lights
+    const dawning = dawn.on > 0;
+    const on = dawn.on === 2 ? 0 : sun.full && !dawning ? 2 : sun.none ? 0 : 1;
+    const cover = {
+      uIridOn: on, uIridZone: [sun.x, sun.y, sun.none ? -9 : sun.r, sun.lag], uIridPick: [0, 1, 0, 1], uIridTurn: 1, uIridTime: time,
+      uIridRes: [canvas.width, canvas.height], uDawn: [1 - (1 - dawn.front) * k, DAWN.soft * k, dawn.over, dawn.on],
+    };
+    const bright = dawning ? (dawnCover(dawn.front, 0.15) + dawnCover(dawn.front, 0.5) + dawnCover(dawn.front, 0.85)) / 3 : 0;
+    const red = sun.share * (1 - bright);
+
+    // ---- 1. the room and the head
+    // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
+    if (fresh && playing && video.readyState >= 2 && video.videoWidth >= META.w) { upload(gl, tex.film, video); fresh = false; }
+    composed.size(canvas.width, canvas.height);
+    composed.into();
+    parts.compose.use({
+      ...cover, uFilm: tex.film, uRooms: tex.rooms, uLidsMap: tex.lids, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      uLit: state.lit,
+      uLids: META.lids, uLid: lidNow(now), uLidRows: META.blink,
+    });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // ---- 2. its blurred copies
+    const flat = sun.full && !dawning;
+    const foot = FOOT.levels * (1 - red);
+    const mode = getGlassModeForProgress(p), T = afterWorkTimeline(L, vh);
+    const landing = smooth(T.landingFrom, T.landingTo, y), behind = smooth(T.leave, T.behind, y), through = mode.effectProgress * (1 - landing);
+    if (!flat || foot > 0.002 || calm > 0.0005) blurSteps((1 - smooth(0, 1, through) * (1 - behind)) * (1 - calm), foot > 0.002 ? FOOT.height : 0);
+
+    // ---- 3. the glass and all that is on it
+    const stuck = Math.min(y, S.stuckTo); // (past there the words leave with the canvas)
+    const near = (w) => w && w.top + w.height > stuck && w.top < stuck + S.h;
+    // (LET'S TALK doesn't climb behind the head: it comes in where it stays, above it, once the light is there.)
+    const talking = talk ? smooth(S.stuckTo - TALK.from * vh, S.stuckTo - TALK.to * vh, y) : 0;
+    const shown = near(words) ? words : talking > 0 ? talk : null;
+    const isTalk = shown === talk && !!shown;
+    const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
+    const u = (px) => px / S.h; // px down the canvas, as a share of it
+    const flute = computeFluteWidthPx(GLASS, S.w);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    parts.finish.use({
+      inputBuffer: composed.tex, texelSize: [1 / canvas.width, 1 / canvas.height], tBlur1: steps[0].tex, tBlur2: steps[1].tex, tBlur3: steps[2].tex, tBlur4: steps[3].tex,
+      tPebble: tex.pebble, uFilm: tex.film, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      resolution: [S.w, S.h], depthD0: PANE[0], depthD1: PANE[1], depthMaskDebug: 0, gradientStop1Distance: GLASS.gradientStop1Distance, gradientStop2Distance: GLASS.gradientStop2Distance,
+      scrollProgress: through, scrollRefractionMultiplier: 3, splitScreenMode: landing < 1 && mode.splitScreen ? 1 : 0, splitScreenBoundary: mode.boundary, rightSideProgress: mode.rightSideProgress,
+      matteStrength: GLASS.matteStrength * (1 - 0.8 * bright), matteBackground: GLASS.matteBackground, bgDepthStart: GLASS.bgDepthStart, bgDepthEnd: GLASS.bgDepthEnd,
+      fluteWidthPx: flute, lens: GLASS.lens, soft: GLASS.soft, shade: GLASS.shade, spec: GLASS.spec * (1 - 0.5 * bright), valley: GLASS.valley, groove: GLASS.groove,
+      frost: frostForScroll(p), pebblePx: GLASS.pebblePx, uCalm: calm, uWhole: WHOLE_GLASS.matches ? 1 : 0, uFluteScale: fluteScaleForScroll(y, L, vh, T), uPaneBehind: behind,
+      uSun: [sun.x, sun.y, sun.none ? 0 : sun.r, sun.none || dawning ? 0 : 1], uSunAll: 0,
+      uFoot: [FOOT.height, foot, 0.72, dawning ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, y) : 0],
+      uFlat: 0, uTone: 0.3 * calm * (1 - bright),
+      uWords: isTalk ? tex.talk : tex.words,
+      uWordsAt: shown ? [u(wordsTop), u(shown.height), shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
+      uWordsBlur: shown && !isTalk ? [u(Math.max(40, Math.min(shown.rest - 2, 130))), 0, 12] : [3, 2, TALK.blur * (1 - talking)],
+      uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
+      uVeil: veil.visible ? [u(veil.t * vh / 100), u(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
+      uScrim: [0.15 * calm, 0.48 * k, k], uGrain: 0.03 * (1 - 0.45 * bright),
+    });
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    sparks.draw({
+      time, amount: sparkAmount(L, vh, dt, calm) * (1 - bright), view, lift: y / vh * view.h * k, px: view.h / canvas.height, depth: composed.tex, shared: cover,
+    });
+
+    // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
+    if (dawn.on === 1 || state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
+  }
+
+  /** keep: how much of what stands in front of the glass is left out; footTo: up to there none is. */
+  function blurSteps(keep, footTo) {
+    // (Its sizes follow the page's pixels, not the canvas's, so the blur is the same at any density.)
+    let w = Math.max(2, Math.round(S.w / 2)), h = Math.max(2, Math.round(S.h / 2)), from = composed;
+    for (let i = 0; i < 4; i++) {
+      half[i].size(w, h); steps[i].size(w, h);
+      if (i === 0) {
+        steps[0].into();
+        parts.down.use({ uSource: composed.tex, uStep: [1 / composed.w, 1 / composed.h], uPane: [...PANE, keep], uFootTo: footTo });
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        from = steps[0];
+      }
+      half[i].into();
+      parts.blur.use({ uSource: from.tex, uStep: [1 / w, 0] });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      steps[i].into();
+      parts.blur.use({ uSource: half[i].tex, uStep: [0, 1 / h] });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      from = steps[i];
+      w = Math.max(2, Math.round(w / 2)); h = Math.max(2, Math.round(h / 2));
+    }
+  }
+
+  /** Section 2 upright: the head stands in front of the words' feet, so it sinks a little as they arrive (main.js updateCover). */
+  function sinkForWords(L, vh, dt) {
+    let to = 0;
+    if (S.upright && COVER.matches && L.wordsHeight > 0) {
+      const top = L.top[1], here = smooth(top - 0.75 * vh, top - 0.1 * vh, y) * (1 - smooth(top + 0.1 * vh, top + 0.7 * vh, y));
+      if (here > 0) {
+        const perPx = SPAN / SINK.zoom / S.h, onScreen = (v) => S.h / 2 - (v - (LOW + SPAN / 2)) / perPx;
+        const want = L.wordsFeet - SINK.over * L.wordsHeight - onScreen(SINK.crown), room = vh - SINK.clear - onScreen(SINK.chin);
+        to = here * Math.max(0, Math.min(want, room)) * perPx;
+      }
+    }
+    state.sink += (to - state.sink) * (1 - Math.exp(-dt / 0.09));
+    if (Math.abs(to - state.sink) < 2e-3) state.sink = to; else settling = true;
+  }
+
+  /** The lids' picture for this frame: the intro's, or a blink as the footage starts over, if the page is at rest. */
+  function lidNow(now) {
+    if (!S.upright) return -1;
+    if (state.lid >= 0) return state.lid;
+    if (wrapped) { wrapped = false; blink = playing && now - movedAt > STILL_FOR * 1000 && !sun.between ? 0 : -1; }
+    if (blink < 0 || !playing) return -1;
+    const i = Math.round(seen * META.fps);
+    if (i >= META.blink) { blink = -1; return -1; }
+    return i;
+  }
+
+  function sparkAmount(L, vh, dt, calm) {
+    if (reduced) return 0;
+    let a = SPARKS[0];
+    for (let i = 1; i < Math.min(L.n, SPARKS.length); i++) { const at = L.top[i] - vh / 2; a += (SPARKS[i] - SPARKS[i - 1]) * smooth(at - 0.4 * vh, at + 0.4 * vh, y); }
+    state.sparks = state.lit < 1 ? 0 : Math.min(1, state.sparks + dt / 2.5);
+    return a * state.sparks * state.sparks * (1 - 0.85 * calm);
+  }
+
+  // ---- the colours the screen's edges take, and Safari's bars with them (.screen-edge__tint; the live scene reads them off
+  // its picture, screenEdges.js, which stalls it: here they are worked out)
+  const edgeEls = { top: document.querySelector('.screen-edge__tint--top'), bottom: document.querySelector('.screen-edge__tint--bottom') };
+  const edgeShown = { top: '', bottom: '' };
+  function tints(dawn, calm) {
+    const R = colours.rooms;
+    if (!R) return;
+    for (const edge of ['top', 'bottom']) {
+      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : +(Math.hypot(0.5 * S.w / S.h, 1 - (1 - h) * S.vh / S.h - sun.y) < sun.r);
+      const day = dawn.on ? (dawn.over ? dawnCover(dawn.front, h) : 0) : 0;
+      const [dark, red, light] = R[edge], lit = !S.upright && h === 0 ? R.redFoot : red;
+      let c = dark.map((v, i) => v * state.lit + (lit[i] - v * state.lit) * sunHere);
+      c = c.map((v, i) => v + (light[i] - v) * day);
+      const keep = (1 - 0.65 * 0.15 * calm * (1 - day)) * (1 - veilDarkAt(edge === 'top' ? 0 : 100));
+      const css = `rgb(${c.map((v) => Math.round(v * keep)).join(' ')})`;
+      if (css === edgeShown[edge]) continue;
+      edgeShown[edge] = css;
+      if (edgeEls[edge]) edgeEls[edge].style.backgroundColor = css;
+      if (edge === 'top') document.body.style.backgroundColor = css;
+    }
+  }
+  function readRooms(img) {
+    const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    x.drawImage(img, 0, 0);
+    const w = c.width / 3, at = (i, row) => { const d = x.getImageData(Math.round((i + 0.5) * w), row, 1, 1).data; return [0, 1, 2].map((k) => d[k] / (i === 0 ? 3 : 1)); };
+    colours.rooms = { top: [0, 1, 2].map((i) => at(i, 2)), bottom: [[4, 3, 9], [3, 1, 1], IVORY], redFoot: at(1, Math.round(c.height * 0.86)) }; // (upright, the foot is the sweater)
+  }
+
+  // ---- when
+  let raf = 0, open = false, away = false, slow = 0, count = 0, before = 0;
+  function kick() { if (!raf && open && !away && !document.hidden) raf = requestAnimationFrame(tick); }
+  function tick(now) {
+    raf = 0;
+    if (away || document.hidden) return; // (a project opened since it was asked for)
+    setWords();
+    draw(now);
+    watch(now);
+    if (settling) kick();
+  }
+  // How long the frames of a scroll take: on a phone that is behind, fewer pixels.
+  function watch(now) {
+    const gap = now - before;
+    before = now;
+    if (now - movedAt > 40 || gap > 120 || state.lit < 1) return;
+    count++; slow += gap > SLOW ? 1 : 0;
+    if (count < 90) return;
+    if (slow / count > 0.4 && density < DENSITIES.length - 1) { density++; resize(); }
+    count = slow = 0;
+  }
+  window.addEventListener('scroll', kick, { passive: true });
+  onVeilUpdate(kick);
+  window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); else { last = 0; covered = true; kick(); } });
+  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (away) rest(); else { last = 0; covered = true; kick(); } });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); build(); kick(); });
+  // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
+  setInterval(kick, 500);
+
+  measure(true);
+  ask();
+  const ready = (async () => {
+    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl };
+    load();
+    await Promise.all(Object.entries(names).filter(([k]) => k !== 'wide' || !S.upright).map(async ([k, url]) => { pictures[k] = await picture(url); }));
+    if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
+    readRooms(pictures.rooms);
+    build();
+    theme.ready();
+  })();
+
+  return {
+    ready, state,
+    /** Starts drawing (the first frame at once, under the loading screen). */
+    start() { open = true; draw(performance.now()); },
+    play, kick,
+    get status() { return { y, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+  };
+}

@@ -1,75 +1,63 @@
 // The face rig: handles on the head's face, to try out expressions and note them down. Temporary, for working out which
-// looks the site should use. A switch at the top left turns it on; main.js loads this file (and faceRig.js, faceRig.css)
-// only where the switch is wanted (FACE_RIG there), so nothing of it reaches the site's visitors.
+// looks the site should use. A switch at the end of the fps readout's menu (top left) turns it on; main.js loads this file
+// (and faceRig.js, faceRig.css) only where the switch is wanted (FACE_RIG there), so nothing of it reaches the site's visitors.
 //
-// While it is on the page goes to its top and stays there, its own pieces step aside, and the head is the rig's (no
-// cursor look, breath, music, blinks or gaze of its own). The view stays as it was: nothing zooms by itself. Dragging a
-// handle moves that part of the face under the cursor, as far as the face goes (faceRig.js has the limits and what moves
+// While it is on the page scrolls as ever, from where it is, so an expression can be seen in every section; its nav and
+// strips step aside, and the head is the rig's (no cursor look, breath, music, blinks or gaze of its own), but for the
+// scroll's own turns of it (state.base). Behind Work's veil the handles go, and nothing can be dragged. Dragging a handle moves that part of the face under the cursor, as far as the face goes (faceRig.js has the limits and what moves
 // with what):
 // - the large handle on the nose turns the head (with Shift it tilts it); the head's turn is part of an expression;
 // - round handles go any way, tall ones up and down; a line shows how far, with a dot where it rests;
 // - the parts that come along light up;
 // - both sides move together unless "Both sides" is off or Alt is held;
 // - a double click puts a handle back; Ctrl+Z undoes.
-// Dragging anywhere else orbits the scene: the head and its lights turn together in front of the camera (the room, the
-// glass and the sparks stay). It stays where it is left, but the front holds on to it like a magnet (ORBIT.snap); a
-// double click beside the face, or "Front view", brings it back. The wheel zooms.
+// "Show handles" takes the handles off the face, to see it clear.
 //
 // "Examples" are ready-made expressions (faceRig.json's presets) to start from, and "Strength" makes whatever the face
 // shows more or less of itself.
-//
-// Expressions are kept in this browser (localStorage), each with its timing. "Copy all" puts them on the clipboard as
-// JSON: { name: { rig, in, hold, out, pose } }, the pose as faceRig.js's values, so a look on the site can play the same.
 import * as THREE from 'three';
-import { createFaceRig, CONTROLS, HEAD_DEG, IDS, PRESETS, axesOf, edgeOf, followers, fromOldRig, fromShare, handleIds, handleOf, limit, otherSide, settle, setTo, share, zeroPose } from './faceRig.js';
+import { createFaceRig, CONTROLS, HEAD_DEG, IDS, PRESETS, axesOf, edgeOf, followers, fromShare, handleIds, handleOf, limit, otherSide, settle, setTo, share, zeroPose } from './faceRig.js';
 import './faceRig.css';
 
-const STORE = 'face-rig:expressions';
-const ZOOM = { min: 1, max: 2.6 };
-// Degrees: a drag's per px; how far it may look down on the head and up at it; how near the front it is drawn there.
-const ORBIT = { perPx: { yaw: 0.35, pitch: 0.3 }, down: 60, up: 25, snap: { yaw: 10, pitch: 9 }, pivot: new THREE.Vector3(-0.48, 17, 3) };
 const TILT_PER_PX = 0.2; // degrees
-const TIMES = { in: 0.3, hold: 0.8, out: 0.6 };
+const TIMES = { in: 0.9, hold: 2.4, out: 1.8 };
 const GRAB = { handle: 18, head: 26 }; // px: how near a handle's middle takes it (the nearest one does)
 
 const el = (tag, className, props = {}) => Object.assign(document.createElement(tag), { className }, props);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const round = (v) => Math.round(v * 100) / 100;
-const smooth = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
-const DEG = Math.PI / 180;
-const _v = new THREE.Vector3(), _h = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler();
+const _v = new THREE.Vector3(), _h = new THREE.Vector3(), _m = new THREE.Matrix4();
 
 /**
- * @param {{ on: boolean, hold: number, view: { right: number, up: number, tilt: number }, update: (dt: number) => void }} state
- *   main.js reads this: on (the rig has the face), hold (0..1, how still the head stands), view (degrees, the head's turn)
- * @param {{ model: THREE.Object3D, clips: THREE.AnimationClip[], camera: THREE.OrthographicCamera, scene: THREE.Scene, takeFace: () => void }} host
+ * @param {{ on: boolean, hold: number, view: { right: number, up: number, tilt: number }, base: { right: number, up: number }, update: (dt: number) => void, cover: (covered: boolean) => void }} state
+ *   main.js reads this: on (the rig has the face), hold (0..1, how still the head stands), view (degrees, the head's turn).
+ *   It writes base (degrees, the scroll's turn of the head, under the rig's) and calls cover (the scene is behind Work's veil)
+ * @param {{ model: THREE.Object3D, clips: THREE.AnimationClip[], camera: THREE.OrthographicCamera, takeFace: () => void }} host
  */
-export function createFaceRigEditor(state, { model, clips, camera, scene, takeFace }) {
+export function createFaceRigEditor(state, { model, clips, camera, takeFace }) {
   const root = document.documentElement;
   let rig = null;
   let open = false;           // the switch
-  let zoom = 1;
   let pose = zeroPose();
   let both = true;
+  let bare = false;          // the handles hidden
+  let covered = false;       // the scene behind Work's veil
   const undo = [];
 
-  // ---- the switch
+  // ---- the switch, last in the fps readout's menu (main.js)
   const toggle = el('button', 'face-rig-switch', { type: 'button' });
   toggle.setAttribute('role', 'switch');
   toggle.setAttribute('aria-checked', 'false');
   toggle.innerHTML = '<span class="face-rig-switch__label">Face rig</span><span class="face-rig-switch__track"><span class="face-rig-switch__knob"></span></span>';
-  toggle.addEventListener('click', () => setOpen(!open));
-  document.body.appendChild(toggle);
-  const hud = document.querySelector('.performance-hud__content');
-  const placeToggle = () => {
-    const r = hud?.getBoundingClientRect();
-    if (!r?.width) return;
-    toggle.style.left = Math.round(r.right + 16) + 'px';
-    toggle.style.top = r.top + r.height / 2 + 'px';
-  };
-  placeToggle();
-  window.addEventListener('resize', placeToggle, { passive: true });
-  requestAnimationFrame(() => toggle.classList.add('is-shown'));
+  toggle.addEventListener('click', (e) => { e.stopPropagation(); setOpen(!open); }); // (a click on the readout closes its menu)
+  toggle.addEventListener('keydown', ownSpace);
+  const hud = document.querySelector('.performance-hud');
+  hud.querySelector('.performance-hud__details').append(toggle);
+  // The panel stands under the readout, and under its menu while that is open.
+  new ResizeObserver(() => root.style.setProperty('--face-rig-top', hud.offsetTop + hud.offsetHeight + 'px')).observe(hud);
+
+  // Space presses the button in use; smoothScroll.js would scroll the page with it.
+  function ownSpace(e) { if (e.key === ' ') e.stopPropagation(); }
 
   // ---- the layer over the page: guide, handles, panel
   const layer = el('div', 'face-rig');
@@ -98,10 +86,10 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
   const panel = el('div', 'face-rig__panel');
   panel.innerHTML = `
     <div class="face-rig__row">
-      <button type="button" class="face-rig__btn" data-front>Front view</button>
       <button type="button" class="face-rig__btn" data-reset>Reset pose</button>
     </div>
     <label class="face-rig__check"><input type="checkbox" data-both checked><span>Move both sides together</span></label>
+    <label class="face-rig__check"><input type="checkbox" data-handles checked><span>Show handles</span></label>
     <div class="face-rig__row face-rig__times">
       ${[['in', 'In'], ['hold', 'Hold'], ['out', 'Out']].map(([k, l]) => `<label><span>${l} (s)</span><input type="number" min="0" max="5" step="0.05" value="${TIMES[k]}" data-time="${k}"></label>`).join('')}
       <button type="button" class="face-rig__btn" data-play>Play</button>
@@ -110,23 +98,16 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     <details class="face-rig__examples" open>
       <summary>Examples</summary>
       <div>${Object.keys(PRESETS).map((n) => `<button type="button" class="face-rig__btn" data-example="${n}">${n}</button>`).join('')}</div>
-    </details>
-    <form class="face-rig__row face-rig__save">
-      <input type="text" data-name placeholder="Name this expression" maxlength="40" autocomplete="off" aria-label="Expression's name">
-      <button type="submit" class="face-rig__btn face-rig__btn--main">Save</button>
-    </form>
-    <ul class="face-rig__list"></ul>
-    <button type="button" class="face-rig__btn" data-copy>Copy all</button>
-    <dl class="face-rig__help">
-      ${[['Drag the nose', 'turn the head'], ['Shift + nose', 'tilt the head'], ['Drag elsewhere', 'orbit'], ['Scroll', 'zoom'], ['Alt + drag', 'one side only'], ['Double-click', 'put a handle, or the view, back']].map(([k, d]) => `<dt>${k}</dt><dd>${d}</dd>`).join('')}
-    </dl>`;
+    </details>`;
+  panel.addEventListener('keydown', ownSpace);
   layer.append(panel);
   const $ = (q) => panel.querySelector(q);
-  const list = $('.face-rig__list'), nameInput = $('[data-name]'), copy = $('[data-copy]');
-  const front = $('[data-front]');
-  front.addEventListener('click', frontView);
   $('[data-both]').addEventListener('change', (e) => { both = e.target.checked; });
-  $('[data-reset]').addEventListener('click', () => { keep(); pose = zeroPose(); nameInput.value = ''; show(); });
+  $('[data-handles]').addEventListener('change', (e) => {
+    bare = !e.target.checked;
+    layer.classList.toggle('is-bare', bare);
+  });
+  $('[data-reset]').addEventListener('click', () => { keep(); pose = zeroPose(); show(); });
   $('[data-play]').addEventListener('click', play);
   const times = () => Object.fromEntries(['in', 'hold', 'out'].map((k) => [k, clamp(parseFloat($(`[data-time=${k}]`).value) || 0, 0, 5)]));
 
@@ -142,7 +123,6 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     if (!name || rig.playing) return;
     keep();
     pose = { ...zeroPose(), ...PRESETS[name] };
-    nameInput.value = '';
     show();
   });
   const strength = $('[data-strength]'), strengthOut = $('.face-rig__strength output');
@@ -163,74 +143,8 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     strength.value = 100; strengthOut.textContent = '100%';
   }
 
-  // ---- kept expressions
-  const RIG = 2; // the rig's version, kept with each: older ones are brought into today's units (fromOldRig)
-  let saved = [];
-  try {
-    const kept = JSON.parse(localStorage.getItem(STORE));
-    if (Array.isArray(kept)) saved = kept.map((s) => (s.rig === RIG ? s : { ...s, rig: RIG, pose: fromOldRig(s.pose) }));
-  } catch { /* none, or unreadable */ }
-  function store() {
-    try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { note('Not kept after a reload'); }
-    drawList();
-  }
   // What the controls were set to, without those at rest. (The links are worked out again from it.)
   const compact = (p) => Object.fromEntries(IDS.filter((id) => Math.hypot(...p[id]) > 0.005).map((id) => [id, p[id].map(round)]));
-  $('.face-rig__save').addEventListener('submit', (e) => {
-    e.preventDefault();
-    let name = nameInput.value.trim();
-    if (!name) { let n = saved.length + 1; do name = 'Expression ' + n++; while (saved.some((s) => s.name === name)); }
-    const entry = { name, rig: RIG, ...times(), pose: compact(pose) };
-    const i = saved.findIndex((s) => s.name === name); // (the same name again: that one is changed)
-    if (i < 0) saved.push(entry); else saved[i] = entry;
-    nameInput.value = name;
-    store();
-  });
-  function load(entry) {
-    keep();
-    pose = { ...zeroPose(), ...Object.fromEntries(Object.entries(entry.pose).filter(([id]) => IDS.includes(id))) };
-    nameInput.value = entry.name;
-    for (const k of ['in', 'hold', 'out']) $(`[data-time=${k}]`).value = entry[k];
-    show();
-  }
-  function drawList() {
-    list.replaceChildren(...saved.map((entry) => {
-      const li = el('li', 'face-rig__item');
-      const name = el('button', 'face-rig__name', { type: 'button', textContent: entry.name, title: 'Show ' + entry.name });
-      name.addEventListener('click', () => { if (!rig.playing) load(entry); });
-      const run = el('button', 'face-rig__btn', { type: 'button', textContent: 'Play' });
-      run.setAttribute('aria-label', 'Play ' + entry.name);
-      run.addEventListener('click', () => { if (!rig.playing) { load(entry); play(); } });
-      const del = el('button', 'face-rig__btn', { type: 'button', textContent: 'Delete' });
-      del.setAttribute('aria-label', 'Delete ' + entry.name);
-      del.addEventListener('click', () => {
-        if (del.dataset.sure) { saved = saved.filter((s) => s !== entry); store(); return; }
-        del.dataset.sure = '1'; del.textContent = 'Sure?';
-        setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; }, 2500);
-      });
-      li.append(name, run, del);
-      return li;
-    }));
-    copy.disabled = !saved.length;
-  }
-  let noteTimer = 0;
-  function note(text) {
-    copy.textContent = text;
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { copy.textContent = 'Copy all'; }, 2500);
-  }
-  copy.addEventListener('click', async () => {
-    const lines = saved.map(({ name, ...rest }) => `  ${JSON.stringify(name)}: ${JSON.stringify(rest)}`);
-    const text = `{\n${lines.join(',\n')}\n}`;
-    try { await navigator.clipboard.writeText(text); note('Copied'); }
-    catch { // (no clipboard on a plain http address, such as another machine's view of the dev server)
-      const t = el('textarea', '', { value: text });
-      document.body.append(t); t.select();
-      note(document.execCommand('copy') ? 'Copied' : 'Could not copy');
-      t.remove();
-    }
-  });
-  drawList();
 
   // ---- moving the face
   const bothFor = (e) => both && !(e && e.altKey);
@@ -255,7 +169,7 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
   function placesIn(h, poses) {
     if (handles[h].name !== 'head') return { of: rig.chin, points: rig.handleIn(h, poses.map(settle)) };
     const nose = rig.handleAt(h, new THREE.Vector3());
-    return { of: rig.chin.parent, points: poses.map((p) => nose.clone().applyMatrix4(rig.headMatrix(p, _m))) };
+    return { of: rig.chin.parent, points: poses.map((p) => nose.clone().applyMatrix4(rig.headMatrix(p, _m, state.base))) };
   }
 
   // The values that bring a handle nearest a place on the screen: from where it is, a few steps along how the skin
@@ -310,6 +224,7 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
 
   // The handle at a place on the screen: the nearest one, by how near each wants the cursor.
   function pick(x, y) {
+    if (bare || covered) return null;
     let best = null, least = 1;
     for (const [h, H] of Object.entries(handles)) {
       const d = H.away ? 1 : Math.hypot(H.x - x, H.y - y) / (H.name === 'head' ? GRAB.head : GRAB.handle);
@@ -402,7 +317,9 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     svg.classList.toggle('is-shown', !!h);
     drawGuide();
   }
+  const guideBase = { right: 0, up: 0 }; // the scroll's turn it was worked out for
   function drawGuide() {
+    Object.assign(guideBase, state.base);
     if (!shown) { guide = null; return; }
     const { id } = handles[shown], N = 48;
     const values = [[0, 0]];
@@ -421,69 +338,16 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     return parts.join(', ') || 'at rest';
   }
 
-  // ---- orbiting
-  // The head and the lights on it sit on a turntable while the rig is open; they go back into the scene after.
-  const turntable = new THREE.Group();
-  turntable.name = 'FaceRigTurntable';
-  const orbit = { yaw: 0, pitch: 0, to: { yaw: 0, pitch: 0 }, held: false };
-  function mount() {
-    if (turntable.parent) return;
-    const lights = scene.children.filter((o) => o.isLight && !o.isHemisphereLight), aims = lights.map((l) => l.target);
-    const turns = scene.children.filter((o) => o === model || lights.includes(o) || aims.includes(o));
-    scene.add(turntable);
-    for (const o of turns) turntable.add(o);
-  }
-  function unmount() {
-    for (const o of [...turntable.children]) scene.add(o);
-    scene.remove(turntable);
-  }
-  const nearFront = (o) => Math.hypot(o.yaw / ORBIT.snap.yaw, o.pitch / ORBIT.snap.pitch); // 1: where its pull begins
-  function unwind() { // (the short way back, after going right round)
-    const turns = Math.round(orbit.to.yaw / 360) * 360;
-    orbit.to.yaw -= turns; orbit.yaw -= turns;
-  }
-  function frontView() { unwind(); orbit.to.yaw = 0; orbit.to.pitch = 0; }
-  function startOrbit(e) {
-    unwind();
-    const from = { x: e.clientX, y: e.clientY, ...orbit.to };
-    const raw = { ...orbit.to };
-    orbit.held = true;
-    layer.classList.add('is-turning');
-    track(e, (ev) => {
-      raw.yaw = from.yaw + (ev.clientX - from.x) * ORBIT.perPx.yaw;
-      raw.pitch = clamp(from.pitch + (ev.clientY - from.y) * ORBIT.perPx.pitch, -ORBIT.up, ORBIT.down);
-      const pull = smooth(nearFront(raw)); // (less and less of the drag, toward the front)
-      orbit.to.yaw = raw.yaw * pull; orbit.to.pitch = raw.pitch * pull;
-    }, () => {
-      orbit.held = false;
-      layer.classList.remove('is-turning');
-      if (nearFront(raw) < 1) frontView();
-    });
-  }
-  function stepOrbit(dt) {
-    const k = 1 - Math.exp(-(orbit.held ? 24 : 11) * dt);
-    for (const a of ['yaw', 'pitch']) {
-      orbit[a] += (orbit.to[a] - orbit[a]) * k;
-      if (Math.abs(orbit.to[a] - orbit[a]) < 0.01) orbit[a] = orbit.to[a];
-    }
-    _q.setFromEuler(_e.set(orbit.pitch * DEG, orbit.yaw * DEG, 0)); // (round the head's own axis, then toward us)
-    turntable.quaternion.copy(_q);
-    turntable.position.copy(ORBIT.pivot).sub(_v.copy(ORBIT.pivot).applyQuaternion(_q));
-    const atFront = !orbit.to.yaw && !orbit.to.pitch;
-    if (front.disabled !== atFront) front.disabled = atFront;
-  }
-
   // ---- the pointer, the wheel and the keys
   layer.addEventListener('mousedown', (e) => { if (e.target === layer) e.preventDefault(); }); // (keeps the focus where startDrag puts it)
   layer.addEventListener('pointerdown', (e) => {
-    if (e.target !== layer || e.button !== 0 || drag || orbit.held) return;
+    if (e.target !== layer || e.button !== 0 || drag || covered) return;
     const h = rig.playing ? null : pick(e.clientX, e.clientY);
     if (h) { startDrag(e, h); return; }
     document.activeElement?.blur?.();
-    startOrbit(e);
   });
   const hover = (h) => {
-    if (drag || orbit.held) return;
+    if (drag) return;
     layer.classList.toggle('is-over', !!h);
     if (shown !== h) focusHandle(h);
   };
@@ -492,14 +356,12 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
   layer.addEventListener('dblclick', (e) => {
     if (e.target !== layer) return;
     const h = rig.playing ? null : pick(e.clientX, e.clientY);
-    if (h) putBack(h, bothFor(e)); else frontView();
+    if (h) putBack(h, bothFor(e));
   });
   layer.addEventListener('wheel', (e) => {
-    e.stopPropagation();
-    if (e.target.closest('.face-rig__panel')) return;
-    e.preventDefault();
-    zoom = clamp(zoom * Math.exp(-e.deltaY * 0.0012), ZOOM.min, ZOOM.max);
-  }, { passive: false });
+    const box = e.target.closest('.face-rig__panel, .face-rig__examples > div'); // (the panel's own scroll; else the page scrolls)
+    if (box && (e.deltaY < 0 ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1)) e.stopPropagation();
+  }, { passive: true });
   window.addEventListener('keydown', (e) => {
     if (!open || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     e.preventDefault();
@@ -512,22 +374,16 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     open = next;
     toggle.setAttribute('aria-checked', String(open));
     root.classList.toggle('face-rig-on', open);
-    window.__navLock = open; // the page stays where it is (smoothScroll.js)
     if (open) {
-      const scroll = window.smoothScroll;
-      if (scroll && scroll.scrollCurrent > 1) scroll.scrollTo(0, 700);
       if (!state.on) takeFace(); // the face's own looks stop, at rest
       if (!rig) rig = createFaceRig(model, clips);
       state.on = true;
-      mount();
       if (!layer.isConnected) document.body.appendChild(layer);
       rig.set(pose);
     } else {
       rig.stop();
       document.activeElement?.blur?.();
       focusHandle(null);
-      zoom = 1;
-      frontView();
       rig.set(zeroPose()); // (what was made stays in `pose` for the next time)
     }
   }
@@ -564,22 +420,28 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     const moving = rig.update(dt);
     Object.assign(state.view, rig.headTurn); // (main.js takes the head there on its own spring)
     state.hold += ((open ? 1 : 0) - state.hold) * (1 - Math.exp(-6 * dt));
-    stepOrbit(dt);
-    const z = camera.zoom + (zoom - camera.zoom) * (1 - Math.exp(-7 * dt));
-    camera.zoom = Math.abs(z - zoom) < 5e-4 ? zoom : z;
-    camera.updateProjectionMatrix();
-    if (open) { drawHandles(); return; }
-    if (!moving && camera.zoom === 1 && !orbit.yaw && !orbit.pitch) { // back at rest: the face is its own again
+    if (open) {
+      if (shown && (state.base.right !== guideBase.right || state.base.up !== guideBase.up)) drawGuide(); // (the head's guide turns with the scroll)
+      drawHandles();
+      return;
+    }
+    if (!moving) { // back at rest: the face is its own again
       rig.rest();
-      unmount();
       state.on = false; state.hold = 0;
       layer.remove();
     }
   };
 
+  /** From main.js, drawn or not (it stops drawing behind Work's veil): the scene is covered, or in sight again. */
+  state.cover = (is) => {
+    if (is === covered) return;
+    covered = is;
+    layer.classList.toggle('is-covered', is);
+  };
+
   // Console and tests, as __headExpr.
   window.__faceRig = {
-    open: setOpen, handles, state, orbit, turntable,
+    open: setOpen, handles, state,
     get pose() { return compact(pose); },
     get settled() { return rig ? compact(rig.settled) : {}; },
     set(q) { pose = { ...zeroPose(), ...q }; show(); },

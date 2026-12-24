@@ -1,5 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { uncover } from './workCardsAnimation.js';
+import { IS_PHONE } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -10,6 +12,7 @@ gsap.registerPlugin(ScrollTrigger);
  * then reveals the image by animating a vertical mask using clip-path.
  * The animation triggers when scrolling into view with a stagger effect.
  */
+
 
 // Get scroller element for ScrollTrigger
 const getScroller = () => {
@@ -53,6 +56,7 @@ function initBigCatsReveal() {
 
         // Initial states: hide via vertical clip-path and slight scale
         gsap.set(wrapper, { autoAlpha: 1 });
+        if (IS_PHONE) return;
         gsap.set(img, {
             clipPath: 'inset(100% 0% 0% 0%)', // hidden from bottom
             // webkitClipPath for Safari fallback
@@ -64,6 +68,12 @@ function initBigCatsReveal() {
 
     // Build separate scrubbed timelines for each row
     const imagesArray = Array.from(document.querySelectorAll('.big-cats-grid .big-cat-image'));
+
+    if (IS_PHONE) { // two to a row, each uncovered by movement alone (workCardsAnimation.js)
+        imagesArray.forEach((img, i) => uncover(img, { trigger: imagesArray[i - i % 2].closest('.big-cat-reveal-wrapper'), start: 'top 85%', end: 'top 35%', scrub: 0.8, scale: 1.12, stagger: 0.08 * (i % 2) }));
+        ScrollTrigger.refresh();
+        return;
+    }
 
     // Detect if we're in mobile layout (768px and below)
     const isMobile = window.matchMedia('(max-width: 768px)').matches;

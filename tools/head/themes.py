@@ -493,6 +493,8 @@ def bake(name, samples, plain=False, out_dir=None):
         if obj == 'Face':
             paint_mouth(name, path)
             paint_covered(name, path)
+        if obj == 'Sweater':
+            paint_chamfer(name, path)
         unseen = a['cov'] & (a['w'] < 0.1)
         print('baked %s %s%s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
             name, obj, ' (plain)' if plain else '', len(frames), samples, s.gpu or 'CPU',
@@ -513,6 +515,35 @@ def paint_mouth(name, path=None, colour=None):
     path = path or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name, 'Face.png')
     n = headlib.paint_mouth(path, colour)
     print('mouth %s: %d texels in %s -> %s' % (name, n, colour, path))
+
+
+def paint_chamfer(name, path=None):
+    """The chamfer round the collar's lip (migrations/29) in a theme's sweater texture. It bakes in nearly the wall's own
+    shade, so the lip looked soft: it goes a little toward CHAMFER, by the theme collection's bake_chamfer_light, half as
+    far at the front. Painted over the bake, so run it once per bake."""
+    CHAMFER, FRONT = (1.0, 0.886, 0.831), 3.5  # its colour as shown; x from the middle where it is whole
+    share = float(theme_collection(name).get('bake_chamfer_light', 0))
+    if not share:
+        return
+    path = path or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name, 'Sweater.png')
+    me = bpy.data.objects['Sweater'].data; layer = me.uv_layers['UVMap'].data
+    faces = [p for p in me.polygons if 0.45 < p.normal.z < 0.8 and p.area < 0.2 and len(p.vertices) == 4 and
+             min(me.vertices[i].co.z for i in p.vertices) > 8.2]
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        img.colorspace_settings.name = 'sRGB'
+        w, h = img.size; px = headlib.pixels(img).copy(); much = np.zeros((h, w), np.float32)
+        s, t = np.meshgrid(np.linspace(0, 1, 60), np.linspace(0, 1, 60))
+        for p in faces:
+            a, b, c, d = (np.array(layer[i].uv) for i in p.loop_indices)
+            q = (a * (1 - s[..., None]) + b * s[..., None]) * (1 - t[..., None]) + (d * (1 - s[..., None]) + c * s[..., None]) * t[..., None]
+            side = min(abs(p.center.x + 0.48) / FRONT, 1.0)
+            much[(q[..., 1] * h).astype(int), (q[..., 0] * w).astype(int)] = share * (0.5 + 0.5 * side * side * (3 - 2 * side))
+        px[..., :3] += (np.array(CHAMFER) - px[..., :3]) * much[..., None]
+        img.pixels.foreach_set(px.astype(np.float32).ravel()); img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+        print('chamfer %s: %d faces, %d texels -> %s' % (name, len(faces), (much > 0).sum(), path))
+    finally:
+        bpy.data.images.remove(img)
 
 
 def paint_covered(name, path=None):
