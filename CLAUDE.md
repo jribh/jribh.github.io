@@ -119,7 +119,7 @@ Playwright needs its browser once: `npx playwright install chromium`.
 
 **Home page**
 - Desktop and touch scroll differently. Desktop moves `#content` with a transform; touch devices use native scroll. Don't assume `window.scrollY` is right on desktop.
-- Script order in `index.htm` matters: `smoothScroll.js` first, `main.js` after the feature modules.
+- Import order in `src/desktop.js` matters: `smoothScroll.js` first, `main.js` after the feature modules.
 - Opening a project must keep the home page's scroll position, 3D scene and music state.
 - Don't scroll during the intro: it cancels the head's zoom-out and upsets later scroll animations.
 - `.htmlnanorc` disables SVG minification on purpose. With it on, elements after an inline SVG were dropped from the build.

@@ -3854,7 +3854,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
   // The brushed metal (brushedMetal.js) is as fine as a desktop's pixels; a phone's head is smaller, and there it blurred
   // into plain metal. Wider streaks for the film, their sides as steep. (The materials are made later, from these numbers.)
   const wider = 0.55;
-  if (typeof BRUSH !== 'undefined') for (const b of Object.values(BRUSH)) if (b.rows && b.depth) { b.rows *= wider; b.depth /= wider; }
+  for (const b of Object.values(BRUSH)) { b.rows *= wider; b.depth /= wider; }
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
     await prepareIridescence();
@@ -3863,6 +3863,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
     setTimeout(() => {
       pauseAnimation();
       allowBreathing = allowHeadLook = false;
+      brushLevel.value = 1;
       placeLightFog();
       createHeadFilm({
         renderer, scene, camera, composer, model: GLTFHead, mixer, chin, expressions: headExpressions, eyeLook, iridUniforms,
