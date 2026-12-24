@@ -5018,15 +5018,15 @@ html.theme-anim:not(.is-phone) :is(.veil__dark, .work-heading, .work-heading__ti
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
 /* The form: its fields' sheen, and what covers the browser's own fill. */
-html.theme-anim .content-section .contact-form {
+html.theme-anim:not(.is-phone) .content-section .contact-form {
     transition: --field-sheen var(--theme-dur) var(--theme-ease), --field-sheen-low var(--theme-dur) var(--theme-ease) !important;
 }
-html.theme-anim .content-section .contact-form-input {
+html.theme-anim:not(.is-phone) .content-section .contact-form-input {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         box-shadow var(--theme-dur) var(--theme-ease), -webkit-text-fill-color var(--theme-dur) var(--theme-ease) !important;
 }
 /* (Inside the sections with .content-section, to outweigh the rule above.) */
-html.theme-anim :is(.home-logo__img, .contact-return-icon),
+html.theme-anim:not(.is-phone) :is(.home-logo__img, .contact-return-icon),
 html.theme-anim:not(.is-phone) .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
     .curtains-logo-ink) {
     transition: filter var(--theme-dur) var(--theme-ease) !important;

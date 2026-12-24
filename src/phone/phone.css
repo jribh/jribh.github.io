@@ -29,6 +29,17 @@ html.is-phone #artboard {
 .phone-film { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: 0; }
 html.is-phone .theme-switch { display: none; }
 
+/* The scene sets the edges' colours itself, frame by frame (scene.js, tints): a fade on top began again with each, and
+   trailed the light by more than half a second. */
+html.is-phone .screen-edge__tint { transition: none !important; }
+
+/* Section 2, upright: its words stand high enough that the head has only the feet of BEYOND PRETTY behind it, and needn't
+   move for them. The hair's top is 30.6% down the screen (scene.js: SPAN, LOW, TALL) and the words are 50vw tall, their feet
+   15vw behind it. */
+@media (orientation: portrait) {
+    html.is-phone .content-section[data-section="2"] { --cover-top: clamp(44px, 30.6svh - 35vw, 112px); }
+}
+
 /* The nav's glass is a deeper tint: a phone needn't blur the moving picture behind it at every frame. */
 html.is-phone .navbar.navbar--secondary {
     -webkit-backdrop-filter: none;

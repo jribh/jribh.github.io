@@ -13,6 +13,9 @@ const ZOOM = 1.06;
 export function createIntro({ reduced }) {
   const screen = document.querySelector('.loading-overlay--boot') || document.body.appendChild(document.createElement('div'));
   screen.className = 'loading-overlay';
+  // (Without --boot the overlay is see-through, and lets taps through: styles.css.)
+  screen.style.opacity = '1';
+  screen.style.pointerEvents = 'auto';
   const content = document.createElement('div');
   content.className = 'loading-overlay__content';
   content.append(document.createElement('div')); // (the logo's place: logoTestAnim.js)
@@ -38,6 +41,7 @@ export function createIntro({ reduced }) {
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     window.scrollTo(0, 0);
     const tl = gsap.timeline({ onUpdate: scene.kick });
+    screen.style.pointerEvents = 'none';
     tl.to(screen, { opacity: 0, duration: 0.8, ease: 'power2.inOut' }, 0);
     tl.call(() => { screen.remove(); root.classList.remove('is-loading'); }, null, 0.8);
     const eyes = reduced ? 0.3 : DARK;

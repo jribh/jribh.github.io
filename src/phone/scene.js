@@ -26,7 +26,7 @@ import { DAWN, dawnFront, dawnCover } from '../dawn.js';
 import { createSceneTheme } from '../sceneTheme.js';
 import { stepSceneCalm } from '../sceneCalm.js';
 import { veilEdges, veilDarkAt, onVeilUpdate } from '../backgroundVeil.js';
-import { COVER, WHOLE_GLASS } from '../layout.js';
+import { WHOLE_GLASS } from '../layout.js';
 import { program, texture, upload, target } from './gl.js';
 import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
@@ -34,13 +34,32 @@ import { sectionWords, talkWords } from './words.js';
 
 // The scene's units the screen shows (main.js updateOrthoFrustum): upright, on a canvas 1.15 screens tall; and on its side.
 const TALL = 1.15, SPAN = 48, LOW = -5.5, SPAN_WIDE = 32, LOW_WIDE = 1;
-const SINK = { crown: 30.3, chin: 10.4, over: 0.42, clear: 100, zoom: 0.95 }; // main.js updateCover
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
 const TALK = { from: 0.34, to: 0.08, rise: 0.05, blur: 9 }; // LET'S TALK comes in above the head: screens before it is in place, its rise (screens), its blur (px)
 const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
+// The light at Contact follows the scroll this closely (s), and never further behind than this (screens). Its edge goes 2.3
+// times as fast as the page (dawn.js), so the uneven steps in which a phone reports a scroll showed as jerks. At most this
+// far behind, it still has the whole screen by the time the canvas lets go of it.
+const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // Pixels per CSS pixel. The first that keeps up is kept: a phone that can't hold SLOW ms a frame while scrolling takes the next.
-const DENSITIES = [2, 1.6, 1.25], SLOW = 21;
+const DENSITIES = [2, 1.6, 1.25], SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
+
+// Between dark and light, as the room goes there (COMPOSE in shaders.js): by way of ember and peach. (0..255; t: how far.)
+const toLab = (c) => {
+  const [r, g, b] = c.map((v) => (v / 255) ** 2.2);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s];
+};
+const fromLab = ([L, a, b]) => {
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+  return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s]
+    .map((v) => 255 * Math.min(1, Math.max(0, v)) ** (1 / 2.2));
+};
+function sunrise(dark, light, t) {
+  const from = toLab(dark), to = toLab(light), ember = 4 * t * (1 - t);
+  return fromLab(from.map((v, i) => v + (to[i] - v) * t + ember * [0.015, 0.115 - 0.085 * t, 0.060 + 0.010 * t][i]));
+}
 
 const picture = (url) => new Promise((done, fail) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => done(i)); i.onerror = () => fail(new Error('no ' + url)); i.src = url; });
 const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
@@ -153,9 +172,20 @@ export function createScene({ canvas, reduced = false }) {
   }
 
   // ---- a frame
-  const state = { lit: 1, lid: -1, zoom: 1, sparks: 0, sink: 0 }; // (lit, lid, zoom: the intro's: intro.js)
+  const state = { lit: 1, lid: -1, zoom: 1, sparks: 0 }; // (lit, lid, zoom: the intro's: intro.js)
   let y = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
   const colours = { rooms: null };
+
+  /** Where the edge of Contact's light is: just behind the scroll. */
+  let front = -Infinity;
+  function easeFront(raw, dt) {
+    const to = Math.max(DAWN.low, Math.min(DAWN.high + DAWN_BEHIND + 0.1, raw));
+    if (reduced || front === -Infinity) front = to;
+    front += (to - front) * (1 - Math.exp(-dt / DAWN_EASE));
+    front = Math.max(to - DAWN_BEHIND, Math.min(to + DAWN_BEHIND, front));
+    if (Math.abs(to - front) < 2e-3) front = to; else settling = true;
+    return front;
+  }
 
   function step(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
@@ -172,7 +202,7 @@ export function createScene({ canvas, reduced = false }) {
     const { dt, L, vh, k } = step(now);
     if (L.n < 6) return;
     settling = false;
-    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), dawnFront(y, talkTop(L), vh));
+    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), easeFront(dawnFront(y, talkTop(L), vh), dt));
     const calm = stepSceneCalm(dt), dawn = th.dawn;
     if (calm > 0.0005 && calm < 0.9995) settling = true;
     // (What it writes to the page comes after all that is read from it, or the browser works the page out twice a frame.)
@@ -195,9 +225,8 @@ export function createScene({ canvas, reduced = false }) {
     const zoom = state.zoom * (y <= end1 ? 1 - 0.05 * y / end1 : y <= end2 ? 0.95 + 0.05 * (y - end1) / (end2 - end1) : 1);
     const span = S.upright ? SPAN : SPAN_WIDE, low = S.upright ? LOW : LOW_WIDE;
     const view = { h: span / zoom, w: span / zoom * S.w / S.h, cx: 0, cy: low + span / 2 };
-    sinkForWords(L, vh, dt);
-    const f = frameOf(), fh = tall(f), head = view.cy + state.sink;
-    const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (head - view.h / 2 - f[1]) / fh];
+    const f = frameOf(), fh = tall(f);
+    const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (view.cy - view.h / 2 - f[1]) / fh];
 
     // ---- the lights
     const dawning = dawn.on > 0;
@@ -264,7 +293,7 @@ export function createScene({ canvas, reduced = false }) {
     });
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
-    if (dawn.on === 1 || state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
+    if (state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
   }
 
   /** keep: how much of what stands in front of the glass is left out; footTo: up to there none is. */
@@ -290,21 +319,6 @@ export function createScene({ canvas, reduced = false }) {
     }
   }
 
-  /** Section 2 upright: the head stands in front of the words' feet, so it sinks a little as they arrive (main.js updateCover). */
-  function sinkForWords(L, vh, dt) {
-    let to = 0;
-    if (S.upright && COVER.matches && L.wordsHeight > 0) {
-      const top = L.top[1], here = smooth(top - 0.75 * vh, top - 0.1 * vh, y) * (1 - smooth(top + 0.1 * vh, top + 0.7 * vh, y));
-      if (here > 0) {
-        const perPx = SPAN / SINK.zoom / S.h, onScreen = (v) => S.h / 2 - (v - (LOW + SPAN / 2)) / perPx;
-        const want = L.wordsFeet - SINK.over * L.wordsHeight - onScreen(SINK.crown), room = vh - SINK.clear - onScreen(SINK.chin);
-        to = here * Math.max(0, Math.min(want, room)) * perPx;
-      }
-    }
-    state.sink += (to - state.sink) * (1 - Math.exp(-dt / 0.09));
-    if (Math.abs(to - state.sink) < 2e-3) state.sink = to; else settling = true;
-  }
-
   /** The lids' picture for this frame: the intro's, or a blink as the footage starts over, if the page is at rest. */
   function lidNow(now) {
     if (!S.upright) return -1;
@@ -327,7 +341,8 @@ export function createScene({ canvas, reduced = false }) {
   // ---- the colours the screen's edges take, and Safari's bars with them (.screen-edge__tint; the live scene reads them off
   // its picture, screenEdges.js, which stalls it: here they are worked out)
   const edgeEls = { top: document.querySelector('.screen-edge__tint--top'), bottom: document.querySelector('.screen-edge__tint--bottom') };
-  const edgeShown = { top: '', bottom: '' };
+  const edgeShown = { top: '', bottom: '', page: '' };
+  const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.round(v * k)).join(' ')})`;
   function tints(dawn, calm) {
     const R = colours.rooms;
     if (!R) return;
@@ -336,13 +351,18 @@ export function createScene({ canvas, reduced = false }) {
       const day = dawn.on ? (dawn.over ? dawnCover(dawn.front, h) : 0) : 0;
       const [dark, red, light] = R[edge], lit = !S.upright && h === 0 ? R.redFoot : red;
       let c = dark.map((v, i) => v * state.lit + (lit[i] - v * state.lit) * sunHere);
-      c = c.map((v, i) => v + (light[i] - v) * day);
+      if (day > 0) c = day < 1 ? sunrise(c, light, day) : light;
       const keep = (1 - 0.65 * 0.15 * calm * (1 - day)) * (1 - veilDarkAt(edge === 'top' ? 0 : 100));
-      const css = `rgb(${c.map((v) => Math.round(v * keep)).join(' ')})`;
+      // (The page's own colour goes from one light's to the other's in one step: Safari paints the whole page again for it.
+      // It shows only past the page's ends, and under the status bar before iOS 26.)
+      if (edge === 'top') {
+        const page = rgb(day > 0.5 ? light : sunHere ? red : dark);
+        if (page !== edgeShown.page) { edgeShown.page = page; document.body.style.backgroundColor = page; }
+      }
+      const css = rgb(c, keep);
       if (css === edgeShown[edge]) continue;
       edgeShown[edge] = css;
       if (edgeEls[edge]) edgeEls[edge].style.backgroundColor = css;
-      if (edge === 'top') document.body.style.backgroundColor = css;
     }
   }
   function readRooms(img) {
@@ -354,12 +374,14 @@ export function createScene({ canvas, reduced = false }) {
   }
 
   // ---- when
-  let raf = 0, open = false, away = false, slow = 0, count = 0, before = 0;
+  let raf = 0, open = false, away = false, thinner = false, slow = 0, count = 0, before = 0;
   function kick() { if (!raf && open && !away && !document.hidden) raf = requestAnimationFrame(tick); }
   function tick(now) {
     raf = 0;
     if (away || document.hidden) return; // (a project opened since it was asked for)
     setWords();
+    // (Before the picture is drawn, as a new size empties the canvas; and not in the middle of a scroll.)
+    if (thinner && now - movedAt > RESIZE_AFTER) { thinner = false; density++; resize(); }
     draw(now);
     watch(now);
     if (settling) kick();
@@ -371,7 +393,7 @@ export function createScene({ canvas, reduced = false }) {
     if (now - movedAt > 40 || gap > 120 || state.lit < 1) return;
     count++; slow += gap > SLOW ? 1 : 0;
     if (count < 90) return;
-    if (slow / count > 0.4 && density < DENSITIES.length - 1) { density++; resize(); }
+    if (slow / count > 0.4 && density < DENSITIES.length - 1) thinner = true;
     count = slow = 0;
   }
   window.addEventListener('scroll', kick, { passive: true });
@@ -401,6 +423,6 @@ export function createScene({ canvas, reduced = false }) {
     /** Starts drawing (the first frame at once, under the loading screen). */
     start() { open = true; draw(performance.now()); },
     play, kick,
-    get status() { return { y, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+    get status() { return { y, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
   };
 }

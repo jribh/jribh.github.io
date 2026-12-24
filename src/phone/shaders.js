@@ -68,7 +68,8 @@ void main() {
     float iw = iridCover(gl_FragCoord.xy, 0.0, edge), dd = dawnAt(gl_FragCoord.xy, 0.0);
     if (iw < 0.999) {
       col = room(vUv, 0.0) / 3.0 * mix(0.18, 1.0, uLit);
-      if (dd > 0.001) {
+      if (dd > 0.999) col = room(vUv, 2.0);
+      else if (dd > 0.001) {
         // A sunrise between the two: ember low in it, peach toward the light.
         vec3 lab = mix(toOklab(col), toOklab(room(vUv, 2.0)), dd);
         lab += 4.0 * dd * (1.0 - dd) * vec3(0.015, 0.115 - 0.085 * dd, 0.060 + 0.010 * dd);
