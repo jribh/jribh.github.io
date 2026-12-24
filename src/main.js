@@ -3535,6 +3535,27 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
         passes: [_reedPass, _bottomBlurPass, _bottomBandPass, sceneText.pass, embers.pass, eyeLasers.pass],
         hide: [_bottomCover, _lightFog, embers.backMesh],
         room: () => _bgGrad,
+        // The intro's dark, before the lights come on (startStartupSequence): the lights, what the metal reflects, the eyes.
+        dim: (() => {
+          let back = null;
+          return (on) => {
+            if (!on) { back?.forEach((f) => f()); back = null; return; }
+            if (back) return;
+            back = [];
+            const hold = (o, k, v) => { const was = o[k]; o[k] = v; back.push(() => { o[k] = was; }); };
+            for (const l of allLights) if (l) hold(l, 'intensity', (lightFinalIntensities.get(l) ?? l.intensity) * LIGHTS_OFF_LEVEL);
+            const eyes = new Set(eyeMeshes.map((m) => m.material)), seen = new Set();
+            GLTFHead.traverse((o) => {
+              for (const m of [].concat(o.material || [])) {
+                if (!m || seen.has(m) || eyes.has(m) || m.envMapIntensity === undefined) continue;
+                seen.add(m); hold(m, 'envMapIntensity', m.envMapIntensity * INTRO_DARK.env);
+              }
+            });
+            for (const m of eyes) if (m) { hold(m, 'color', new THREE.Color(0)); hold(m, 'emissive', new THREE.Color(0, 0x53 / 255 * INTRO_EYE_GLOW, 0xED / 255 * INTRO_EYE_GLOW)); }
+            hold(brushLevel, 'value', INTRO_BRUSH);
+            return { exposure: INTRO_DARK.exposure, blink: INTRO_EYES_SHUT, eyes: 0.12 }; // (no more than a glint under the lids)
+          };
+        })(),
         setEyes: (k) => { for (const m of eyeMeshes) if (m.material?.emissiveIntensity !== undefined) m.material.emissiveIntensity = baseEyeIntensity * k; },
         // light: 0 dark, 1 light; irid: the iridescent light's radius (screen heights; 0 none, 9 all of it); dawn: Contact's edge.
         theme: ({ light = 0, irid = 0, sunY = 0.45, lag = 1, dawn = -10, shift = 0 }) => {

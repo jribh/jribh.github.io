@@ -18,6 +18,8 @@ import film264Url from '../assets/phone/head-h264.mp4';
 import firstUrl from '../assets/phone/head-first.webp';
 import lidsUrl from '../assets/phone/head-lids.webp';
 import wideUrl from '../assets/phone/head-wide.webp';
+import unlitUrl from '../assets/phone/head-unlit.webp';
+import unlitWideUrl from '../assets/phone/head-unlit-wide.webp';
 import roomsUrl from '../assets/phone/rooms.webp';
 import META from '../assets/phone/head.json';
 import { reededParams as GLASS, computeFluteWidthPx, pebblePixels } from '../effects/glassGLSL.js';
@@ -42,6 +44,8 @@ const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
 // times as fast as the page (dawn.js), so the uneven steps in which a phone reports a scroll showed as jerks. At most this
 // far behind, it still has the whole screen by the time the canvas lets go of it.
 const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
+// So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
+const EASE = 0.06, BEHIND = 0.3;
 // Pixels per CSS pixel. The first that keeps up is kept: a phone that can't hold SLOW ms a frame while scrolling takes the next.
 const DENSITIES = [2, 1.6, 1.25], SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 
@@ -82,14 +86,14 @@ export function createScene({ canvas, reduced = false }) {
     for (const k in parts) parts[k] = parts[k]();
     sparks.build();
     gl.bindVertexArray(null);
-    tex = { film: texture(gl), lids: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
+    tex = { film: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
     composed = target(gl);
     steps = [0, 1, 2, 3].map(() => target(gl));
     half = [0, 1, 2, 3].map(() => target(gl));
     const { data, size } = pebblePixels();
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-    if (pictures.rooms) { upload(gl, tex.rooms, pictures.rooms); upload(gl, tex.lids, pictures.lids); showStill(); }
+    if (pictures.rooms) { upload(gl, tex.rooms, pictures.rooms); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
     words = talk = null;
   }
 
@@ -173,7 +177,7 @@ export function createScene({ canvas, reduced = false }) {
 
   // ---- a frame
   const state = { lit: 1, lid: -1, zoom: 1, sparks: 0 }; // (lit, lid, zoom: the intro's: intro.js)
-  let y = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
+  let y = 0, page = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
   const colours = { rooms: null };
 
   /** Where the edge of Contact's light is: just behind the scroll. */
@@ -193,7 +197,11 @@ export function createScene({ canvas, reduced = false }) {
     const L = pageLayout();
     layTrack(L);
     const at = Math.max(0, window.scrollY || 0);
-    if (at !== y) { y = at; movedAt = now; }
+    if (at !== page) { page = at; movedAt = now; }
+    // y: where the scene has the page, just behind it (at once where the scene was out of sight, or the page jumped).
+    y = covered || reduced || Math.abs(page - y) > 2 * S.vh ? page : y + (page - y) * (1 - Math.exp(-dt / EASE));
+    y = Math.max(page - BEHIND * S.vh, Math.min(page + BEHIND * S.vh, y));
+    if (Math.abs(page - y) < 0.25) y = page;
     return { dt, L, vh: S.vh, k: S.vh / S.h };
   }
 
@@ -201,8 +209,8 @@ export function createScene({ canvas, reduced = false }) {
     if (!parts || lost || gl.isContextLost()) return;
     const { dt, L, vh, k } = step(now);
     if (L.n < 6) return;
-    settling = false;
-    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), easeFront(dawnFront(y, talkTop(L), vh), dt));
+    settling = y !== page;
+    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), easeFront(dawnFront(page, talkTop(L), vh), dt));
     const calm = stepSceneCalm(dt), dawn = th.dawn;
     if (calm > 0.0005 && calm < 0.9995) settling = true;
     // (What it writes to the page comes after all that is read from it, or the browser works the page out twice a frame.)
@@ -210,7 +218,7 @@ export function createScene({ canvas, reduced = false }) {
 
     // Nothing of it in sight: under Work's veil, or the page has gone on past it.
     const veil = veilEdges();
-    const gone = y > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(0) > 0.996 && veilDarkAt(100 * S.big / vh) > 0.996;
+    const gone = page > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(0) > 0.996 && veilDarkAt(100 * S.big / vh) > 0.996;
     if (gone || hidden) {
       if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
       covered = true;
@@ -244,7 +252,7 @@ export function createScene({ canvas, reduced = false }) {
     composed.size(canvas.width, canvas.height);
     composed.into();
     parts.compose.use({
-      ...cover, uFilm: tex.film, uRooms: tex.rooms, uLidsMap: tex.lids, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      ...cover, uFilm: tex.film, uRooms: tex.rooms, uLidsMap: tex.lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
       uLit: state.lit,
       uLids: META.lids, uLid: lidNow(now), uLidRows: META.blink,
     });
@@ -261,7 +269,7 @@ export function createScene({ canvas, reduced = false }) {
     const stuck = Math.min(y, S.stuckTo); // (past there the words leave with the canvas)
     const near = (w) => w && w.top + w.height > stuck && w.top < stuck + S.h;
     // (LET'S TALK doesn't climb behind the head: it comes in where it stays, above it, once the light is there.)
-    const talking = talk ? smooth(S.stuckTo - TALK.from * vh, S.stuckTo - TALK.to * vh, y) : 0;
+    const talking = talk ? smooth(S.stuckTo - TALK.from * vh, S.stuckTo - TALK.to * vh, page) : 0;
     const shown = near(words) ? words : talking > 0 ? talk : null;
     const isTalk = shown === talk && !!shown;
     const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
@@ -278,8 +286,8 @@ export function createScene({ canvas, reduced = false }) {
       fluteWidthPx: flute, lens: GLASS.lens, soft: GLASS.soft, shade: GLASS.shade, spec: GLASS.spec * (1 - 0.5 * bright), valley: GLASS.valley, groove: GLASS.groove,
       frost: frostForScroll(p), pebblePx: GLASS.pebblePx, uCalm: calm, uWhole: WHOLE_GLASS.matches ? 1 : 0, uFluteScale: fluteScaleForScroll(y, L, vh, T), uPaneBehind: behind,
       uSun: [sun.x, sun.y, sun.none ? 0 : sun.r, sun.none || dawning ? 0 : 1], uSunAll: 0,
-      uFoot: [FOOT.height, foot, 0.72, dawning ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, y) : 0],
-      uFlat: 0, uTone: 0.3 * calm * (1 - bright),
+      uFoot: [FOOT.height, foot, 0.72, dawning ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0],
+      uFlat: 0, uAll: through >= 1 && behind <= 0 && sun.none && calm >= 0.999 ? 1 : 0, uTone: 0.3 * calm * (1 - bright),
       uWords: isTalk ? tex.talk : tex.words,
       uWordsAt: shown ? [u(wordsTop), u(shown.height), shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
       uWordsBlur: shown && !isTalk ? [u(Math.max(40, Math.min(shown.rest - 2, 130))), 0, 12] : [3, 2, TALK.blur * (1 - talking)],
@@ -409,7 +417,7 @@ export function createScene({ canvas, reduced = false }) {
   measure(true);
   ask();
   const ready = (async () => {
-    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl };
+    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitUrl : unlitWideUrl };
     load();
     await Promise.all(Object.entries(names).filter(([k]) => k !== 'wide' || !S.upright).map(async ([k, url]) => { pictures[k] = await picture(url); }));
     if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
@@ -423,6 +431,6 @@ export function createScene({ canvas, reduced = false }) {
     /** Starts drawing (the first frame at once, under the loading screen). */
     start() { open = true; draw(performance.now()); },
     play, kick,
-    get status() { return { y, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
   };
 }

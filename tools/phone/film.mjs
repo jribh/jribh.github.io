@@ -1,14 +1,16 @@
 // Shoots the phones' footage of the head from the real scene: src/assets/phone/head.mp4 (HEVC, for iPhones), head-h264.mp4
 // (everything else), head-first.webp (its first frame, shown until it plays), head-lids.webp (a blink, laid over its first
-// frames when the page wants one), head-wide.webp (one frame, wider, for a phone on its side), rooms.webp (the empty room in
+// frames when the page wants one), head-wide.webp (one frame, wider, for a phone on its side), head-unlit.webp and
+// head-unlit-wide.webp (the head in the intro's dark, twice as bright, to keep its few steps), rooms.webp (the empty room in
 // each light) and head.json (what the page needs to know about them: phone/scene.js).
 //
 //   1. a dev server of the site:  npm run start:fast
-//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,rooms,stills] [--out dir] [--size 768]
+//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,unlit,rooms,stills] [--out dir] [--size 768]
 //
 // It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
 // metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
-// its path in FFMPEG). About two minutes.
+// its path in FFMPEG). About two minutes. (The single pictures also come out right without a GPU, slowly: that is what it
+// draws with on Linux. CHROMIUM: the path of a browser to use.)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -62,11 +64,11 @@ const STILL = { w: 1440, h: 1240, ss: 2, quality: 0.8, frame: [0, 1, 36] };
 const STILLS = { dark: { wind: 0 }, red: { wind: 3.4, ...LIGHTS.red }, light: { wind: 4.4, ...LIGHTS.light } };
 
 // (The room, and what the page adds to the look for its width, are a phone's.)
-const browser = await chromium.launch({ args: ['--use-angle=' + (process.platform === 'win32' ? 'd3d11' : 'metal'), '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ args: ['--use-angle=' + ({ win32: 'd3d11', darwin: 'metal' }[process.platform] || 'swiftshader'), '--enable-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], executablePath: process.env.CHROMIUM });
 const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
 p.on('pageerror', (e) => console.error('page:', e.message));
-await p.goto(site + '/?film');
-await p.waitForFunction(() => window.__headFilm, null, { timeout: 90000 });
+await p.goto(site + '/?film&scene=live');
+await p.waitForFunction(() => window.__headFilm, null, { timeout: 180000 });
 fs.mkdirSync(out, { recursive: true });
 const bytes = (url) => Buffer.from(url.split(',')[1], 'base64');
 const kb = (f) => `${(fs.statSync(f).size / 1024).toFixed(0)} KB`;
@@ -79,10 +81,10 @@ const run = (a, input) => new Promise((ok, no) => {
 const tmp = fs.mkdtempSync(path.join(out, '.film-'));
 try {
   const shot = { w: W, h: H, ss: 2, frame: FRAME, near: NEAR, lights: LIGHTS };
-  const webp = async (name, png, quality) => {
+  const webp = async (name, png, quality, filter = []) => {
     const from = path.join(tmp, name + '.png'), file = path.join(tmp, name + '.webp');
     fs.writeFileSync(from, png);
-    await run(['-i', from, '-c:v', 'libwebp', '-quality', String(quality), file]);
+    await run(['-i', from, ...filter, '-c:v', 'libwebp', '-quality', String(quality), file]);
     made.push([path.join(out, name + '.webp'), fs.readFileSync(file)]);
     console.log(`${name}.webp: ${kb(file)}`);
   };
@@ -108,6 +110,12 @@ try {
   }
   if (wants('lids')) await webp('head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
   if (wants('wide')) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [{ ...LOOP(6.2), wind: 0 }, { ...shot, frame: WIDE }])), 72);
+  if (wants('unlit')) {
+    for (const [name, s, frame] of [['head-unlit', LOOP(0), FRAME], ['head-unlit-wide', { ...LOOP(6.2), wind: 0 }, WIDE]]) {
+      const png = bytes(await p.evaluate(([s, o]) => window.__headFilm.unlit(s, o), [s, { ...shot, frame }]));
+      await webp(name, png, 84, ['-vf', 'format=gbrp,lutrgb=r=val*2:g=val*2:b=val*2']);
+    }
+  }
   if (wants('rooms')) {
     // Side by side: dark (three times as bright, to keep its few steps), red, light.
     const size = { w: 48, h: 120 };

@@ -122,6 +122,17 @@ export function createHeadFilm(host) {
     return out.c.toDataURL('image/png');
   }
 
+  /** The head before the lights come on, as the intro has it (main.js INTRO_DARK), in the loop's frame. PNG. */
+  function unlit(s, { w, h, ss = 2, frame }) {
+    const { exposure, blink, eyes } = host.dim(true);
+    pose({ ...s, blink }); look(frame, w, h, ss); light({ exposure, eyes });
+    out.c.width = w; out.c.height = h;
+    picture(); put(out.x, 0, 0, w, h);
+    host.dim(false);
+    pose({});
+    return out.c.toDataURL('image/png');
+  }
+
   /**
    * The lids closing and opening, for the page to lay over the loop's first frames when a blink suits it: one row per
    * frame, dark | red | light, each the part box ([left, top, right, bottom] in shares of the frame) of that frame. PNG.
@@ -161,5 +172,5 @@ export function createHeadFilm(host) {
     return host.eyes().map((b) => { const v = b.getWorldPosition(new THREE.Vector3()).project(camera); return [(v.x + 1) / 2, (1 - v.y) / 2]; });
   }
 
-  window.__headFilm = { shoot, sheet, lids, room, eyes };
+  window.__headFilm = { shoot, sheet, lids, unlit, room, eyes };
 }

@@ -33,6 +33,10 @@ html.is-phone .theme-switch { display: none; }
    trailed the light by more than half a second. */
 html.is-phone .screen-edge__tint { transition: none !important; }
 
+/* About's words light up with the scroll, each its own opacity at every step (textReveal.js): a fade on top began again each
+   time, and their soft shadows were drawn anew. The scene behind them is out of focus and shaded already. */
+html.is-phone .enterprise-right .body-default .text-reveal-word { transition: none; text-shadow: none; }
+
 /* Section 2, upright: its words stand high enough that the head has only the feet of BEYOND PRETTY behind it, and needn't
    move for them. The hair's top is 30.6% down the screen (scene.js: SPAN, LOW, TALL) and the words are 50vw tall, their feet
    15vw behind it. */

@@ -28,6 +28,7 @@ float matte(float depth) { return smoothstep(0.06, 0.26, depth); }
 
 export const COMPOSE = HEAD + IRID_COVER_GLSL + DITHER_GLSL + TILES + /* glsl */`
 uniform sampler2D uRooms, uLidsMap;
+uniform sampler2D uUnlit;     // the head in the intro's dark, twice as bright
 uniform float uLit;           // the lights: 0 off (the intro), 1 on
 uniform vec4 uLids;           // the box the lids' pictures cover: left, top, right, bottom (y down)
 uniform float uLid, uLidRows; // which of them (-1: none), how many
@@ -67,7 +68,7 @@ void main() {
     vec3 edge;
     float iw = iridCover(gl_FragCoord.xy, 0.0, edge), dd = dawnAt(gl_FragCoord.xy, 0.0);
     if (iw < 0.999) {
-      col = room(vUv, 0.0) / 3.0 * mix(0.18, 1.0, uLit);
+      col = room(vUv, 0.0) / 3.0 * mix(0.1, 1.0, uLit);
       if (dd > 0.999) col = room(vUv, 2.0);
       else if (dd > 0.001) {
         // A sunrise between the two: ember low in it, peach toward the light.
@@ -85,10 +86,7 @@ void main() {
     vec3 head = vec3(0.0);
     if (w < 0.999 && dd < 0.999) {
       head = look(t, 0.0);
-      if (uLit < 0.999) { // the intro's dark: nearly grey, a third of the light
-        float grey = dot(head, vec3(0.2126, 0.7152, 0.0722));
-        head = mix(mix(vec3(grey), head, 0.12) * 0.30, head, uLit);
-      }
+      if (uLit < 0.999) head = mix(texture(uUnlit, t).rgb * 0.5, head, uLit);
     }
     if (dd > 0.001) {
       vec3 day = look(t, 2.0);
@@ -142,7 +140,7 @@ const GLASS = swap(swap(swap(swap(swap(reededFrag,
 /pane\) \* frontAmt;/, 'pane) * frontAmt * clearOf(a);'),
 // (Its edge along the head is as soft as the picture's own: the mean of four looks half a step apart.)
 /float depthMask = mix\(smoothstep\(pane\.x, pane\.y, depthMeters\), 1\.0, uCalm\);/, `vec2 beside = 0.9 * texelSize;
-  float depthMask = 1.0 - 0.25 * (frontAt(uv + beside, pane) + frontAt(uv - beside, pane) + frontAt(uv + vec2(beside.x, -beside.y), pane) + frontAt(uv + vec2(-beside.x, beside.y), pane));
+  float depthMask = uAll > 0.5 ? 1.0 : 1.0 - 0.25 * (frontAt(uv + beside, pane) + frontAt(uv - beside, pane) + frontAt(uv + vec2(beside.x, -beside.y), pane) + frontAt(uv + vec2(-beside.x, beside.y), pane));
   depthMask = mix(depthMask, 1.0, uCalm);`);
 if (!GLASS.includes(PYR_GLSL) || !GLASS.includes('frontAt(seen, pane) * frontAmt)')) throw new Error('the glass has changed: its blur');
 const GLASS_HERE = GLASS.replace('frontAt(seen, pane) * frontAmt)', 'frontAt(seen, pane) * frontAmt * clearOf(a))');
@@ -150,6 +148,7 @@ const GLASS_HERE = GLASS.replace('frontAt(seen, pane) * frontAmt)', 'frontAt(see
 export const FINISH = HEAD + /* glsl */`
 uniform sampler2D inputBuffer;
 uniform vec2 texelSize;
+uniform float uAll;       // the glass is in front of everything, all over: nothing is seen past it
 vec3 picture(vec2 p);
 ` + GLASS_HERE + TILES + /* glsl */`
 uniform vec4 uFoot;       // the bottom blur's height and strength; the ivory at the picture's foot (Contact): from there down, how much
@@ -194,7 +193,7 @@ void main() {
   if (veil > 0.996) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
   float depth = texture(inputBuffer, vUv).a;
-  vec4 c = vec4(picture(vUv), 1.0);
+  vec4 c = vec4(uAll > 0.5 ? vec3(0.0) : picture(vUv), 1.0);
   if (uFlat < 0.5) mainImage(vec4(c.rgb, 1.0), vUv, c);
   vec3 col = c.rgb;
 

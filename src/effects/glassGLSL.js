@@ -92,10 +92,10 @@ uniform sampler2D tBlur4;
 vec3 pyramid(vec3 sharp, vec2 p, float level) {
   level = clamp(level, 0.0, 4.0);
   p = clamp(p, vec2(0.0), vec2(1.0));
-  vec3 b1 = PYR_TEX(tBlur1, p).rgb;
-  if (level < 1.0) return mix(sharp, b1, level);
+  // (Only the two steps it is between are looked up: this runs three times a pixel behind copy.)
+  if (level < 1.0) return mix(sharp, PYR_TEX(tBlur1, p).rgb, level);
   vec3 b2 = PYR_TEX(tBlur2, p).rgb;
-  if (level < 2.0) return mix(b1, b2, level - 1.0);
+  if (level < 2.0) return mix(PYR_TEX(tBlur1, p).rgb, b2, level - 1.0);
   vec3 b3 = PYR_TEX(tBlur3, p).rgb;
   if (level < 3.0) return mix(b2, b3, level - 2.0);
   return mix(b3, PYR_TEX(tBlur4, p).rgb, level - 3.0);
