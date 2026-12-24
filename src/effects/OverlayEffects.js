@@ -1,27 +1,29 @@
 import * as THREE from 'three';
 import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
-import { iridUniforms, IRID_COVER_GLSL } from '../iridescence.js';
+import { iridUniforms, REED_RELIEF_GLSL } from '../iridescence.js';
 
 // ---------------- Fluted glass ----------------
 //
-// A reeded pane between the head and what's behind it. Each reed is a cylindrical lens: it shows a squeezed
-// copy of a strip of the scene wider than itself, centred on itself, so the bend runs smoothly across the whole
-// reed — features repeat from reed to reed and slanted edges break into a sawtooth, as in real fluted glass.
-// Between two reeds the surface rounds through a valley rather than meeting in a crease: there each reed's view
-// melts into its neighbour's, and the shading runs on smoothly from one to the next. The shading is gentle and
-// multiplicative (a flat dark background stays clean), and the sheen shows on bright content.
+// A reeded pane between the head and what's behind it: fine, close reeds, soft and a little dense. Each reed is a
+// cylindrical lens, and shows a squeezed copy of a strip of the scene wider than itself, so features repeat from reed to
+// reed and slanted edges break into a sawtooth. Between two reeds the surface rounds through a valley rather than meeting
+// in a crease: there each reed's view melts into its neighbour's, and the shading runs on from one to the next. The shading
+// is gentle and multiplicative (a flat dark background stays clean), and the sheen shows on bright content.
+// (Wider reeds, a hard crease and hardly any frost were tried, as truer to real glass: the user missed the density.)
+// The exception is the edge of section 2's sun, one hard line across a plain wall: melted, it read as a blurred sun. Close
+// to it the valleys close to creases and the frost halves (nearSun), so it steps cleanly from reed to reed.
 // A whole number of reeds fits each half of the screen: a valley falls on the middle (where the pane splits) and
 // on both edges, so no reed is ever cut.
 //
-// The pane is also frosted, by an amount main.js sets from the scroll (light on the landing screen, deeper where
-// copy sits over the face). Frost is a real blur — read from a pyramid of blurred copies of the picture made
-// each frame (BlurPyramidPass) — seen through each reed's lens, with a fine pebbled surface that nudges what
-// each point sees and catches small glints, and a little more of it away from the middle of the screen, so it
-// deepens progressively outward.
+// The pane is also frosted, by an amount main.js sets from the scroll: light on the landing screen, deeper from section 2
+// on, deepest where it covers the face behind copy. Frost is a real blur, read from a pyramid of blurred copies of the
+// picture made each frame (BlurPyramidPass) and seen through each reed, with a fine pebbled surface that nudges what each
+// point sees and catches small glints, and a little more of it away from the middle of the screen.
 //
 // Where it applies: on the landing screen, from a little way out of the middle of the screen and only to what's
 // behind the pane (by depth); as the page scrolls on, it comes in front of everything, left half first
-// (split-screen), then the right.
+// (split-screen), then the right. Inside section 2's sun the pane stands further back, behind all the hair and in front
+// of the room (SUN_PANE): the sun's edge breaks along the reeds, and the hair comes clear of them as its light arrives.
 
 export const reededParams = {
   enabled: true,
@@ -38,15 +40,14 @@ export const reededParams = {
   bgDepthStart: 250.0,
   bgDepthEnd: 275.0,
   // Reeds
-  fluteWidth: 1.15,   // vw, within fluteMinPx..fluteMaxPx
+  fluteWidth: 1.15,   // vw, within fluteMinPx..fluteMaxPx; × the scroll's own share (main.js, FLUTE_SCALES)
   fluteMinPx: 9,      // phones: finer reeds shimmer at that size
   fluteMaxPx: 30,
   lens: 1.15,         // each reed shows a strip (1 + lens) times its own width, squeezed into it
-  soft: 1.5,          // px of lens softness at full effect (grows with the scroll)
+  soft: 1.5,          // px of softness across the reeds at full effect (grows with the scroll)
   shade: 0.6,         // cylindrical shading across each reed (0..1)
   spec: 0.45,         // soft sheen on the lit side of each reed, over bright content (0..1)
-  disp: 0.08,         // dispersion: share of the bend by which red and blue part
-  valley: 0.42,       // share of each half reed over which it melts into its neighbour (0 = a hard crease)
+  valley: 0.42,       // share of each half reed over which it melts into its neighbour (0: a hard crease)
   groove: 0.14,       // soft shadow in the valley between two reeds (0..1)
   // Frost: 0..1, set from the scroll each frame (main.js, frostForScroll)
   frost: 0.16,
@@ -166,7 +167,6 @@ uniform float lens;
 uniform float soft;
 uniform float shade;
 uniform float spec;
-uniform float disp;
 uniform float valley;
 uniform float groove;
 uniform float frost;
@@ -178,10 +178,12 @@ uniform float uFluteScale; // reed width × this (it breathes with the page: mai
 // 3 and Work); 1 at the landing and contact screens' depth, behind the face, so the face stays clear ("what I
 // craft" onward, side by side: main.js). Changed only under Work's veil, so the pane never passes through the face.
 uniform float uPaneBehind;
-// The pane gives way where the scroll's iridescent light has reached: section 2's room draws its own reeds, behind
-// everything (iridescence.js).
-uniform float uIridGlass;
-${IRID_COVER_GLSL}
+// Section 2's sun: its middle and radius (screen heights, x from the middle of the screen, y from the bottom), and how much
+// of it counts (0: not on screen, or held off by the switch). uSunAll: its light everywhere (the switch). Worked out once
+// a frame in setGlassSun: iridescence.js's own iridCover, with all it allows for, cost a fifth of this pass.
+uniform vec4 uSun;
+uniform float uSunAll;
+${REED_RELIEF_GLSL}
 ${PYR_GLSL}
 
 // Explicit level: these lookups run in loops and branches, where implicit derivatives aren't reliable.
@@ -206,26 +208,32 @@ float depthAt(vec2 p) {
 }
 // How much of what's at p is in front of the pane (1) rather than behind it (0). A reed can only show what is
 // behind the pane; without this, things in front of it (the face) leak into the reeds beside them as stripes.
-float frontAt(vec2 p) { return 1.0 - smoothstep(depthD0, depthD1, depthAt(p)); }
+// pane: the depths it stands between.
+float frontAt(vec2 p, vec2 pane) { return 1.0 - smoothstep(pane.x, pane.y, depthAt(p)); }
+// ... or of anything within r of it (two looks, at opposite corners): the picture's edges are smoothed over a pixel, the
+// depth's are not, so beside a strand of hair a bit of its outline came away into the reeds as a trail of specks.
+float frontNear(vec2 p, vec2 r, vec2 pane) { return max(frontAt(p + r, pane), frontAt(p - r, pane)); }
 
-vec3 tap(vec2 p) { return GLASS_TEX(inputBuffer, clamp(p, vec2(0.0005), vec2(0.9995))).rgb; }
+// Past the screen's edge there is no picture: it is folded back in, so the outermost reeds bend like the others.
+vec2 onScreen(vec2 p) { return 1.0 - abs(1.0 - abs(p)); }
+vec3 tap(vec2 p) { return GLASS_TEX(inputBuffer, p).rgb; }
 
-// How far across its reed a point looks, for s in -1..1 across the reed: nearly linear, bending a little
-// harder toward the edges where the cylinder's surface turns away.
-float profile(float s) { return s * (1.0 + 0.4 * s * s) / 1.4; }
+// How far to the side a point looks, for s in -1..1 across its reed, as a share of what its edge does: nearly linear,
+// bending a little harder toward the edges, where the cylinder's surface turns away. (It has to stay tame a little past
+// ±1 too: in the valley the next reed is asked for what it would show there.)
+float bend(float s) { return s * (1.0 + 0.4 * s * s) / 1.4; }
+// ... and how fast that changes: how much of the picture is squeezed in there.
+float squeeze(float s) { return (1.0 + 1.2 * s * s) / 1.4; }
 // 0 on the reed, rising to 1 at the bottom of the valley between two reeds.
 float valleyAt(float s) { return smoothstep(1.0 - max(valley, 0.001), 1.0, abs(s)); }
 
-// The sharp image through the lens at b, a touch soft, with a little dispersion.
-vec3 through(vec2 b, float off, float softPx) {
-  vec2 px = 1.0 / max(resolution, vec2(1.0));
-  vec2 h = vec2(softPx * px.x, 0.0);
-  vec2 d = vec2(0.5 * softPx * px.x, 0.6 * softPx * px.y);
-  vec3 c = tap(b) * 0.28 + (tap(b + h) + tap(b - h)) * 0.22 + (tap(b + d) + tap(b - d)) * 0.14;
-  float dsp = off * disp;
-  c.r = mix(c.r, tap(b - vec2(dsp * px.x, 0.0)).r, 0.65);
-  c.b = mix(c.b, tap(b + vec2(dsp * px.x, 0.0)).b, 0.65);
-  return c;
+// The picture at p through the lens: all that one pixel takes in there (take, px across: the more the lens squeezes, the
+// more), so fine detail neither shimmers nor blurs further than it must. Along the reeds it stays sharp, as only a
+// cylinder's does. (No dispersion: at a strength that didn't look like a toy it came to half a pixel, and cost more than
+// it showed. The spectrum is the hair's alone, iridescence.js.)
+vec3 through(vec2 p, float take) {
+  vec2 h = vec2(0.265 * take / max(resolution.x, 1.0), 0.0);
+  return (tap(p - h) + tap(p + h)) * 0.5;
 }
 
 // --- The frosted surface: a fine pebbled grain ---
@@ -237,16 +245,33 @@ vec2 pebble(vec2 p) {
   return (GLASS_TEX(tPebble, p / ${PEBBLE_CELLS}.0).rg * 2.0 - 1.0) * ${PEBBLE_RANGE.toFixed(1)};
 }
 
-// What a point sees through a reed that bends its view by off px: the picture through the lens, frosted by a
-// (blurred by an amount that follows the frost: five pyramid steps at frost 1, so ~3px on the landing screen,
-// ~7px behind BEYOND PRETTY, ~14px over screen 3's face), or what's here already where that view is in front of
-// the pane.
-vec3 reedView(vec2 uv, vec3 here, float off, vec2 tip, float softPx, float a, float frontAmt) {
-  vec2 seen = vec2(uv.x + off / max(resolution.x, 1.0), uv.y) + tip;
-  vec3 c = through(seen, off, softPx);
+// What a point at s across its reed sees: the picture through the lens (lensPx: how far its edge bends the view; fw the
+// reed's width; one: a pixel of the picture), frosted by a (blurred by an amount that follows the frost: five pyramid
+// steps at frost 1), or what's here already where that view is in front of the pane.
+vec3 reedView(vec2 uv, vec3 here, float s, float lensPx, float fw, float one, vec2 tip, float softPx, float a, vec2 pane, float frontAmt) {
+  float off = lensPx * bend(s);
+  vec2 seen = onScreen(vec2(uv.x + off / max(resolution.x, 1.0), uv.y) + tip);
+  float take = one * lensPx * squeeze(s) * 2.0 / fw + softPx;
+  float front = 0.0;
+  if (frontAmt > 0.002) {
+    front = frontNear(seen, vec2(0.5 * take + max(one, 1.0) + 6.0 * a, max(one, 1.0) + 6.0 * a) / max(resolution, vec2(1.0)), pane) * frontAmt;
+    if (front > 0.998) return here;
+  }
+  // (From the pyramid's first step on, the sharp picture has no part in it.)
+  vec3 c = a < 0.2 ? through(seen, take) : vec3(0.0);
   if (a > 0.002) c = pyramid(c, seen, a * 5.0);
-  return mix(c, here, frontAt(seen) * frontAmt);
+  return mix(c, here, front);
 }
+// ... and what the reed beside it would show there, for the valley between them. It is half of the picture at most, so it is
+// looked up in fewer steps: never sharper than the pyramid's first step, and one look at the depth.
+vec3 nextView(vec2 uv, vec3 here, float s, float lensPx, vec2 tip, float a, vec2 pane, float frontAmt) {
+  vec2 seen = onScreen(vec2(uv.x + lensPx * bend(s) / max(resolution.x, 1.0), uv.y) + tip);
+  vec3 c = a < 0.2 ? PYR_TEX(tBlur1, seen).rgb : pyramid(vec3(0.0), seen, a * 5.0);
+  return frontAmt > 0.002 ? mix(c, here, frontAt(seen, pane) * frontAmt) : c;
+}
+
+// Where the pane stands inside section 2's sun (depth from the camera): behind the hair, in front of the room.
+const vec2 SUN_PANE = vec2(245.0, 255.0);
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   float dist = abs(uv.x - 0.5);
@@ -254,7 +279,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float depthMeters = depthAt(uv);
   // Calmed (the scene out of focus behind copy), the pane covers everything alike: where it stopped at the head's
   // sharp outline, that outline showed as hard, stepped edges through the blur.
-  float depthMask = mix(smoothstep(depthD0, depthD1, depthMeters), 1.0, uCalm);
+  // Section 2's sun (its share here, softly from its edge): the pane is further back inside it, so on the way in the
+  // hair comes clear of the reeds from the front backward. It is full from 0.11 of a screen inside the edge, further
+  // than any reed looks to the side.
+  float sunEdge = distance(vec2((uv.x - 0.5) * resolution.x / resolution.y, uv.y), uSun.xy) - uSun.z;
+  float held = uSun.w * (1.0 - smoothstep(-0.11, 0.07, sunEdge));
+  // Around its edge the reeds are clearer (coming on as the sun grows from nothing).
+  float nearSun = uSun.w * min(uSun.z * 3.3, 1.0) * (1.0 - smoothstep(0.05, 0.26, sunEdge));
+  float sun = max(held, uSunAll);
+  vec2 pane = mix(vec2(depthD0, depthD1), SUN_PANE, sun);
+  float depthMask = mix(smoothstep(pane.x, pane.y, depthMeters), 1.0, uCalm);
 
   if (depthMaskDebug > 0.5) {
     outputColor = vec4(vec3(depthMask), inputColor.a);
@@ -285,42 +319,47 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
       cover *= rsp;
     }
   }
-  if (uIridGlass > 0.5) {
-    vec3 edge;
-    effectT *= 1.0 - iridZoneAt(uv * uIridRes, 0.0, edge);
-  }
+  // (Inside the sun it stays where it is, behind the head, until the sun has left.)
+  effectT = mix(effectT, base, held);
+  cover *= 1.0 - held;
   if (effectT < 0.002) {
     outputColor = inputColor;
     return;
   }
 
-  vec2 px = 1.0 / max(resolution, vec2(1.0));
   float s = fract(k) * 2.0 - 1.0;
+  // There, there is nothing to bend, the red is even: the reeds' own shading is all there is to see.
+  if (held > 0.999) {
+    outputColor = vec4(inputColor.rgb * (1.0 + effectT * reedRelief(s)), inputColor.a);
+    return;
+  }
+
+  vec2 px = 1.0 / max(resolution, vec2(1.0));
+  float one = texelSize.x * resolution.x; // a pixel of the picture, in the reeds' px
   float v01 = valleyAt(s);
 
   float sp = clamp(scrollProgress, 0.0, 1.0);
   // The scroll strengthens the lens only a little: where the glass covers the face the copy sits on it.
   float boost = 1.0 + (scrollRefractionMultiplier - 1.0) * 0.22 * sp;
-  float bx = min(uv.x, 1.0 - uv.x) * resolution.x;
-  float edgeFade = smoothstep(0.0, fw * 2.0, bx); // no lens right at the screen's edges
-  float lensPx = lens * fw * 0.5 * effectT * boost * edgeFade;
+  float lensPx = lens * fw * 0.5 * effectT * boost;
   float softPx = soft * effectT * (1.0 + 1.4 * sp * sp);
 
-  // Frost here: the scroll's amount, a little more away from the middle of the screen (progressive).
-  float a = clamp(frost * effectT * mix(0.72, 1.0, smoothstep(0.08, 0.45, dist)), 0.0, 1.0);
-  // The pebbled surface tips what each point sees by a pixel or two, more as the frost deepens.
-  vec2 slope = pebble(uv * resolution / max(pebblePx, 1.0));
-  vec2 tip = slope * (0.3 + 1.5 * a) * px * edgeFade;
+  // Frost here: the scroll's amount, a little more away from the middle of the screen (progressive), half of it by
+  // the sun's edge, and none further inside, where the red is even.
+  float a = clamp(frost * effectT * mix(0.72, 1.0, smoothstep(0.08, 0.45, dist)), 0.0, 1.0) * (1.0 - 0.5 * nearSun) * (1.0 - smoothstep(0.6, 1.0, held));
+  // The pebbled surface tips what each point sees by a pixel or two, as the frost deepens.
+  vec2 slope = a > 0.002 ? pebble(uv * resolution / max(pebblePx, 1.0)) : vec2(0.0);
+  vec2 tip = slope * (0.5 * effectT + 1.5 * a) * px;
   // What this reed looks at may be in front of the pane: then show what's behind the pane here instead.
   // Not while the scene is calmed behind copy: the picture is out of focus then, and switching between the two
   // views along the head's sharp outline drew hard, stepped edges through the blur.
   float frontAmt = (1.0 - cover) * (1.0 - uCalm);
 
-  vec3 col = reedView(uv, inputColor.rgb, profile(s) * lensPx, tip, softPx, a, frontAmt);
-  // In the valley, the next reed's view comes in: half and half at the bottom, so there's no edge between them.
-  if (v01 > 0.004) {
-    float sN = s > 0.0 ? s - 2.0 : s + 2.0;
-    col = mix(col, reedView(uv, inputColor.rgb, profile(sN) * lensPx, tip, softPx, a, frontAmt), 0.5 * v01);
+  vec3 col = reedView(uv, inputColor.rgb, s, lensPx, fw, one, tip, softPx, a, pane, frontAmt);
+  // In the valley the next reed's view comes in: half and half at the bottom, so there's no edge between them.
+  float melt = 0.5 * v01 * (1.0 - nearSun);
+  if (melt > 0.004) {
+    col = mix(col, nextView(uv, inputColor.rgb, s > 0.0 ? s - 2.0 : s + 2.0, lensPx, tip, a, pane, frontAmt), melt);
   }
 
   // Less of the glass's own shading over the empty background.
@@ -328,22 +367,23 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float bgMask = mix(smoothstep(bgDepthStart, bgDepthEnd, depthMeters), 1.0, uCalm);
   float matte = matteStrength * mix(1.0, matteBackground, bgMask);
 
-  // Shading: lit from the left, the reed's right side turns a little darker, easing back to even in the valley
-  // (where the surface is flat again), which holds a soft shadow.
-  float lightT = smoothstep(0.0, 1.0, 0.5 - 0.5 * s * (1.0 - v01));
-  float shadeMul = mix(1.0 - 0.3 * shade, 1.0 + 0.05 * shade, lightT);
-  float grooveMul = 1.0 - groove * v01;
-  col *= mix(1.0, shadeMul * grooveMul, effectT * matte);
+  // Shading: lit from the left, the reed's right side turns a little darker, easing back to even in the valley (where the
+  // surface is flat again), which holds a soft shadow. Inside the sun, what the room's own reeds have (iridescence.js),
+  // which take over once the sun is everywhere.
+  float shadeMul = mix(1.0 - 0.3 * shade, 1.0 + 0.05 * shade, smoothstep(0.0, 1.0, 0.5 - 0.5 * s * (1.0 - v01))) * (1.0 - groove * v01);
+  col *= mix(mix(1.0, shadeMul, effectT * matte), 1.0 + effectT * reedRelief(s), sun * (1.0 - cover));
 
-  // Sheen on the lit side of each reed, and glints off the pebbled grain: both read on bright content and fade
-  // on dark (so the background never turns grey).
+  // Sheen on the lit side of each reed, and glints off the frost's pebbled grain: both read on bright content and fade on
+  // dark (so the background never turns grey).
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float sheen = exp(-pow((s + 0.5) / 0.22, 2.0));
-  float specAmt = clamp(spec * effectT * matte * sheen * (0.03 + 0.65 * lum), 0.0, 1.0);
+  float sheen = (s + 0.5) / 0.22;
+  float specAmt = clamp(spec * effectT * matte * (1.0 - sun) * exp(-sheen * sheen) * (0.03 + 0.65 * lum), 0.0, 1.0);
   col = 1.0 - (1.0 - col) * (1.0 - specAmt);
-  vec3 n = normalize(vec3(slope * 0.9, 1.0));
-  float glint = pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 36.0);
-  col += glint * a * matte * (0.01 + 0.3 * lum);
+  if (a > 0.002) {
+    vec3 n = normalize(vec3(slope * 0.9, 1.0));
+    float glint = pow(max(dot(n, normalize(vec3(-0.45, 0.55, 0.7))), 0.0), 36.0);
+    col += glint * a * matte * (0.01 + 0.3 * lum);
+  }
 
   outputColor = vec4(col, inputColor.a);
 }
@@ -426,7 +466,6 @@ export function createReededPass(camera){
       ['soft', new THREE.Uniform(p.soft)],
       ['shade', new THREE.Uniform(p.shade)],
       ['spec', new THREE.Uniform(p.spec)],
-      ['disp', new THREE.Uniform(p.disp)],
       ['valley', new THREE.Uniform(p.valley)],
       ['groove', new THREE.Uniform(p.groove)],
       ['frost', new THREE.Uniform(p.frost)],
@@ -436,8 +475,8 @@ export function createReededPass(camera){
       ['uWhole', new THREE.Uniform(0)],
       ['uFluteScale', new THREE.Uniform(1)],
       ['uPaneBehind', new THREE.Uniform(0)],
-      ['uIridGlass', new THREE.Uniform(0)],
-      ...['uIridOn', 'uIridZone', 'uIridPick', 'uIridTurn', 'uIridTime', 'uIridRes'].map((k) => [k, iridUniforms[k]]),
+      ['uSun', new THREE.Uniform(new THREE.Vector4(0, 0, 0, 0))],
+      ['uSunAll', new THREE.Uniform(0)],
       ...pyramidUniforms(),
     ])
   });
@@ -461,6 +500,16 @@ export function setReededResolution(effect, w, h){
 
 export function tickReededTime(effect, dt){}
 
+// The scene's mode takes some of the glass's own shading away (light mode: it reads as stripes on a pale room). Kept
+// here, so that a change of resolution, which applies the params again, doesn't put it back.
+const _shading = { matte: 1, spec: 1 };
+export function setGlassShading(effect, matte, spec){
+  _shading.matte = matte; _shading.spec = spec;
+  if (!effect) return;
+  effect.uniforms.get('matteStrength').value = reededParams.matteStrength * matte; // (these two alone: the intro animates others)
+  effect.uniforms.get('spec').value = reededParams.spec * spec;
+}
+
 /** Applies reededParams (and any overrides in `partial`, which are kept) to the glass. */
 export function updateReeded(effect, pass, partial){
   if (partial) Object.assign(reededParams, partial);
@@ -475,7 +524,7 @@ export function updateReeded(effect, pass, partial){
     U.get('gradientStop2Distance').value = p.gradientStop2Distance;
     // (Not the split: the scroll sets it, setReededSplitScreenMode. Set here too, at every change of resolution, it
     // put the glass over the whole face for a frame on About.)
-    U.get('matteStrength').value = p.matteStrength;
+    U.get('matteStrength').value = p.matteStrength * _shading.matte;
     U.get('matteBackground').value = p.matteBackground;
     U.get('bgDepthStart').value = p.bgDepthStart;
     U.get('bgDepthEnd').value = p.bgDepthEnd;
@@ -483,8 +532,7 @@ export function updateReeded(effect, pass, partial){
     U.get('lens').value = p.lens;
     U.get('soft').value = p.soft;
     U.get('shade').value = p.shade;
-    U.get('spec').value = p.spec;
-    U.get('disp').value = p.disp;
+    U.get('spec').value = p.spec * _shading.spec;
     U.get('valley').value = p.valley;
     U.get('groove').value = p.groove;
     U.get('pebblePx').value = p.pebblePx;
@@ -653,6 +701,7 @@ export class BottomBandPass extends Pass {
     geo.setIndex([0, 1, 2, 0, 2, 3]);
     const uniforms = { uHeight: { value: h }, uLevels: { value: BOTTOM_BLUR.levels } };
     pyramid.textures.forEach((t, i) => { uniforms[`tBlur${i + 1}`] = { value: t }; });
+    this.uniforms = uniforms;
     const material = new THREE.ShaderMaterial({
       uniforms,
       vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
@@ -687,6 +736,14 @@ export class BottomBandPass extends Pass {
   }
 }
 
+/** How strong the bottom blur is, 0..1 (main.js, each frame), in both of its passes. */
+export function setBottomBlurLevels(share, effect, band){
+  const levels = BOTTOM_BLUR.levels * share;
+  const u = effect?.uniforms.get('uLevels');
+  if (u) u.value = levels;
+  if (band) band.uniforms.uLevels.value = levels;
+}
+
 /** Phones: the tonal part of the calm at a share of full (tone), and the glass over the whole width (whole). */
 export function setPhoneLook(bottomBlur, glass, { tone, whole }){
   const t = bottomBlur?.uniforms.get('uCalmTone');
@@ -707,10 +764,14 @@ export function setGlassPaneBehind(glass, amount){
   if (u) u.value = amount;
 }
 
-/** Whether section 2's iridescent light is on screen (main.js, each frame): the pane gives way to it. */
-export function setGlassZone(glass, on){
-  const u = glass?.uniforms.get('uIridGlass');
-  if (u) u.value = on ? 1 : 0;
+/** Section 2's sun as the glass sees it, from what iridescence.js draws it by (main.js, each frame, once that is set). */
+export function setGlassSun(glass, onScreen){
+  if (!glass) return;
+  const { uIridZone: { value: z }, uIridPick: { value: p }, uIridTurn: { value: t }, uDawn: { value: d } } = iridUniforms;
+  // What the switch says, over the change under way; none of it once Contact's other mode comes up.
+  const k = d.w > 0.5 ? 0 : 1;
+  glass.uniforms.get('uSun').value.set(z.x, z.y, z.z, onScreen ? k * (p.y + (p.w - p.y) * t) : 0);
+  glass.uniforms.get('uSunAll').value = k * (p.x + (p.z - p.x) * t);
 }
 
 /** How far the scene steps back behind copy, 0..1 (main.js, each frame): the bottom blur and the glass. */

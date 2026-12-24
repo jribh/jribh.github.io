@@ -12,7 +12,7 @@
 // Everything that moves is a continuous function of the oscillator's phase, scaled by one amount that eases in
 // and out (and with the confidence in the beat, the section and the music's loudness against its own recent
 // level, so the quiet breaks calm it): the layer is added to the head's bone with the cursor look, the scroll look
-// and the idle drift, none of which it changes, so it never jerks against them.
+// and the idle layer, none of which it changes, so it never jerks against them.
 //
 // Cost: a few dozen operations a frame, and about 15 000 multiply-adds four times a second, on the CPU, only while
 // the music plays or fades. Nothing on the GPU.

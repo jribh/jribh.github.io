@@ -2,13 +2,15 @@
 // gltfpack as the site has always shipped it (meshopt, quantized, named nodes kept), checks it
 // (tools/head/check.mjs) against the model it replaces, and only then installs it: src/assets/head_packed.glb,
 // src/assets/Head_Shadowmask.png and src/assets/head-themes/ (each baked theme, and index.js listing them).
+// The head is built twice, side by side: with smooth, rounded edges (tools/head/curves.py, fillet.py), and without for
+// touch devices, which draw the edges as they are: src/assets/head_packed_touch.glb, lighter to load and to draw.
 //
 //   npm run head:build                      # head_v2.blend -> src/assets/head_packed.glb
 //   npm run head:build -- --dry-run         # build and check, but leave src/assets alone
 //   npm run head:build -- --blend X --out Y
 //
 // Blender 5.1 is found at its default Windows location, or set BLENDER to its executable.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,7 +21,9 @@ const args = process.argv.slice(2);
 const opt = (name, def) => (args.includes(name) ? args[args.indexOf(name) + 1] : def);
 const blend = path.resolve(root, opt('--blend', 'blender_head/head_v2.blend'));
 const out = path.resolve(root, opt('--out', 'src/assets/head_packed.glb'));
+const outTouch = out.replace(/\.glb$/, '_touch.glb');
 const work = path.resolve(root, 'blender_head/build');
+const workTouch = path.join(work, 'touch');
 const dryRun = args.includes('--dry-run');
 const blender = process.env.BLENDER
   || (process.platform === 'win32' ? 'C:/Program Files/Blender Foundation/Blender 5.1/blender.exe' : 'blender');
@@ -38,16 +42,37 @@ if (!fs.existsSync(blend)) {
   console.error(`${blend} not found (make it once with tools/head/migrations/00_from_head_blend.py)`);
   process.exit(1);
 }
-fs.mkdirSync(work, { recursive: true });
+fs.mkdirSync(workTouch, { recursive: true });
 
-run(blender, ['-b', '--factory-startup', blend, '--python-exit-code', '1',
-  '--python', path.join(root, 'tools/head/export.py'), '--', work], 'Blender export');
+/** One Blender export; its output is printed once it is done, so that two at a time don't mix. */
+const exportHead = (label, ...argv) => new Promise((done, failed) => {
+  const p = spawn(blender, ['-b', '--factory-startup', blend, '--python-exit-code', '1',
+    '--python', path.join(root, 'tools/head/export.py'), '--', ...argv], { cwd: root });
+  let text = '';
+  p.stdout.on('data', (d) => { text += d; });
+  p.stderr.on('data', (d) => { text += d; });
+  p.on('error', failed);
+  p.on('close', (code) => {
+    console.log(`\n== ${label}\n${text}`);
+    if (code !== 0) { console.error(`${label} failed (exit ${code})`); process.exit(code || 1); }
+    done();
+  });
+});
+await Promise.all([
+  exportHead('Blender export', work),
+  exportHead('Blender export, touch devices', workTouch, '--sharp'),
+]);
 
 const packed = path.join(work, 'head_packed.glb');
+const packedTouch = path.join(workTouch, 'head_packed.glb');
 const gltfpack = createRequire(import.meta.url).resolve('gltfpack/cli.js');
+// -vt 15: texture coordinates to 15 bits. At the usual 12 the brushed metal's grooves were off by half a pixel: wavy.
 // -kv keeps the brush UVs (TEXCOORD_1 of the face and hair), which no texture uses. They share the material's
 // quantization (its KHR_texture_transform) with TEXCOORD_0, which main.js applies to them.
-run(process.execPath, [gltfpack, '-i', path.join(work, 'head.gltf'), '-o', packed, '-cc', '-kn', '-kv'], 'gltfpack');
+// So does the rounded edges' data (COLOR_0).
+for (const [from, to] of [[work, packed], [workTouch, packedTouch]]) {
+  run(process.execPath, [gltfpack, '-i', path.join(from, 'head.gltf'), '-o', to, '-cc', '-kn', '-kv', '-vt', '15'], 'gltfpack');
+}
 
 // The theme files beside the GLB (export.py writes them to blender_head/build/site/).
 const site = path.join(work, 'site');
@@ -62,15 +87,19 @@ for (const [name, t] of Object.entries(themes)) {
 const maskBytes = fs.statSync(path.join(site, 'Head_Shadowmask.png')).size;
 console.log(`shadow mask ${(maskBytes / 1000).toFixed(1)} KB`);
 
-run(process.execPath, [path.join(root, 'tools/head/check.mjs'), packed, ...(fs.existsSync(out) ? [out] : [])], 'check');
+for (const [glb, old, label] of [[packed, out, 'check'], [packedTouch, outTouch, 'check, touch devices']]) {
+  run(process.execPath, [path.join(root, 'tools/head/check.mjs'), glb, ...(fs.existsSync(old) ? [old] : [])], label);
+}
 if (themeFail) process.exit(1);
 
 if (dryRun) {
   console.log(`\ndry run: ${path.relative(root, work)} built and checked; src/assets unchanged`);
   process.exit(0);
 }
-fs.copyFileSync(packed, out);
-console.log(`\nwrote ${path.relative(root, out)} (${fs.statSync(out).size} bytes)`);
+for (const [from, to] of [[packed, out], [packedTouch, outTouch]]) {
+  fs.copyFileSync(from, to);
+  console.log(`\nwrote ${path.relative(root, to)} (${fs.statSync(to).size} bytes)`);
+}
 const assets = path.dirname(out);
 fs.copyFileSync(path.join(site, 'Head_Shadowmask.png'), path.join(assets, 'Head_Shadowmask.png'));
 console.log(`wrote ${path.relative(root, path.join(assets, 'Head_Shadowmask.png'))}`);

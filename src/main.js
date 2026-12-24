@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
-import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassZone } from './effects/OverlayEffects.js';
+import { reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -16,15 +16,20 @@ import { compileAhead } from './shaderWarmup.js';
 import { needsWarmPaint, warmPaint } from './warmPaint.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { DAWN, dawnFront, dawnCover } from './dawn.js';
-import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_ROOM_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, iridBloom, iridSurfaceGLSL, iridBrushGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
+import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_ROOM_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, IRID_BLOOM, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
+import { filletOf, takeFillet, filletLighting, FILLET_VERTEX_PARS, FILLET_VERTEX_MAIN } from './edgeFillet.js';
+import { BRUSH, BRUSH_VERTEX_PARS, BRUSH_VERTEX_MAIN, brushLevel, brushLighting, brushUniforms } from './brushedMetal.js';
 import { createHeadExpressions } from './headExpressions.js';
 import { createHeadGroove } from './headGroove.js';
 import { createEyeLook } from './eyeLook.js';
+import { createIdleLife } from './idleLife.js';
 import { createScreenEdges } from './screenEdges.js';
 import { COVER, WHOLE_GLASS, ONE_COLUMN } from './layout.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
+// Touch devices load the head without the data for its rounded edges (edgeFillet.js): lighter, and as sharp as it's modelled.
 import modelUrl from './assets/head_packed.glb';
+import touchModelUrl from './assets/head_packed_touch.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
 // Baked themes (light and iridescent modes, loaded on first use, sceneTheme.js): made in Blender by npm run
 // head:build (tools/head/themes.py).
@@ -51,8 +56,6 @@ let startupCameraZoomKilled = false; // Track if we've killed the startup camera
 // the face and the head are the rig's: hold (0..1) quiets the breath, view (degrees) is the head's turn and tilt.
 const FACE_RIG = process.env.NODE_ENV !== 'production' || new URLSearchParams(window.location.search).has('rig');
 const faceRig = { on: false, hold: 0, view: { right: 0, up: 0, tilt: 0 }, update() {} };
-// The iridescent light's eyes, rings or the whole eye alight (eyeSwitch.js, temporary): shown as the face rig's switch is, or with ?eyes.
-const EYE_SWITCH = process.env.NODE_ENV !== 'production' || new URLSearchParams(window.location.search).has('eyes');
 let allowHeadLook = false;
 let allowBreathing = false; // both chin & shoulder breathing enabled together after startup
 const eyeMeshes = [];
@@ -444,7 +447,6 @@ function useDarkPhoneBackground() {
 const BG_TOP_COLOR = { desktop: 0x131347, phone: 0x0F1129 };
 // Iridescent light (iridescence.js), as the scene's passes and motion take it.
 const IRID_SCENE = {
-  glassDisp: 4.5,    // × the reeds' dispersion where the switch has it everywhere: rainbow fringes along them
   lightEase: 2.5,    // the moving light (uIridLight) follows the cursor at this rate (1/s)
   scrollFlow: 2,     // s of the lights' drift per screen scrolled
 };
@@ -693,6 +695,7 @@ function createGradientBackground() {
         col = mix(col, mix(uFadeColor, uLightTop, lm), uTopFade * f * f * (3.0 - 2.0 * f) * 0.92);
         col *= mix(1.0, 0.18, uStartDim);
         if (iw > 0.0005) col = fromOklab(mix(toOklab(col), toOklab(ic), iw));
+        col += iEdge * (1.0 - iw); // the sun's corona
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -1197,7 +1200,7 @@ function loadGLTFHead(GLTFName) {
     });
 }
 
-loadGLTFHead(modelUrl);
+loadGLTFHead(IS_TOUCH_DEVICE ? touchModelUrl : modelUrl);
 
 let chin, neck, head, leftShoulder, rightShoulder;
 let headExpressions = null;
@@ -1279,6 +1282,7 @@ function manipulateModel(model, animations) {
             child.frustumCulled = false;
         }
     if (child.isMesh) {
+            takeFillet(child); // (its vertex colours are data: edgeFillet.js)
             child.castShadow = true;
             child.receiveShadow = true;
       // Sharpen texture filtering
@@ -1401,6 +1405,7 @@ function patchHeadMaterial(mat, key, mesh) {
   const brush = BRUSH[key] && !IS_TOUCH_DEVICE ? BRUSH[key] : null;
   const glass = key === 'Hair';
   const rest = restUniforms(mesh);
+  const fillet = filletOf(mesh, key);
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uBody = headLook.uBody;
@@ -1412,36 +1417,15 @@ function patchHeadMaterial(mat, key, mesh) {
     let frag = shader.fragmentShader;
     const streaks = !!(brush && mat.map);
     if (streaks) {
-      // Brushed metal: fine streaks along U of the brush UVs (TEXCOORD_1, 'uv2', tools/head/brush.py: each surface
-      // of the face and each hair strip laid out along its length, in model units). gltfpack quantized them with the
-      // material's own transform, its texture's (map.matrix). The streaks are grooves: they tilt the normal across
-      // themselves (the texture's G, the level's slope), so the scene's lights pick them out; and they move the
-      // metal's colour and roughness a little. One mipmapped texture read.
-      const rows = brush.rows / 256 * BRUSH_UV_UNITS;
-      shader.uniforms.brushMap = { value: brushTexture() };
-      shader.uniforms.uBrushScale = { value: new THREE.Vector2(rows / brush.stretch, rows) };
-      mat.map.updateMatrix();
-      shader.uniforms.uBrushUvTransform = { value: mat.map.matrix.clone() };
-      shader.vertexShader = 'uniform vec2 uBrushScale;\nuniform mat3 uBrushUvTransform;\nvarying vec2 vBrush;\n' +
-        '#if !defined( USE_LIGHTMAP ) && !defined( USE_AOMAP )\nattribute vec2 uv2;\n#endif\n' +
-        shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-        vBrush = (uBrushUvTransform * vec3(uv2, 1.0)).xy * uBrushScale;`);
-      frag = 'uniform sampler2D brushMap;\nvarying vec2 vBrush;\n' + iridBrushGLSL(brush.depth) + frag.replace('#include <lights_physical_fragment>', `
-      {
-        vec2 bt = texture2D(brushMap, vBrush).rg - 0.5;
-        diffuseColor.rgb *= 1.0 + ${brush.colour.toFixed(3)} * bt.x;
-        roughnessFactor = clamp(roughnessFactor * (1.0 + ${brush.roughness.toFixed(3)} * bt.x), 0.04, 1.0);
-        // the groove's height change per screen pixel: depth x slope per row (2 bt.y) x rows per pixel (256 per
-        // unit of vBrush); then tilted as three's bump map does (perturbNormalArb)
-        vec2 dHdxy = ${(brush.depth * 512).toFixed(5)} * bt.y * vec2(dFdx(vBrush.y), dFdy(vBrush.y));
-        // (names prefixed: three's envmap chunk #defines r1 and others)
-        vec3 brSx = dFdx(-vViewPosition), brSy = dFdy(-vViewPosition);
-        vec3 brR1 = cross(brSy, normal), brR2 = cross(normal, brSx);
-        float brDet = dot(brSx, brR1) * faceDirection;
-        normal = normalize(abs(brDet) * normal - sign(brDet) * (dHdxy.x * brR1 + dHdxy.y * brR2));
-      }
-      #include <lights_physical_fragment>`);
+      // Brushed metal (brushedMetal.js): fine streaks along the model's brush UVs, which the lights pick out.
+      Object.assign(shader.uniforms, brushUniforms(mat.map, MAX_ANISOTROPY));
+      shader.vertexShader = BRUSH_VERTEX_PARS + shader.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n' + BRUSH_VERTEX_MAIN);
     }
+    const brushed = streaks ? (f) => brushLighting(brush, f, fillet ? 'filletGrooves(brushRow)' : '') : null;
+    if (fillet) { // its edges rounded (edgeFillet.js)
+      shader.vertexShader = FILLET_VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + FILLET_VERTEX_MAIN);
+      frag = filletLighting(fillet, frag, brushed);
+    } else if (brushed) frag = brushed(frag);
     shader.fragmentShader = 'uniform float uBody;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
       IRID_COVER_GLSL + IRID_LIGHT_GLSL + IRID_STUDIO_GLSL + iridSurfaceGLSL(key) +
       frag.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
@@ -1453,17 +1437,19 @@ function patchHeadMaterial(mat, key, mesh) {
       #ifdef USE_UV
       if (uIridOn > 0.5) {
         vec3 iN = normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0);
+        ${fillet ? 'iN = filletRound(iN, gl_FrontFacing ? 1.0 : -1.0);' : ''}
         vec3 iPaint = texture2D(map, vUv).rgb;
         float iShadow = ${key === 'Face' ? 'texture2D(shadowMask, vUv).r' : '0.0'};
         iW = iridCover(gl_FragCoord.xy, ${IRID_LAG}, iEdge);
         ${streaks ? `{
-          vec2 iBt = texture2D(brushMap, vBrush).rg - 0.5;
-          iN = iridBrush(iN, iBt, vViewPosition);
-          iridStreak = iBt.x;
-          iPaint *= 1.0 + ${brush.colour.toFixed(3)} * iBt.x;
+          vec2 iBr = brushRead();
+          iN = brushTiltLacquer(iN, iBr, -vViewPosition);
+          iridStreak = iBr.x;
+          iPaint *= 1.0 + ${brush.colour.toFixed(3)} * iBr.x;
         }` : ''}
         if (iW > 0.0005) {
           iC = iridSurface(iPaint, iShadow, iN, vTip);
+          ${fillet ? `iC.rgb *= 1.0 + filletGlint(${fillet.lacquer.toFixed(3)}, iridStreak);` : ''}
           ${glass ? 'iC = iridThroughGlass(iC, iN, vTip);' : ''}
         }
         if (iW > 0.9985) { gl_FragColor = iC + vec4(iridEdgeLight(iN, iEdge) * iC.a, 0.0); return; }
@@ -1490,7 +1476,7 @@ function patchHeadMaterial(mat, key, mesh) {
       if (iW > 0.0005) gl_FragColor.rgb += iridEdgeLight(normal, iEdge) * gl_FragColor.a;
       #endif`);
   };
-  mat.customProgramCacheKey = () => 'head-' + key + (brush ? '-brush' : '');
+  mat.customProgramCacheKey = () => 'head-' + key + (brush ? '-brush' : '') + (fillet ? '-fillet' : '');
 }
 
 const DAWN_LAG = '0.10'; // Contact's light reaches the head this much after the room behind it (screen heights)
@@ -1499,89 +1485,14 @@ const SWEATER_RIM_STRENGTH = 0.5; // raise for a brighter rim
 const SWEATER_RIM_POWER = 3.0; // higher: thinner, only at the very edge
 const SWEATER_BODY_LEVEL = 0.75; // the lit faces' brightness (1 = as the lights leave them); low keeps mostly the silhouette
 const SWEATER_BODY_LEVEL_WASH = SWEATER_BODY_LEVEL * 1.3; // the same while section 2's red wash covers the scene (the room's light is up)
-// Brushed metal (patchHeadMaterial), desktop only, in dark mode (phones and light mode never draw it: judge changes
-// on desktop, dark). Tune each material on its own line of BRUSH; save and reload, no model rebuild needed. A material
-// left out gets no streaks at all.
-//   rows       how dense the streaks are (rows of the streak texture per model unit). Higher: finer, tighter
-//              streaks; too high and they blur into a flat sheen, too low and they turn into broad bands.
-//   stretch    how much longer than wide the pattern is. Higher: longer, smoother streaks, less change along each.
-//   depth      how deep the grooves are (model units; the head is about 20 tall). They tilt the normal, so the
-//              lights pick them out. Higher: more relief, more highlight on the streaks, the rim light broken up more.
-//   colour     how much the streaks darken and lighten the surface's colour. Higher: visible stripes even where no
-//              light catches them.
-//   roughness  how much the streaks change the sheen. Higher: a stronger difference in shine between streaks (0: none).
-// Overall strength: the face and hair are shiny metal, so depth and roughness do most of the work (raise them for
-// stronger streaks, lower them for subtler ones). The sweater is matte and dark, so it relies on colour (hence 1.6);
-// raise its depth to break up its red rim more.
-// The streaks' direction is not set here: it is baked into the model's brush UVs by tools/head/brush.py (the
-// sweater: each flat panel straight along its edge that runs most nearly down, down the collar and out over the
-// shoulders) and needs `npm run head:build` after a change. BRUSH_UV_UNITS is the model units across those UVs' 0-1
-// and must match brush.py's UNITS: leave it alone.
-const BRUSH_UV_UNITS = 80;
-const BRUSH = {
-  // rows, stretch, depth, colour, roughness: see above
-  Face: { rows: 40, stretch: 4, depth: 0.0064, colour: 0.24, roughness: 0.2 },
-  Hair: { rows: 50, stretch: 4, depth: 0.006, colour: 0.7, roughness: 0.2 },
-  Sweater: { rows: 24, stretch: 4, depth: 0.008, colour: 1.6, roughness: 0.2 },
-};
-let _brushTexture = null;
-// The streaks: 256 rows, each a random level, high-passed (below) and spread to a fixed contrast; along a row the
-// level wavers a little (so a streak isn't one even line). R is the level, G its slope across the rows (for the
-// normal). Tiles both ways. Made once, here, not downloaded.
-function brushTexture() {
-  if (_brushTexture) return _brushTexture;
-  const N = 256;
-  let seed = 0x9e3779b9;
-  const rand = () => {
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = seed;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const a = new Float32Array(N), A = new Float32Array(N);
-  for (let i = 0; i < N; i++) a[i] = (rand() + rand() + rand()) / 1.5 - 1;
-  // High-passed: each row less the mean of the seven around it, so neighbouring rows differ and the streaks stay
-  // one or two rows wide (plain random rows ran together into broad, soft strokes).
-  for (let i = 0; i < N; i++) {
-    let s7 = 0;
-    for (let k = -3; k <= 3; k++) s7 += a[(i + k + N) % N];
-    A[i] = a[i] - s7 / 7;
-  }
-  let m = 0, sd = 0;
-  for (let i = 0; i < N; i++) m += A[i] / N;
-  for (let i = 0; i < N; i++) sd += (A[i] - m) * (A[i] - m) / N;
-  for (let i = 0; i < N; i++) A[i] = Math.max(-1, Math.min(1, 0.45 * (A[i] - m) / Math.sqrt(sd)));
-  const data = new Uint8Array(N * N * 4);
-  const byte = (x) => Math.max(0, Math.min(255, Math.round(127.5 + 127 * x)));
-  for (let v = 0; v < N; v++) {
-    const k = 1 + (v % 3), ph = rand() * Math.PI * 2;
-    const slope = (A[(v + 1) % N] - A[(v + N - 1) % N]) / 2;
-    for (let u = 0; u < N; u++) {
-      const w = 0.85 + 0.15 * Math.sin((u / N) * Math.PI * 2 * k + ph);
-      const o = (v * N + u) * 4;
-      data[o] = byte(A[v] * w); data[o + 1] = byte(slope * w); data[o + 2] = 128; data[o + 3] = 255;
-    }
-  }
-  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-  t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.anisotropy = MAX_ANISOTROPY;
-  t.needsUpdate = true;
-  _brushTexture = t;
-  return t;
-}
-
 // A baked theme's eyes: its eye colour, flat (headLook.eyeTheme).
 // The cups (mapKey 'Eyes', the eyes' socket lining) take the theme's bake instead, like the head. The iridescent light
-// has eyes of its own: rings of light on balls of black glass (iridEye in iridescence.js), which the eyes' surfaces
-// show wherever the light has reached them.
+// has eyes of its own, alight all over (iridEye in iridescence.js), which the eyes' surfaces show once the light has
+// reached them.
 const _eyeGlow = { value: 1 };
 const _eyeRig = {
   eyes: null, // each { bone (eyeAim), at: the ball's middle, in the bone's parent }, the one on the left of the screen first
-  h: 1, ball: { value: [new THREE.Vector4(), new THREE.Vector4()] }, ring: { value: [new THREE.Vector4(), new THREE.Vector4()] },
+  h: 1, ball: { value: [new THREE.Vector4(), new THREE.Vector4()] }, iris: { value: [new THREE.Vector4(), new THREE.Vector4()] },
   dir: { value: [new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0, 1)] },
 };
 /** Where the balls are, from the gaze's bones at rest (tools/head/migrations/21: each 0.8 behind its disc, 4.898 apart). */
@@ -1595,16 +1506,16 @@ function placeEyes(model) {
     const forward = new THREE.Vector3(0, 1, 0).transformDirection(bone.matrixWorld);
     return { bone, x: at[i].x, at: bone.parent.worldToLocal(at[i].clone().addScaledVector(forward, -0.415 * unit)) };
   }).sort((a, b) => a.x - b.x);
-  const { ball, ring, lift } = IRID_EYE;
-  _eyeRig.h = (Math.sqrt(ball * ball - ring * ring) + lift) * unit;
-  for (let i = 0; i < 2; i++) { _eyeRig.ball.value[i].w = ball * unit; _eyeRig.ring.value[i].w = ring * unit; }
+  const { ball, iris, lift } = IRID_EYE;
+  _eyeRig.h = (Math.sqrt(ball * ball - iris * iris) + lift) * unit;
+  for (let i = 0; i < 2; i++) { _eyeRig.ball.value[i].w = ball * unit; _eyeRig.iris.value[i].w = iris * unit; }
   _eyeRig.eyes = eyes;
 }
 const _eyeV = new THREE.Vector3(), _eyeD = new THREE.Vector3();
 function aimEyes(_renderer, _scene, cam) {
   if (!_eyeRig.eyes || iridUniforms.uIridOn.value === 0) return;
   for (let i = 0; i < 2; i++) {
-    const { bone, at } = _eyeRig.eyes[i], B = _eyeRig.ball.value[i], R = _eyeRig.ring.value[i];
+    const { bone, at } = _eyeRig.eyes[i], B = _eyeRig.ball.value[i], R = _eyeRig.iris.value[i];
     _eyeV.copy(at).applyMatrix4(bone.parent.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
     _eyeD.set(0, 1, 0).transformDirection(bone.matrixWorld).transformDirection(cam.matrixWorldInverse);
     B.x = _eyeV.x; B.y = _eyeV.y; B.z = _eyeV.z;
@@ -1620,19 +1531,18 @@ function patchEyeMaterial(mat, mapKey, eyeMid) {
     shader.uniforms.uTheme = headLook.uTheme;
     shader.uniforms.uEyeTheme = headLook.eyeTheme;
     if (mapKey) shader.uniforms.mapTheme = headLook.maps[mapKey];
-    Object.assign(shader.uniforms, iridUniforms, { uEyeGlow: _eyeGlow, uEyeBall: _eyeRig.ball, uEyeRing: _eyeRig.ring, uEyeDir: _eyeRig.dir, uEyeMid: { value: eyeMid } });
+    Object.assign(shader.uniforms, iridUniforms, { uEyeGlow: _eyeGlow, uEyeBall: _eyeRig.ball, uEyeIris: _eyeRig.iris, uEyeDir: _eyeRig.dir, uEyeMid: { value: eyeMid } });
     const target = mapKey ? 'texture2D(mapTheme, vUv).rgb' : 'uEyeTheme';
     shader.vertexShader = IRID_EYE_VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + IRID_EYE_VERTEX_MAIN);
     shader.fragmentShader = 'uniform float uTheme;\nuniform vec3 uEyeTheme;\n' +
-      (mapKey ? 'uniform sampler2D mapTheme;\n' : '') + IRID_COVER_GLSL + IRID_LIGHT_GLSL + IRID_STUDIO_GLSL + IRID_EYE_GLSL +
+      (mapKey ? 'uniform sampler2D mapTheme;\n' : '') + IRID_COVER_GLSL + IRID_LIGHT_GLSL + IRID_EYE_GLSL +
       shader.fragmentShader.replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>
       if (uTheme > 0.0005 || uDawn.w > 0.5) {
         vec3 tC = ${target};
         gl_FragColor.rgb = mix(gl_FragColor.rgb, tC, mix(uTheme, uDawn.z, dawnAt(gl_FragCoord.xy, ${DAWN_LAG})));
       }
       if (uIridOn > 0.5) {
-        vec3 iEdge;
-        float iW = iridCover(gl_FragCoord.xy, 0.07, iEdge);
+        float iW = iridEyeCover(gl_FragCoord.xy);
         if (iW > 0.0005) gl_FragColor.rgb = mix(gl_FragColor.rgb, iridEye(), iW);
       }`);
   };
@@ -1653,19 +1563,15 @@ const RELEASE_SPRING = 1.5;  // 1/s: letting go of a resting cursor (about 3 s)
 const WAKE_PX        = 6;    // a resting cursor must move this far to count: a hand on the mouse wheel nudges it
 
 // Breathing
-const BREATH_SPEED_MS         = 0.0013;
-const CHIN_BREATH_AMPL_RAD    = THREE.MathUtils.degToRad(1.1);
-const SHOULDER_BREATH_AMPL    = 0.23;
-const SHOULDER_PHASE          = Math.PI;
-const BREATH_EASE_IN_MS       = 2000;
-// The whole model follows the head's look a little (cursor, scroll and idle drift together), as a body does when we
+// (its shape and timing: idleLife.js)
+const CHIN_BREATH_RAD    = THREE.MathUtils.degToRad(1.5); // the head's rise through a usual breath
+const SHOULDER_BREATH    = 0.44;  // the shoulders' (the bones' units)
+const SHOULDER_TILT      = 0.05;  // the shoulders against a degree of the head's tilt, as the weight shifts
+// The whole model follows the head's look a little (cursor, scroll and its own idle turns together), as a body does when we
 // look somewhere: it turns toward it and drifts the same way, trailing the head. Subtle; reduced motion turns it off.
 const BODY_TURN_DEG   = 2.3;    // yaw at a full 25° look
 const BODY_SHIFT      = 0.2;   // sideways drift (scene units) at a full 25° look
 const BODY_LOOK_TAU   = 0.3;    // s: how far the body trails the head
-
-// After every resize event the cursor's position is unreliable for a moment (the eyes look about meanwhile)
-const RESIZE_SETTLE_MS = 250;      // grace period after every resize event
 
 // --- State ---
 let mousecoords = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
@@ -1674,20 +1580,13 @@ let _headLookClock = new THREE.Clock();
 
 // Breathing state
 let _breathClockMs = Date.now();
-let _breathPhase   = 0;
 let _chinBreathOffset = 0;
-let _shoulderGain = 0;
-let _shoulderStartMs = Date.now();
 let _baseLeftShoulderY = null;
 let _baseRightShoulderY = null;
 // The body's answer to the head's look (smoothed, so it trails the head): turn to screen right in -1..1, and the
 // yaw (rad) and sideways shift (units) it puts on the whole model. Yaw is applied with section 6's in updateSection6Effects.
 let _bodyLook = 0;
 let _bodyYaw = 0;
-let _chinGain = 0;
-let _chinBreathActive = false;
-let _chinStartMs = null;
-let _lastResizeMs = 0;             // timestamp of last resize event
 let _cursorAway = false;           // the cursor has left the window
 let _cursorRestAt = null;          // where the cursor last moved for real (a resting cursor wakes WAKE_PX from it)
 
@@ -1713,7 +1612,6 @@ if (!IS_TOUCH_DEVICE) {
 }
 
 function _markResize() {
-  _lastResizeMs = Date.now();
   // While layout is fluid, steer target to center briefly to avoid random jumps
   mousecoords = { x: window.innerWidth / 2, y: window.innerHeight / 2 };
 }
@@ -1730,7 +1628,7 @@ let _headLookRunning = false;
 // the head attends to the cursor (_attend) and by how far it may turn there (the restriction, moveJoint). Their sum
 // is the target (_lookTarget, offsets from the bone's rest) and one spring (_look, LOOK_SPRING) takes the head
 // there: the cursor and the scroll never pull against each other, and no change in either starts or stops with a
-// jolt. The idle drift, the breath and the music are smooth already and are added after it.
+// jolt. The idle layer, the breath and the music are smooth already and are added after it.
 const _reduceMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 const _scrollLook = { x: 0, y: 0, z: 0 };    // the scroll's pose this frame (unsmoothed: the spring does that)
 const _lookTarget = { x: 0, y: 0, z: 0 };    // cursor + scroll
@@ -1762,7 +1660,7 @@ window.__headLook = {
 
 // [right, up] in degrees, per .content-section in page order (home, eye candy, about, work, the empty stretch
 // after it, contact); the cursor look reaches 25° at the screen's edge. It holds while a section rests and turns over the
-// screen before the next one. Screen 2 and ENTERPRISE face straight on; the
+// screen before the next one. Screen 2 and DESIGNER face straight on; the
 // head lifts a little as the projects come and settles straight again once they've gone; contact turns a touch
 // right, level (it used to dip on the way there).
 const SCROLL_LOOK_POSES = [[0, 0], [0, 0], [0, 0], [0, 5], [0, 0], [5, 0]];
@@ -1799,30 +1697,34 @@ function updateScrollLook() {
   if (faceRig.on) _scrollLook.y -= THREE.MathUtils.degToRad(faceRig.view.tilt); // (the crown to screen right)
 }
 
-// --- Idle drift ---
-// While the cursor rests (and always on touch devices, which have no cursor look), the head wanders a degree or
-// so on slow curves that never repeat (sines at unrelated periods), so it never stands frozen. A layer added to
-// the bone like the scroll look; it eases in and out over a couple of seconds, and reduced motion turns it off.
-const IDLE_DRIFT_DEG = { right: 1.4, up: 0.8 };
-const _idleDrift = { x: 0, y: 0, z: 0 };
-let _idleDriftT = 0, _idleDriftGain = 0;
-function updateIdleDrift(dt, wanted) {
-  dt = Math.min(Math.max(dt || 0, 0), 0.05);
-  _idleDriftT += dt;
-  const target = wanted && !_reduceMotionMQ?.matches ? 1 : 0;
-  _idleDriftGain += (target - _idleDriftGain) * (1 - Math.exp(-dt / 1.6));
-  const t = _idleDriftT, TAU = Math.PI * 2;
-  const right = IDLE_DRIFT_DEG.right * (0.6 * Math.sin(TAU * t / 11.3) + 0.4 * Math.sin(TAU * t / 17.9 + 1.3));
-  const up = IDLE_DRIFT_DEG.up * (0.6 * Math.sin(TAU * t / 13.7 + 0.4) + 0.4 * Math.sin(TAU * t / 7.9 + 2.1));
-  const r = THREE.MathUtils.degToRad(right) * _idleDriftGain, u = THREE.MathUtils.degToRad(up) * _idleDriftGain;
-  // Same mapping as the scroll look: right turns Y by -1/2.5 and Z by -1; up lowers X.
-  _idleDrift.x = -u; _idleDrift.y = -r / 2.5; _idleDrift.z = -r;
+// --- At rest ---
+// What the head does of itself (idleLife.js): looking away and back, shifts of posture, the breath, and the face's small
+// looks. A layer on the bone like the scroll look. Less of it where the page is about something else: IDLE_CALM, per
+// .content-section in page order (as SCROLL_LOOK_POSES).
+const IDLE_CALM = [1, 0.75, 0.6, 0.5, 0.75, 0.85];
+const idleLife = createIdleLife({ reducedMotion: PREFERS_REDUCED_MOTION });
+const _idle = { x: 0, y: 0, z: 0 };
+window.__idleLife = idleLife; // console: .status, .act('away', window.__headExpr), .act('posture')
+const _idleCursor = { x: 0, y: 0 };
+function updateIdle(dt, resting) {
+  const cursor = IS_TOUCH_DEVICE || _cursorAway ? null : _idleCursor;
+  if (cursor) { // (-1..1 from the middle, right and down)
+    cursor.x = THREE.MathUtils.clamp(mousecoords.x / window.innerWidth * 2 - 1, -1, 1);
+    cursor.y = THREE.MathUtils.clamp(mousecoords.y / window.innerHeight * 2 - 1, -1, 1);
+  }
+  idleLife.update(dt, {
+    idle: resting, cursor, hold: faceRig.on ? Math.max(faceRig.hold, 0.001) : faceRig.hold,
+    calm: IDLE_CALM[currentSection] ?? 1, face: headExpressions,
+  });
+  const h = idleLife.out.head, D = THREE.MathUtils.DEG2RAD;
+  // Same mapping as the scroll look: right turns Y by -1/2.5 and Z by -1; up lowers X; Y alone tilts.
+  _idle.x = -h.up * D; _idle.y = -(h.right / 2.5 + h.tilt) * D; _idle.z = -h.right * D;
 }
 
 // --- The music ---
 // While the music plays, the head nods on its beat and sways a little every two beats (headGroove.js), and the face
 // takes the beats (headExpressions.js: blinks on the beat, now and then a soft look on a bar's first beat). Another
-// layer on the bone like the idle drift, so the cursor look is untouched. Full where the music is full (the landing
+// layer on the bone like the idle one, so the cursor look is untouched. Full where the music is full (the landing
 // screens and contact), about a third behind copy, where the music is quieter too. Reduced motion: none.
 const headGroove = createHeadGroove();
 let _grooveSurge = false;
@@ -1865,7 +1767,6 @@ function _headLookRAF() {
 
   // The cursor rests (no real move for inactivityThreshold) or has left the window: the head lets go of it.
   const inactive = (now - lastMouseMoveTime > inactivityThreshold) || _cursorAway;
-  const resizing = now - _lastResizeMs < RESIZE_SETTLE_MS;
 
   if (typeof chin !== 'undefined' && chin) {
     const attending = !IS_TOUCH_DEVICE && !inactive && !faceRig.on;
@@ -1874,9 +1775,9 @@ function _headLookRAF() {
     if (_attend.v < 0 || _attend.v > 1) { _attend.v = _clamp01(_attend.v); _attendVel.v = 0; }
 
     updateScrollLook();
-    updateIdleDrift(dt, inactive && !faceRig.on);
+    updateIdle(dt, inactive);
     updateGroove(dt);
-    moveJoint(mousecoords, chin, DEGREE_LIMIT, dt, _attend.v, inactive || resizing);
+    moveJoint(mousecoords, chin, DEGREE_LIMIT, dt, _attend.v);
   }
 
   doBreathing();
@@ -1897,7 +1798,7 @@ function startBreathingOnly(){
     updateScrollLook();
     _lookTarget.x = _scrollLook.x; _lookTarget.y = _scrollLook.y; _lookTarget.z = _scrollLook.z;
     stepLook(dt);
-    updateIdleDrift(dt, !faceRig.on);
+    updateIdle(dt, true);
     updateGroove(dt);
     doBreathing();
     requestAnimationFrame(loop);
@@ -1905,8 +1806,8 @@ function startBreathingOnly(){
   loop();
 }
 
-// attend: how much the head attends to the cursor (0..1); idle: the cursor rests or can't be trusted (the eyes).
-function moveJoint(mouse, joint, degreeLimit, dt, attend, idle) {
+// attend: how much the head attends to the cursor (0..1).
+function moveJoint(mouse, joint, degreeLimit, dt, attend) {
   const cx = window.innerWidth / 2;
   const cy = window.innerHeight / 2;
   const mx = (mouse && typeof mouse.x === 'number') ? mouse.x : cx;
@@ -1940,13 +1841,12 @@ function moveJoint(mouse, joint, degreeLimit, dt, attend, idle) {
   _eyeCue.aim.y = THREE.MathUtils.clamp((my - cy) / cy, -1, 1) * attend;
   _eyeCue.lead.x = -(_lookTarget.z - _look.z) / reach;
   _eyeCue.lead.y = (_lookTarget.x - _look.x) / reach;
-  _eyeCue.idle = idle;
 
-  // The bone: its rest, the look (the spring), the breath, the idle drift and the music (updateGroove).
+  // The bone: its rest, the look (the spring), the breath, the idle layer and the music (updateGroove).
   joint.rotation.set(
-    Math.PI / 2 + _look.x + _chinBreathOffset + _idleDrift.x + _groove.x,
-    _look.y + _idleDrift.y + _groove.y,
-    _look.z + _idleDrift.z + _groove.z);
+    Math.PI / 2 + _look.x + _chinBreathOffset + _idle.x + _groove.x,
+    _look.y + _idle.y + _groove.y,
+    _look.z + _idle.z + _groove.z);
 }
 
 // The face answers the visitor (headExpressions.js setTone and react), quietly:
@@ -1966,7 +1866,7 @@ const EXPR_FLINCH_SPEED = 2.2;                      // screen heights a second, 
 const EXPR_SCROLL_STILL = 1.2;                      // s of a still page before a scroll can bring a blink
 const _exprEyes = [new THREE.Vector3(), new THREE.Vector3()];
 const _expr = {
-  bones: null, mouse: { x: NaN, y: NaN }, mouseAt: 0, scroll: NaN, still: 0, held: 0, relax: false, squinting: false,
+  bones: null, mouse: { x: NaN, y: NaN }, mouseAt: 0, scroll: NaN, still: 0, rest: 0, held: 0, relax: false, squinting: false,
   section: -1, helloAt: 0, helloLast: -1e9,
 };
 function driveExpressions(dt, laserBoost) {
@@ -2022,8 +1922,11 @@ function driveExpressions(dt, laserBoost) {
   const y = getCurrentScrollPosition();
   if (Number.isFinite(E.scroll) && dt > 0) {
     const speed = Math.abs(y - E.scroll) / dt;
+    E.rest = speed < 20 ? E.rest + dt : 0;
     if (speed > 0.6 * window.innerHeight) {
-      if (E.still > EXPR_SCROLL_STILL && Math.random() < 0.4) headExpressions.react('glance', { eyesBusy });
+      // (Never on the way between sections 1 and 2.)
+      const oneTwo = _iridZone.entry && !(_eyeSwap.to === 1 && y > E.scroll);
+      if (E.still > EXPR_SCROLL_STILL && !oneTwo && Math.random() < 0.4) headExpressions.react('glance', { eyesBusy });
       E.still = 0;
     } else if (speed < 20) E.still += dt;
   }
@@ -2039,8 +1942,8 @@ function driveExpressions(dt, laserBoost) {
 }
 
 // The cursor look's cue for the eyes, written by moveJoint (desktop, once the head follows the cursor).
-const _eyeCue = { aim: { x: 0, y: 0 }, lead: { x: 0, y: 0 }, idle: true };
-const _EYES_IDLE = { idle: true };
+const _eyeCue = { aim: { x: 0, y: 0 }, lead: { x: 0, y: 0 }, own: idleLife.out.eyes, blink: 0 };
+const _eyesAlone = { own: idleLife.out.eyes, blink: 0 }; // (touch devices, and before the head follows the cursor)
 
 function getMouseDegrees(x, y, degreeLimit) {
   let dx = 0, dy = 0;
@@ -2071,43 +1974,25 @@ function doBreathing() {
   const nowMs = Date.now();
   const deltaMs = nowMs - _breathClockMs;
   _breathClockMs = nowMs;
-  _breathPhase += BREATH_SPEED_MS * deltaMs;
-
-  _shoulderGain = Math.min(1, (nowMs - _shoulderStartMs) / BREATH_EASE_IN_MS);
-
-  // Chin breathing active when breathing is allowed
-  let chinShouldBeActive = true;
-
-  if (chinShouldBeActive) {
-    if (!_chinBreathActive) {
-      _chinBreathActive = true;
-      _chinStartMs = nowMs;
-      _chinGain = 0;
-    } else if (_chinStartMs != null) {
-      _chinGain = Math.min(1, (nowMs - _chinStartMs) / BREATH_EASE_IN_MS);
-    }
-  } else {
-    _chinBreathActive = false;
-    _chinGain = 0;
-    _chinStartMs = null;
-  }
-
-  const shoulderOffset = Math.sin(_breathPhase + SHOULDER_PHASE) * SHOULDER_BREATH_AMPL * _shoulderGain + _groove.shoulder;
-  _chinBreathOffset = Math.sin(_breathPhase) * CHIN_BREATH_AMPL_RAD * _chinGain * (1 - faceRig.hold);
+  idleLife.breathe(deltaMs / 1000, headExpressions);
+  const breath = idleLife.out.breath;
+  const shoulderOffset = SHOULDER_BREATH * breath.shoulders + _groove.shoulder;
+  const shoulderTilt = SHOULDER_TILT * idleLife.out.head.tilt; // (the one the head leans over comes up to it)
+  _chinBreathOffset = -CHIN_BREATH_RAD * breath.head * (1 - faceRig.hold); // (up as it breathes in)
 
   // The head's look as the body feels it: turn to screen right (+), in units of the cursor's reach.
   const dtS = Math.min(Math.max(deltaMs / 1000, 0), 0.05);
   const lookTurn = _reduceMotionMQ?.matches ? 0
-    : THREE.MathUtils.clamp(-(_look.z + _idleDrift.z) / THREE.MathUtils.degToRad(DEGREE_LIMIT), -1.3, 1.3);
+    : THREE.MathUtils.clamp(-(_look.z + _idle.z) / THREE.MathUtils.degToRad(DEGREE_LIMIT), -1.3, 1.3);
   _bodyLook += (lookTurn - _bodyLook) * (1 - Math.exp(-dtS / BODY_LOOK_TAU));
   _bodyYaw = THREE.MathUtils.degToRad(BODY_TURN_DEG) * _bodyLook;
   if (GLTFHead) GLTFHead.position.x = BODY_SHIFT * _bodyLook;
 
   if (typeof leftShoulder !== 'undefined' && leftShoulder && _baseLeftShoulderY !== null) {
-    leftShoulder.position.y = _baseLeftShoulderY + shoulderOffset;
+    leftShoulder.position.y = _baseLeftShoulderY + shoulderOffset + shoulderTilt; // (the character's left: screen right)
   }
   if (typeof rightShoulder !== 'undefined' && rightShoulder && _baseRightShoulderY !== null) {
-    rightShoulder.position.y = _baseRightShoulderY + shoulderOffset;
+    rightShoulder.position.y = _baseRightShoulderY + shoulderOffset - shoulderTilt;
   }
 
   // If head-follow is disabled (touch devices or head look not allowed),
@@ -2118,9 +2003,9 @@ function doBreathing() {
     // Keep Y/Z as-is; head-follow would normally manage those when enabled.
     // Touch: no cursor look, but the head still turns with the scroll (the look's spring, startBreathingOnly).
     if (IS_TOUCH_DEVICE) {
-      chin.rotation.x += _look.x + _idleDrift.x + _groove.x;
-      chin.rotation.y = _look.y + _idleDrift.y + _groove.y;
-      chin.rotation.z = _look.z + _idleDrift.z + _groove.z;
+      chin.rotation.x += _look.x + _idle.x + _groove.x;
+      chin.rotation.y = _look.y + _idle.y + _groove.y;
+      chin.rotation.z = _look.z + _idle.z + _groove.z;
     }
   }
 }
@@ -2745,9 +2630,10 @@ function getCurrentScrollPosition() {
 }
 
 // How frosted the glass is, by where the page is (scroll progress: 0 top, 1/3 screen 2, 2/3 screen 3, 1 beyond).
-// Light on the landing screen, where the head and its hair are the subject and the reeds should stay crisp;
-// deeper behind BEYOND PRETTY, so the words stand off the background; deepest where the glass covers the face
-// behind screen 3's copy, so it reads calm. Each stretch eases in and out, so the frost holds while a screen rests.
+// Light on the landing screen, where the head and its hair are the subject and the reeds should stay crisp; deeper on the
+// way through section 2 (the glass itself halves it by the edge of the sun); deepest where the glass covers the face
+// behind screen 3's copy, so it reads calm, and so to the end of the page. Each stretch eases in and out, so the frost
+// holds while a screen rests.
 const FROST_KEYS = [[0, 0.16], [1 / 3, 0.4], [2 / 3, 0.58], [1, 0.62]];
 function frostForScroll(p) {
   for (let i = 1; i < FROST_KEYS.length; i++) {
@@ -2760,10 +2646,10 @@ function frostForScroll(p) {
   return FROST_KEYS[FROST_KEYS.length - 1][1];
 }
 
-// The reeds' width breathes with the page: × this, per .content-section in order through Work (home, eye candy,
-// about, work). A little wider behind EYE CANDY and BEYOND PRETTY, back to the landing screen's for the copy of
-// screen 3, and a touch finer on the way into Work (as its veil rises). It holds while a section rests and changes
-// over the scroll between two (eased), so the glass seems to settle into each screen rather than switch.
+// The reeds' width breathes with the page: × this, per .content-section in order through Work (home, eye candy, about,
+// work). Wider on the way into section 2, back to the landing screen's for the copy of screen 3, and a touch finer on the
+// way into Work (as its veil rises). It holds while a section rests and changes over the scroll between two (eased), so
+// the glass seems to settle into each screen. (A constant width was tried: the user missed the change.)
 // After Work (afterWorkTimeline) the reeds widen as the glass goes behind the face, and keep widening, ever more
 // slowly, until they come to rest just before the end of the page: by FLUTE_TAIL in all.
 const FLUTE_SCALES = [1.0, 1.22, 1.0, 0.92];
@@ -2906,34 +2792,78 @@ function afterWorkTimeline(L, vh) {
 // restriction lifts with it (moveJoint).
 let _faceClear = 0;
 
-// The iridescent light of section 2 (iridescence.js): where its two edges are on the screen, from the scroll.
-// - Coming in, its leading edge climbs from below the screen as section 2's top edge comes into view, quicker than the
-//   page, and is off the top just before the section is in place.
-// - Going out, the dark follows it up from below: from just after section 3 comes into view until it is about four
-//   fifths of the way up, so ENTERPRISE's red type lands on dark.
-// - shift: how far the room's sky has been carried up (its colours move with the light's edges, so each edge meets
-//   the dark room in its own colours: the night's navy above, the floor's embers below).
-const IRID_EDGE = { soft: 0.2, inFrom: -0.27, inAt: -0.98, inSpeed: 1.8, outFrom: -0.36, outAt: 0.02, outSpeed: 2.15, sky: 0.9 };
-const _iridZone = { top: -1, bottom: -1, soft: 0.2, shift: -1, share: 0, full: false, none: true };
+// The sun of section 2 (iridescence.js): a disc behind the head, from the scroll. In screen heights: x from the middle, y from
+// the bottom.
+// - Coming in it rises from behind the shoulders (where the home screen's red glow is) to behind the head as section 2 comes
+//   into view, framing the head as in an eclipse, and grows until the whole screen is inside it, just before the section is
+//   in place.
+// - Going out it climbs off the top, faster than the page: its lower edge crosses the screen as section 3 comes in, and is
+//   gone by the time DESIGNER's red type is up, which so lands on dark.
+// - shift: how far the lamps have been carried up over the head (screens).
+const SUN = {
+  from: 0.10, full: 0.86, grow: 1.7,      // where it starts and has everything (screens scrolled into view), how its growth gathers
+  low: 0.30, high: 0.58,                  // its middle, as it starts and behind the head
+  margin: 0.46,                           // how far past the screen's corners it ends: the head's light lags its edge (IRID_LAG)
+  outFrom: 0.0, outTo: 0.66, sky: 0.9,
+};
+const _iridZone = { x: 0, y: 0, r: 0, lag: 1, shift: -1, share: 0, wide: false, full: false, none: true, entry: false };
 function updateIridZone() {
-  const Z = _iridZone, E = IRID_EDGE;
+  const Z = _iridZone, S = SUN;
   const L = pageLayout(), vh = window.innerHeight || 1, y = getCurrentScrollPosition() || 0;
-  if (L.n < 3) { Z.none = true; Z.full = false; Z.share = 0; return Z; }
+  if (L.n < 3) { Z.none = true; Z.entry = Z.full = Z.between = false; Z.share = 0; return Z; }
   const sIn = (y - L.top[1]) / vh;           // -1 as section 2 comes into view .. 0 in place
   const sOut = (y - (L.top[2] - vh)) / vh;   // 0 as section 3 comes into view .. 1 in place
-  const top = E.inFrom + (sIn - E.inAt) * E.inSpeed, bottom = E.outFrom + (sOut - E.outAt) * E.outSpeed;
+  Z.between = sIn > -0.995 && sIn < -0.005;
   // On the canvas, which can be taller than the screen (portrait phones: handleResize).
-  const k = vh / Math.max(1, _lastCSSH || vh);
-  const at = (h) => 1 - (1 - h) * k;
-  Z.soft = E.soft * k;
-  Z.top = at(top); Z.bottom = at(bottom);
-  Z.shift = k * E.sky * (sIn < 0 ? Math.max(-1.1, sIn) : Math.min(1.1, Math.max(0, sOut)));
-  // Off the screen for good (the margins: the edges' unevenness, their dome and the metal's lag, iridZoneAt, IRID_LAG).
-  Z.full = top - E.soft > 1.2 && bottom + E.soft < -0.1;
-  Z.none = top + E.soft < -0.07 || bottom - E.soft > 1.3;
-  const mid = at(0.5);
-  Z.share = Z.none ? 0 : Z.full ? 1 : (1 - _smooth(Z.top - Z.soft, Z.top + Z.soft, mid)) * _smooth(Z.bottom - Z.soft, Z.bottom + Z.soft, mid);
+  const H = Math.max(1, _lastCSSH || vh), k = vh / H;
+  const half = 0.5 * (window.innerWidth || 1) / vh;
+  const grown = _clamp01((sIn + 1 - S.from) / (S.full - S.from)), gone = _clamp01((sOut - S.outFrom) / (S.outTo - S.outFrom));
+  const all = Math.hypot(half, Math.max(S.high, 1 - S.high)) + S.margin; // the radius that has every corner
+  const r = all * Math.pow(grown, S.grow);
+  let cy = S.low + (S.high - S.low) * _smooth(0, 0.6, grown);
+  // Out: until its lowest point is off the top (its corona with it).
+  cy += (1.35 + r - S.high) * gone;
+  Z.lag = 1 - _smooth(0, 0.12, gone); // the head's light: behind the edge on the way in, with it on the way out
+  Z.x = 0; Z.y = 1 - (1 - cy) * k; Z.r = r * k;
+  Z.shift = k * S.sky * (sIn < 0 ? Math.max(-1.1, sIn) : Math.min(1.1, Math.max(0, sOut)));
+  Z.full = grown >= 1 && gone <= 0;
+  Z.none = grown <= 0 || gone >= 1;
+  Z.entry = gone <= 0; // section 1, the way into section 2 and section 2 itself: not yet on the way out
+  // How much of the picture it has: by the head, where the eye is.
+  Z.share = Z.none ? 0 : Z.full ? 1 : _smooth(0.10, 0.60, r - 0.10) * (1 - _smooth(0.25, 0.75, cy - r));
+  // Whether it has reached the screen's sides, where the page's own pieces are (sceneTheme.js).
+  Z.wide = !Z.none && Math.hypot(half, 0.5 - cy) < r;
   return Z;
+}
+
+// The eyes' change between section 1's and section 2's, either way: as a whole, a short fade as the sun's edge reaches
+// them (uEyeSun), with the lids open: no blink on that scroll (betweenOneAndTwo holds off the others too). On the way out
+// to section 3 the edge changes them, as it does the head.
+const EYE_SWAP_FADE = 0.2; // s
+const _eyeSwap = { to: -1 }; // to: whose eyes they are to be, 0 section 1's, 1 section 2's, -1 the edge's
+const _eyeSwapAt = new THREE.Vector3(), _eyeSwapV = new THREE.Vector3();
+function eyesFromSunEdge() { // screen heights: under 0 once the middle of the eyes' soft front (its lag 0.07) is past them
+  const Z = _iridZone, [a, b] = _expr.bones;
+  a.getWorldPosition(_eyeSwapAt).add(b.getWorldPosition(_eyeSwapV)).multiplyScalar(0.5).project(camera);
+  const aspect = (camera.right - camera.left) / (camera.top - camera.bottom);
+  return Math.hypot(_eyeSwapAt.x * 0.5 * aspect - Z.x, (_eyeSwapAt.y + 1) * 0.5 - Z.y) - Z.r + 0.07 * Z.lag;
+}
+/** Whether the page is on the move anywhere between sections 1 and 2. */
+const betweenOneAndTwo = () => _iridZone.between && _expr.rest < 0.4;
+function updateEyeSwap(dt) {
+  const Z = _iridZone, W = _eyeSwap, sun = iridUniforms.uEyeSun;
+  if (!Z.entry || !_expr.bones) { W.to = sun.value = -1; return; }
+  let to = Z.full ? 1 : 0;
+  if (!Z.full && !Z.none) {
+    const d = eyesFromSunEdge();
+    to = W.to === 1 ? +(d < 0.03) : +(d < -0.02); // (a page resting at the edge doesn't keep them changing)
+  }
+  if (W.to < 0) { W.to = sun.value = to; return; } // back from section 3, or the first frame: nothing changes
+  W.to = to;
+  if (sun.value !== W.to) {
+    const step = dt / EYE_SWAP_FADE;
+    sun.value = W.to ? Math.min(1, sun.value + step) : Math.max(0, sun.value - step);
+  }
 }
 
 function handleScroll() {
@@ -3066,9 +2996,9 @@ function handleScroll() {
     setGlassFrost(_reedEffect, frostForScroll(scrollProgress));
     setGlassFluteScale(_reedEffect, fluteScaleForScroll(scrollY, L, vh, T));
     setGlassPaneBehind(_reedEffect, paneBehind);
-    // (Not at all while the iridescent light has the whole screen: section 2 has no glass.)
-    setGlassZone(_reedEffect, !_iridZone.none);
-    if (_reedPass) _reedPass.enabled = !!reededParams.enabled && !_iridZone.full;
+    // (Not at all once section 2's sun has the whole screen: there is nothing behind the pane to bend, and the room
+    // draws the reeds itself.)
+    if (_reedPass) _reedPass.enabled = !!reededParams.enabled && !(_iridZone.full && iridUniforms.uIridOn.value > 1.5);
   }
   
   // Update gradient background colors
@@ -3289,7 +3219,7 @@ function updateEmbers(delta, calm) {
     dt: delta,
     windSpeed: mixer ? mixer.timeScale / WIND_BASE_TS : 1,
     amount,
-    dim: _themeMix(1, 0), // none in light mode (the iridescent light turns them to glitter as it reaches them: embers.js)
+    dim: _themeMix(1, 0), // none in light mode (section 2's sun turns them white-hot as it reaches them: embers.js)
     scroll: (y / vh) * perScreen,
     shiftX: scene.position.x - SCENE_BASE_X,
     quality: _effectQualityLevel,
@@ -3300,7 +3230,7 @@ function updateEmbers(delta, calm) {
 // Light mode: the head turns into its light theme as Blender baked it (headLook, headThemeMeshes), the room turns pale
 // (the background's uLight), the grade that warms and darkens the dark scene steps aside, the eyes and collar take the
 // theme's colours, and the type in the scene turns to ink. The room, the head and the page change together.
-// The iridescent light (iridescence.js): the same head as dark chrome and glass in a deep blue room. Everything that
+// The iridescent light (iridescence.js): section 2's red room, the head black lacquer with glass ends to its hair. All that
 // belongs to the whole picture (the grade, the grain, the eyes, the bloom) stays as dark mode has it, so nothing ahead
 // of the light's edge changes.
 function loadThemeMaps(theme, maps) {
@@ -3390,11 +3320,9 @@ function prepareIridescence() {
   _hairTheme = hair;
   for (const h of headThemeMeshes) {
     if (h.irid || h.key === 'Eyes' || !h.lit.map) continue;
-    const b = IS_TOUCH_DEVICE ? null : BRUSH[h.key];
-    const rows = b ? b.rows / 256 * BRUSH_UV_UNITS : 0;
     h.irid = createIridMaterial({
       mesh: h.mesh, key: h.key, lit: h.lit, shadow: h.shadow,
-      brush: b ? { texture: brushTexture(), scale: new THREE.Vector2(rows / b.stretch, rows), depth: b.depth, colour: b.colour } : null,
+      brush: (!IS_TOUCH_DEVICE && BRUSH[h.key]) || null, anisotropy: MAX_ANISOTROPY,
     });
   }
   // Blended premultiplied: where the hair is still dark mode's, solid, it covers what is behind it all the same.
@@ -3428,8 +3356,8 @@ window.__sceneTheme = {
   get status() {
     const r = (x) => +x.toFixed(2);
     return {
-      mode: sceneTheme.mode, light: _themeHead, shares: { ..._themeShares }, zone: { ..._iridZone }, on: iridUniforms.uIridOn.value,
-      brief: `${sceneTheme.mode} on${iridUniforms.uIridOn.value} ${r(_iridZone.bottom)}..${r(_iridZone.top)} i${r(_themeShares.i)}`,
+      mode: sceneTheme.mode, light: _themeHead, shares: { ..._themeShares }, zone: { ..._iridZone }, on: iridUniforms.uIridOn.value, eyes: iridUniforms.uEyeSun.value,
+      brief: `${sceneTheme.mode} on${iridUniforms.uIridOn.value} y${r(_iridZone.y)} r${r(_iridZone.r)} i${r(_themeShares.i)}`,
     };
   },
 };
@@ -3479,9 +3407,14 @@ function applySceneTheme(th, zone) {
   const irid = (settled ? shareOf(th.to) : shareOf(th.from) + (shareOf(th.to) - shareOf(th.from)) * _smooth(0.15, 0.75, th.turn)) * (1 - dawnShare);
   if (dawn.on) on = dawn.on === 2 ? 0 : Math.min(on, 1);
   const U = iridUniforms;
+  // The eyes, where the scroll changes them as a whole (updateEyeSwap): their own share of the light. Back in section 1
+  // they may still be fading when the sun has gone: the look stays on for them until then.
+  const eyeSun = U.uEyeSun.value, eyesApart = eyeSun >= 0 && settled && !dawn.on;
+  const eyeShare = eyesApart ? th.to[0] + th.to[1] * eyeSun : irid;
+  if (eyesApart && eyeShare > 0) on = Math.max(on, 1);
   U.uIridOn.value = on;
   U.uDawn.value.set(1 - (1 - dawn.front) * k, DAWN.soft * k, dawn.over, dawn.on);
-  U.uIridZone.value.set(zone.top, zone.bottom, zone.soft, 0);
+  U.uIridZone.value.set(zone.x, zone.y, zone.r, zone.lag);
   U.uIridPick.value.set(th.from[0], th.from[1], th.to[0], th.to[1]);
   U.uIridTurn.value = th.turn;
   // The studio's lights go with the scroll; where the switch has the light everywhere it rests as on screen 2.
@@ -3502,14 +3435,14 @@ function applySceneTheme(th, zone) {
   }
   if (_hairTheme) setHairGlass(on > 0);
   // (Its eyes are the dome's alone: the dark looks' glowing discs stand in front of it, and would cover the lids.)
-  for (const e of eyeMeshes) if (e.material.name !== 'Eye outer') e.visible = on < 2;
+  for (const e of eyeMeshes) if (e.material.name !== 'Eye outer') e.visible = eyesApart ? eyeShare < 1 : on < 2;
 
   // What the visitor holds off (sceneTheme.js): then section 2 has dark mode's wine wash, and its words the page's reds
-  // (ink, in a held light room), not silver.
+  // (ink, in a held light room), not white.
   if (_bgGrad) _bgGrad.material.uniforms.uWashOn.value = th.held;
-  sceneText.setLook({ ink: wl * th.held, silver: 1 - th.held });
+  sceneText.setLook({ ink: wl * th.held, white: 1 - th.held });
 
-  const key = `${light}|${irid}|${all}|${dawn.on ? dawn.front : 0}|${dawn.over}`;
+  const key = `${light}|${irid}|${eyeShare}|${all}|${dawn.on ? dawn.front : 0}|${dawn.over}`;
   if (key === _themeKey) return;
   _themeKey = key;
   _themeShares = { d: 1 - irid - wl, l: wl, i: irid };
@@ -3517,10 +3450,7 @@ function applySceneTheme(th, zone) {
   if (_lightFog) { _lightFog.material.uniforms.uOpacity.value = 0.9 * lightAt(0.1) * (1 - irid); _lightFog.visible = wl > 0; }
   if (_reedEffect) {
     // The glass's own shading reads as stripes on a pale room: much less of it.
-    const R = _reedEffect.uniforms;
-    R.get('matteStrength').value = reededParams.matteStrength * _themeMix(1, 0.2);
-    R.get('spec').value = reededParams.spec * _themeMix(1, 0.5);
-    R.get('disp').value = reededParams.disp * (1 + (IRID_SCENE.glassDisp - 1) * all * (1 - dawnShare));
+    setGlassShading(_reedEffect, _themeMix(1, 0.2), _themeMix(1, 0.5));
   }
   updateGrain(grainEffect, { opacity: (IS_TOUCH_DEVICE && isPhoneWidth() ? 0.03 : 0.06) * _themeMix(1, 0.55) });
   if (_bgGrad) {
@@ -3532,7 +3462,7 @@ function applySceneTheme(th, zone) {
   updateSaturationForScroll(0);
   brightnessContrastEffect.brightness = _themeMix(-0.07, 0);
   brightnessContrastEffect.contrast = _themeMix(0.07, 0);
-  bloomEffect.intensity = _themeMix(BLOOM, BLOOM, iridBloom());
+  bloomEffect.intensity = BLOOM + (IRID_BLOOM - BLOOM) * eyeShare; // (only the eyes bloom)
   headLook.uTheme.value = light;
   blackMaterial.color.copy(THEME.blackDark).lerp(THEME.blackLight, lightAt(0.2) * (1 - irid));
   for (const m of eyeMeshes) {
@@ -3693,6 +3623,17 @@ function _monitorRenderOcclusion() {
 }
 _monitorRenderOcclusion();
 
+// How far the wind moves on in a frame: the time since the last one, unless the picture was held up (a shader being
+// built, a busy page, a tab come back to). Then it goes on by a usual frame from where it was: given the whole gap,
+// the hair jumped to another place in the clip, which looked like the wind starting over.
+const STALL = 3; // a gap this many times the usual frame is a hold-up
+let _usualFrame = 1 / 60;
+function windStep(delta) {
+  const step = delta > STALL * _usualFrame ? _usualFrame : delta;
+  _usualFrame += (Math.min(delta, 0.1) - _usualFrame) * 0.1; // (a device that has slowed down is caught up with in a few frames)
+  return step;
+}
+
 const _rtSize = new THREE.Vector2();
 function animate() {
     // Skip rendering if paused for performance
@@ -3713,6 +3654,7 @@ function animate() {
   perfAdaptiveUpdate(delta);
     
     // Update wind animation with scroll-based speed reduction
+    const windDelta = windStep(delta);
     if (mixer) {
       // Gradually reduce wind speed from section 2 through section 3
       let windSpeedMultiplier = 1.0; // Default full speed
@@ -3726,21 +3668,26 @@ function animate() {
       const effectiveWindSpeed = WIND_BASE_TS * windSpeedMultiplier;
 
       mixer.timeScale = effectiveWindSpeed;
-      mixer.update(delta);   // breathing and wind
+      mixer.update(windDelta);
     }
     
     // Eye lasers (experiment): returns how much the eyes should brighten while they fire.
     const laserBoost = eyeLasers.update(delta);
 
+    updateEyeSwap(delta);
     // Expressions (no blinks while the lasers fire), and the nostrils with the breath once breathing has begun.
     if (faceRig.on) faceRig.update(delta); // (the face and the eyes are the rig's)
     else if (headExpressions) {
-      headExpressions.breathe(_breathPhase, allowBreathing && !_reduceMotionMQ?.matches ? _chinGain : 0);
+      headExpressions.breathe(allowBreathing ? idleLife.out.breath.inhale : 0);
       driveExpressions(delta, laserBoost);
-      headExpressions.update(delta, { eyesBusy: laserBoost > 0.02 });
+      headExpressions.update(delta, { eyesBusy: laserBoost > 0.02 || betweenOneAndTwo(), gaze: eyeLook ? eyeLook.down : 0 });
     }
-    // The gaze: toward the cursor and ahead of the head while it follows the cursor, looking about otherwise.
-    if (eyeLook && !faceRig.on) eyeLook.update(delta, allowHeadLook && !IS_TOUCH_DEVICE ? _eyeCue : _EYES_IDLE, _themeShares.i);
+    // The gaze: toward the cursor and ahead of the head while it follows the cursor, with the head's own looks (idleLife.js).
+    if (eyeLook && !faceRig.on) {
+      const cue = allowHeadLook && !IS_TOUCH_DEVICE ? _eyeCue : _eyesAlone;
+      cue.blink = headExpressions ? headExpressions.blinkAmount : 0;
+      eyeLook.update(delta, cue, _themeShares.i);
+    }
 
     // Update eye intensity with scroll-based reduction
     if (eyeMeshes.length > 0) {
@@ -3749,7 +3696,7 @@ function animate() {
       const finalSectionProgress = Math.max(0, (currentScrollProgress - 0.5) * 2.0); // 0-1 in final section only
       const eyeIntensityMultiplier = 1.0 - (finalSectionProgress * 0.3 * (1 - _faceClear));
       // The glow swells a little with each breath (in with the inhale), once breathing has begun.
-      const breathGlow = allowBreathing && !_reduceMotionMQ?.matches ? 1 + 0.05 * Math.sin(_breathPhase) * _chinGain : 1;
+      const breathGlow = allowBreathing && !_reduceMotionMQ?.matches ? 1 + 0.1 * idleLife.out.breath.shoulders : 1;
       _eyeGlow.value = breathGlow * (1 + 1.6 * laserBoost);
       const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * _eyeGlow.value * _themeMix(1, THEME.eyeGlow);
       
@@ -3788,11 +3735,13 @@ function animate() {
     iridUniforms.uIridTime.value += delta + IRID_SCENE.scrollFlow * moved;
     renderer.getDrawingBufferSize(iridUniforms.uIridRes.value);
     if (_reedEffect) {
-      // The room's reeds are the glass's own (the same width, from the same middle), in screen heights.
+      // The room's reeds, while the glass rests, are the glass's own (the same width, from the same middle), in screen
+      // heights.
       const R = _reedEffect.uniforms, res = R.get('resolution').value;
-      iridUniforms.uIridReed.value = Math.max(4, R.get('fluteWidthPx').value * R.get('uFluteScale').value) / Math.max(1, res.y);
+      iridUniforms.uIridReed.value = _reedPass.enabled ? 0 : Math.max(4, R.get('fluteWidthPx').value * R.get('uFluteScale').value) / Math.max(1, res.y);
     }
     applySceneTheme(th, zone);
+    setGlassSun(_reedEffect, !zone.none);
     if (iridUniforms.uIridOn.value > 0) {
       // The light the metal catches: toward the cursor (desktop, while it moves), else on a slow orbit, both above
       // the eyes: lower, it stood on the nose.
@@ -3862,7 +3811,7 @@ function animate() {
   // Behind copy, the scene racks out of focus and its tones settle (index.js sets the target per section).
   const _calm = stepSceneCalm(delta);
   setSceneCalm(_calm, _bottomBlurEffect, _reedEffect);
-  updateEmbers(delta, _calm);
+  updateEmbers(windDelta, _calm); // (they ride the wind)
   // Not calmed: the bottom blur over its band only; calmed (the whole picture out of focus), the full pass.
   {
     const band = _calm < 0.0005;
@@ -3870,7 +3819,10 @@ function animate() {
     // before the first calmed section rather than on arriving there.
     animate._frames = (animate._frames || 0) + 1;
     if (_bottomBlurPass) _bottomBlurPass.enabled = !band || animate._frames <= 3;
-    if (_bottomBandPass) _bottomBandPass.enabled = band;
+    // (Not on the red: against a bright wall the soft foot of the bust was a black smudge, so it stands sharp.)
+    const foot = 1 - _themeShares.i;
+    setBottomBlurLevels(foot, _bottomBlurEffect, _bottomBandPass);
+    if (_bottomBandPass) _bottomBandPass.enabled = band && foot > 0.002;
   }
   // Phones: a light settling of the tones. Phones and portrait tablets (layout.js WHOLE_GLASS): no split in the glass.
   // Desktop: the focus pull alone, with no darkening.
@@ -3934,6 +3886,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
 // Delay helper retained for a couple of non-visual holds
 function delay(ms){ return new Promise(res=>setTimeout(res, ms)); }
 
+const INTRO_BRUSH = 0.35; // the grooves' strength in the dark, before the eyes open
 async function startStartupSequence(){
   const tl = gsap.timeline();
   // Build blinds overlay for a curtain-style reveal (skipped for reduced motion)
@@ -4084,6 +4037,8 @@ async function startStartupSequence(){
     tl.to(hueSatEffect, { saturation: -0.25, duration: 0.4, ease: 'power1.out' }, 'eyesOn');
   }
   for (const e of introEnv) tl.to(e.m, { envMapIntensity: e.to, duration: 0.4, ease: 'power1.out' }, 'eyesOn');
+  brushLevel.value = INTRO_BRUSH; // (the brushed metal's grooves come in after the lights: brushedMetal.js)
+  tl.to(brushLevel, { value: 1, duration: 1.8, ease: 'power1.inOut' }, 'eyesOn');
   // Bring in background red glows smoothly at the same moment
   tl.call(() => {
     try {
@@ -4261,7 +4216,6 @@ function showSceneThemeSwitch() {
   if (_themeSwitchShown) return;
   _themeSwitchShown = true;
   sceneTheme.show(); // the modes' temporary switch
-  if (EYE_SWITCH) import('./eyeSwitch.js').then((m) => m.createEyeSwitch(), (e) => console.warn('The eye switch did not load', e));
   if (FACE_RIG && _faceRigHost) {
     import('./faceRigEditor.js').then((m) => m.createFaceRigEditor(faceRig, _faceRigHost), (e) => console.warn('The face rig did not load', e));
   }
@@ -4270,10 +4224,7 @@ function showSceneThemeSwitch() {
 // Breathing (and the body's follow-through) begins once; a second call leaves it running.
 function startBreathing() {
   if (allowBreathing) return;
-  _shoulderStartMs = Date.now();
-  _chinBreathActive = false;
-  _chinGain = 0;
-  _chinStartMs = null;
+  _breathClockMs = Date.now();
   allowBreathing = true;
 }
 

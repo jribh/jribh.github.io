@@ -15,10 +15,13 @@
 // glass and the sparks stay). It stays where it is left, but the front holds on to it like a magnet (ORBIT.snap); a
 // double click beside the face, or "Front view", brings it back. The wheel zooms.
 //
+// "Examples" are ready-made expressions (faceRig.json's presets) to start from, and "Strength" makes whatever the face
+// shows more or less of itself.
+//
 // Expressions are kept in this browser (localStorage), each with its timing. "Copy all" puts them on the clipboard as
-// JSON: { name: { in, hold, out, pose } }, the pose as faceRig.js's values, so a look on the site can play the same.
+// JSON: { name: { rig, in, hold, out, pose } }, the pose as faceRig.js's values, so a look on the site can play the same.
 import * as THREE from 'three';
-import { createFaceRig, CONTROLS, HEAD_DEG, IDS, axesOf, edgeOf, followers, fromShare, handleIds, handleOf, limit, otherSide, settle, setTo, share, zeroPose } from './faceRig.js';
+import { createFaceRig, CONTROLS, HEAD_DEG, IDS, PRESETS, axesOf, edgeOf, followers, fromOldRig, fromShare, handleIds, handleOf, limit, otherSide, settle, setTo, share, zeroPose } from './faceRig.js';
 import './faceRig.css';
 
 const STORE = 'face-rig:expressions';
@@ -103,6 +106,11 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
       ${[['in', 'In'], ['hold', 'Hold'], ['out', 'Out']].map(([k, l]) => `<label><span>${l} (s)</span><input type="number" min="0" max="5" step="0.05" value="${TIMES[k]}" data-time="${k}"></label>`).join('')}
       <button type="button" class="face-rig__btn" data-play>Play</button>
     </div>
+    <label class="face-rig__strength"><span>Strength</span><input type="range" min="0" max="150" step="1" value="100" data-strength><output>100%</output></label>
+    <details class="face-rig__examples" open>
+      <summary>Examples</summary>
+      <div>${Object.keys(PRESETS).map((n) => `<button type="button" class="face-rig__btn" data-example="${n}">${n}</button>`).join('')}</div>
+    </details>
     <form class="face-rig__row face-rig__save">
       <input type="text" data-name placeholder="Name this expression" maxlength="40" autocomplete="off" aria-label="Expression's name">
       <button type="submit" class="face-rig__btn face-rig__btn--main">Save</button>
@@ -128,9 +136,40 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     rig.play(times(), () => layer.classList.remove('is-playing'));
   }
 
+  // ---- ready-made expressions, and how strongly the face shows the one it has
+  $('.face-rig__examples').addEventListener('click', (e) => {
+    const name = e.target.dataset?.example;
+    if (!name || rig.playing) return;
+    keep();
+    pose = { ...zeroPose(), ...PRESETS[name] };
+    nameInput.value = '';
+    show();
+  });
+  const strength = $('[data-strength]'), strengthOut = $('.face-rig__strength output');
+  let full = pose, scaled = pose; // the pose at 100%, and what the slider last made of it
+  strength.addEventListener('input', () => {
+    if (rig.playing) return;
+    const to = strength.value;
+    followStrength();
+    if (pose === full) keep(); // (one step back for the whole drag)
+    const k = to / 100;
+    scaled = pose = k === 1 ? full : Object.fromEntries(Object.entries(full).map(([id, v]) => [id, v.map((x) => x * k)]));
+    strength.value = to; strengthOut.textContent = to + '%';
+    show();
+  });
+  function followStrength() { // a pose from anywhere else is the new 100%
+    if (pose === scaled) return;
+    full = scaled = pose;
+    strength.value = 100; strengthOut.textContent = '100%';
+  }
+
   // ---- kept expressions
+  const RIG = 2; // the rig's version, kept with each: older ones are brought into today's units (fromOldRig)
   let saved = [];
-  try { const kept = JSON.parse(localStorage.getItem(STORE)); if (Array.isArray(kept)) saved = kept; } catch { /* none, or unreadable */ }
+  try {
+    const kept = JSON.parse(localStorage.getItem(STORE));
+    if (Array.isArray(kept)) saved = kept.map((s) => (s.rig === RIG ? s : { ...s, rig: RIG, pose: fromOldRig(s.pose) }));
+  } catch { /* none, or unreadable */ }
   function store() {
     try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { note('Not kept after a reload'); }
     drawList();
@@ -141,7 +180,7 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
     e.preventDefault();
     let name = nameInput.value.trim();
     if (!name) { let n = saved.length + 1; do name = 'Expression ' + n++; while (saved.some((s) => s.name === name)); }
-    const entry = { name, ...times(), pose: compact(pose) };
+    const entry = { name, rig: RIG, ...times(), pose: compact(pose) };
     const i = saved.findIndex((s) => s.name === name); // (the same name again: that one is changed)
     if (i < 0) saved.push(entry); else saved[i] = entry;
     nameInput.value = name;
@@ -520,6 +559,7 @@ export function createFaceRigEditor(state, { model, clips, camera, scene, takeFa
   state.update = (dt) => {
     if (!state.on) return;
     dt = clamp(dt || 0, 0, 0.05);
+    followStrength();
     if (drag) follow(); // (each frame, not only as the pointer moves: the body still follows the head a little)
     const moving = rig.update(dt);
     Object.assign(state.view, rig.headTurn); // (main.js takes the head there on its own spring)

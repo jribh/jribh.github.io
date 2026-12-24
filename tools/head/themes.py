@@ -39,6 +39,9 @@ How a theme bakes (blender_head/textures/<name>/<Object>.png, for Face, Hair, Sw
 - The mouth's cavity (headlib.MOUTH_PATCH): enclosed behind the lips, it bakes near black, which shows as a hole
   when the lips part on a pale head. After the bake it is painted the collection's bake_mouth_colour, a shade
   darker than the theme's deepest shadows (lighter toward the corners). `mouth` repaints it without a rebake.
+- The skin under the brow plates: overhung, it bakes near black, and a frown slides the plates off some of it. Faces
+  there that no view of the resting head meets are painted from the ones around them. `covered` does it without a
+  rebake, in the dark theme's painted texture too.
 Eyes and Sweater_Black also give the site plain colours (the export reads them from the theme's materials).
 
 Rounded edges on the face, in the lighting (`bevel`; not applied at present): Face_material's bevel_radius (0.12 by
@@ -55,6 +58,7 @@ occlusion, and it lost the temples and the crease accents.)
 
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bake light [--samples 192] [--plain] [--out DIR]
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mouth light [#rrggbb]   (sets it, saves)
+    blender -b blender_head/head_v2.blend --python tools/head/themes.py -- covered light|dark
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- mask
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- bevel | unbevel   (saves the file)
     blender -b blender_head/head_v2.blend --python tools/head/themes.py -- show light   (saves the file so)
@@ -488,6 +492,7 @@ def bake(name, samples, plain=False, out_dir=None):
         save_png(col, a['cov'] | (edge & ~known), path)
         if obj == 'Face':
             paint_mouth(name, path)
+            paint_covered(name, path)
         unseen = a['cov'] & (a['w'] < 0.1)
         print('baked %s %s%s: %d frames, %d samples (%s); %.1f%% of its texels never seen (unshadowed light) -> %s' % (
             name, obj, ' (plain)' if plain else '', len(frames), samples, s.gpu or 'CPU',
@@ -508,6 +513,58 @@ def paint_mouth(name, path=None, colour=None):
     path = path or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name, 'Face.png')
     n = headlib.paint_mouth(path, colour)
     print('mouth %s: %d texels in %s -> %s' % (name, n, colour, path))
+
+
+def paint_covered(name, path=None):
+    """The skin under the brow plates' edges, in a theme's face texture (see the top): painted from what is around it."""
+    import math
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    ob = bpy.data.objects['Face']; me = ob.data; me.calc_loop_triangles()
+    co = [ob.matrix_world @ v.co for v in me.vertices]; tris = [tuple(t.vertices) for t in me.loop_triangles]
+    tree = BVHTree.FromPolygons(co, tris)
+    views = [Vector((math.sin(y) * math.cos(p), -math.cos(y) * math.cos(p), math.sin(p)))
+             for y in map(math.radians, (-25, -12, 0, 12, 25)) for p in map(math.radians, (-12, 0, 12))]
+    spots = ((.34, .33, .33), (.8, .1, .1), (.1, .8, .1), (.1, .1, .8), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45))
+    layer = me.uv_layers['UVMap'].data
+    seen, covered = [], []
+    for t, vs in zip(me.loop_triangles, tris):
+        a, b, c = (co[v] for v in vs); m = (a + b + c) / 3
+        uv = [layer[l].uv for l in t.loops]
+        if not (abs(m.x + 0.476) < 4.5 and 21.2 < m.z < 23.9 and max(a.y, b.y, c.y) < -8.3):
+            seen.append(uv); continue
+        n = (b - a).cross(c - a).normalized()
+        met = any(d.dot(n) > 0.02 and tree.ray_cast(p + d * 0.004, d)[0] is None
+                  for p in (a * s[0] + b * s[1] + c * s[2] for s in spots) for d in views)
+        (seen if met else covered).append(uv)
+    path = path or os.path.join(os.path.dirname(bpy.data.filepath), 'textures', name, 'Face.png')
+    img = bpy.data.images.load(path, check_existing=False)
+    try:
+        w, h = img.size
+        px = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(px); px = px.reshape(h, w, 4)
+
+        def fill(uvs, reach):
+            out = np.zeros((h, w), bool)
+            for uv in uvs:
+                p = np.array([(q.x * w - 0.5, q.y * h - 0.5) for q in uv])
+                lo = np.maximum(np.floor(p.min(0) - 1).astype(int), 0); hi = np.ceil(p.max(0) + 2).astype(int)
+                x, y = np.meshgrid(np.arange(lo[0], min(hi[0], w)), np.arange(lo[1], min(hi[1], h)))
+                turn = np.cross(p[1] - p[0], p[2] - p[0]); ok = np.ones(x.shape, bool)
+                if abs(turn) < 1e-9: continue
+                for k in range(3):
+                    e = p[(k + 1) % 3] - p[k]
+                    ok &= (e[0] * (y - p[k][1]) - e[1] * (x - p[k][0])) * np.sign(turn) >= -reach * np.linalg.norm(e)
+                out[lo[1]:lo[1] + x.shape[0], lo[0]:lo[0] + x.shape[1]] |= ok
+            return out
+        hide = fill(covered, 1.0) & ~fill(seen, 0.0)
+        known = (px[..., 3] > 0.5) & ~hide
+        before = px[hide][:, :3].mean()
+        col, edge = headlib.grow(px[..., :3], known, 2)
+        px[hide, :3] = np.clip(headlib.fill_unknown(col, edge)[hide], 0, 1)
+        img.pixels.foreach_set(px.ravel()); img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+        print('covered %s: %d faces, %d texels, %.2f -> %.2f -> %s' % (name, len(covered), hide.sum(), before, px[hide][:, :3].mean(), path))
+    finally:
+        bpy.data.images.remove(img)
 
 
 def rebuild_mask(passes=1, mirror_x=-0.48):
@@ -681,6 +738,8 @@ if __name__ == '__main__' and '--' in sys.argv:
              out_dir=os.path.abspath(args[args.index('--out') + 1]) if '--out' in args else None)
     elif cmd == 'mouth':
         paint_mouth(args[1].lower(), colour=args[2] if len(args) > 2 and args[2].startswith('#') else None)
+    elif cmd == 'covered':
+        paint_covered(args[1].lower())
     elif cmd == 'mask':
         rebuild_mask()
     elif cmd == 'bevel':
@@ -690,4 +749,4 @@ if __name__ == '__main__' and '--' in sys.argv:
         remove_bevel()
         bpy.ops.wm.save_mainfile()
     else:
-        raise SystemExit('commands: show NAME, bake NAME, mouth NAME [#rrggbb], mask, bevel, unbevel')
+        raise SystemExit('commands: show NAME, bake NAME, mouth NAME [#rrggbb], covered NAME, mask, bevel, unbevel')

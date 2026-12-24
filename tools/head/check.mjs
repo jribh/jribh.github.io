@@ -5,17 +5,28 @@
 //
 // Budget (bytes): the whole file must stay under 2.0 MB so the site still loads on slow connections,
 // textures under 1.2 MB with no side over 2048 px, and no mesh may gain more than 5% vertices (what the GPU
-// skins each frame) or 60% triangles over the baseline. Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under 0.5 MB,
-// which needs the planned mesh cleanup (the shipped meshes alone are about 0.6 MB).
+// skins each frame) or 60% triangles over the baseline. (The desktop model grew once, on request, for smooth, rounded
+// edges: curves.py and fillet.py, face and hair by about a quarter, the small sweater to three times. The model for
+// touch devices has none of that.) Targets (warnings for now): 1.5 MB in all, and geometry, rig and animation under
+// 0.5 MB, which needs the planned mesh cleanup (the shipped meshes alone are about 0.6 MB).
+// The Wind clip must loop: start at 0 s and end where it starts (tools/head/export.py, close_loop).
 import fs from 'node:fs';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
 const BUDGET = { total: 2_000_000, totalTarget: 1_500_000, images: 1_200_000, imageSide: 2048, nonImage: 500_000 };
 // Names main.js looks up (three.js turns spaces into underscores).
 const REQUIRED_NODES = ['Chin', 'Neck', 'Head', 'Left shoulder', 'Right shoulder', 'Face', 'Hair', 'Sweater', 'Sweater_Black', 'Eyes', 'eyeAim.L', 'eyeAim.R'];
+// ... and the bones the face rig moves (src/faceRig.json; .L and .R where the model has them so).
+const FACE_RIG = JSON.parse(fs.readFileSync(new URL('../../src/faceRig.json', import.meta.url), 'utf8'));
+const RIG_BONES = [...new Set(Object.values(FACE_RIG.effects).flatMap((dirs) => Object.values(dirs)).flatMap((bones) => Object.keys(bones)))];
+// The face's bones before it was rigged afresh (migrations/26), which nothing on the site used but the expressions:
+// gone on purpose.
+const RETIRED = /^(nose|brow\.|lip\.|lid\.|forehead\.|temple\.|jaw\.|chin\.|cheek\.|blink\.|browLift\.|jawOpen$)/;
 const REQUIRED_CLIPS = ['Wind'];
 const FORBIDDEN_EXPR_TARGETS = ['Chin', 'Neck', 'Head']; // main.js drives these every frame
 const LIMITS = { verts: 1.05, tris: 1.6 }; // per mesh, against the baseline
 const SLACK = { verts: 160, tris: 160 };   // ... or this many more, whichever is greater (half a percent of the whole head)
+const LOOP_SEAM = 0.004; // the most a looping clip's last key may differ from its first (0.004 of a quaternion is half a degree)
 const EXPORTER_NODES = ['neutral_bone']; // the glTF exporter's stand-in joint for unweighted vertices
 
 function readGlb(path) {
@@ -25,6 +36,37 @@ function readGlb(path) {
   const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
   const binStart = 20 + jsonLen + 8;
   return { size: buf.length, json, bin: buf.subarray(binStart) };
+}
+
+/** A clip's largest difference between the first and last keys of any channel, and when its first key is. */
+function loopSeam(path, clipName) {
+  const { json: g, bin } = readGlb(path);
+  const clip = (g.animations || []).find((a) => a.name === clipName);
+  if (!clip) return null;
+  const views = {};
+  const view = (i) => {
+    if (views[i]) return views[i];
+    const v = g.bufferViews[i], c = v.extensions?.EXT_meshopt_compression;
+    if (!c) return (views[i] = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength));
+    const out = new Uint8Array(c.count * c.byteStride);
+    MeshoptDecoder.decodeGltfBuffer(out, c.count, c.byteStride, bin.subarray(c.byteOffset || 0, (c.byteOffset || 0) + c.byteLength), c.mode, c.filter);
+    return (views[i] = Buffer.from(out.buffer));
+  };
+  const key = (a, k) => {
+    const n = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type];
+    const [size, read, unit] = { 5126: [4, 'readFloatLE', 1], 5122: [2, 'readInt16LE', 32767] }[a.componentType];
+    const stride = g.bufferViews[a.bufferView].byteStride || size * n;
+    return Array.from({ length: n }, (_, c) => view(a.bufferView)[read]((a.byteOffset || 0) + k * stride + c * size) / (a.normalized ? unit : 1));
+  };
+  let seam = 0, start = Infinity;
+  for (const s of clip.samplers) {
+    const out = g.accessors[s.output];
+    const a = key(out, 0), b = key(out, out.count - 1);
+    const apart = (sign) => Math.hypot(...a.map((x, i) => x - sign * b[i]));
+    seam = Math.max(seam, a.length === 4 ? Math.min(apart(1), apart(-1)) : apart(1)); // (q and -q are one rotation)
+    start = Math.min(start, g.accessors[s.input].min[0]);
+  }
+  return { seam, start };
 }
 
 function imageSize(bytes, mime) {
@@ -124,7 +166,15 @@ for (const im of cur.images) {
 
 // ---- names and clips the site needs
 for (const n of REQUIRED_NODES) if (!cur.names.has(n)) fail(`missing node "${n}"`);
+for (const b of RIG_BONES) if (!cur.names.has(b) && !(cur.names.has(b + '.L') && cur.names.has(b + '.R'))) fail(`missing face rig bone "${b}"`);
 for (const c of REQUIRED_CLIPS) if (!cur.clips[c]) fail(`missing clip "${c}"`);
+await MeshoptDecoder.ready;
+const wind = loopSeam(newPath, 'Wind');
+if (wind) {
+  console.log(`  clip Wind loops every ${cur.clips.Wind.duration.toFixed(2)} s; its ends differ by ${wind.seam.toFixed(4)}`);
+  if (wind.seam > LOOP_SEAM) fail(`clip "Wind" does not loop: its last key is ${wind.seam.toFixed(4)} from its first (at most ${LOOP_SEAM})`);
+  if (wind.start > 0.001) fail(`clip "Wind" starts at ${wind.start.toFixed(3)} s, not 0: the hair would stop for that long at each repeat`);
+}
 for (const [name, clip] of Object.entries(cur.clips)) {
   if (!name.startsWith('Expr_')) continue;
   const bad = clip.channels.filter((c) => FORBIDDEN_EXPR_TARGETS.includes(c.node));
@@ -152,7 +202,7 @@ if (base) {
   // clip relies on may not.
   const usedOutsideExpr = new Set(Object.entries(base.clips).filter(([n]) => !n.startsWith('Expr_')).flatMap(([, c]) => c.channels.map((x) => x.node)));
   const exprOnly = new Set(Object.entries(base.clips).filter(([n]) => n.startsWith('Expr_')).flatMap(([, c]) => c.channels.map((x) => x.node)));
-  const okGone = removed.filter((n) => EXPORTER_NODES.includes(n) || (exprOnly.has(n) && !usedOutsideExpr.has(n) && !REQUIRED_NODES.includes(n)));
+  const okGone = removed.filter((n) => EXPORTER_NODES.includes(n) || RETIRED.test(n) || (exprOnly.has(n) && !usedOutsideExpr.has(n) && !REQUIRED_NODES.includes(n)));
   const badGone = removed.filter((n) => !okGone.includes(n));
   if (okGone.length) warn(`removed (expression bones or the exporter's stand-in): ${okGone.join(', ')}`);
   if (badGone.length) fail(`nodes removed: ${badGone.join(', ')}`);
@@ -185,4 +235,4 @@ if (base) {
 for (const w of warns) console.log(`WARN ${w}`);
 for (const f of fails) console.log(`FAIL ${f}`);
 console.log(fails.length ? `${fails.length} failure(s)` : 'ok');
-process.exit(fails.length ? 1 : 0);
+process.exitCode = fails.length ? 1 : 0; // (process.exit() cut the decoder off in its own shutdown: Node aborted)

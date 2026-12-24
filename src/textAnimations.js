@@ -58,7 +58,7 @@ class TextAnimations {
       const buttons = section3.querySelector('.enterprise-buttons');
       const rightColumn = section3.querySelector('.enterprise-right');
 
-      // 1. ENTERPRISE text - letter-by-letter fade like EYE CANDY
+      // 1. DESIGNER text - letter-by-letter fade like EYE CANDY
       if (enterpriseHeading) {
         this.createAnimation(enterpriseHeading, {
           start: 'top 70%', // Decrease to trigger further up in the viewport
@@ -67,7 +67,7 @@ class TextAnimations {
         });
       }
 
-      // 2. "And then some." - letter-by-letter animation like EYE CANDY (desktop), simple fade on mobile
+      // 2. "By trade." - letter-by-letter animation like EYE CANDY (desktop), simple fade on mobile
       if (subtitleHeading) {
         const isSmallScreen = window.innerWidth < 1024;
         if (isSmallScreen) {
@@ -77,14 +77,14 @@ class TextAnimations {
             subtitleHeading._initSet = true;
           }
           this.createScrollTriggerAnimation(subtitleHeading, {
-            start: 'top 60%', // Slightly higher trigger than ENTERPRISE
+            start: 'top 60%', // Slightly higher trigger than DESIGNER
             duration: 1,
             ease: 'expo.out',
           });
         } else {
           // On larger screens, use character-by-character animation
           this.createAnimation(subtitleHeading, {
-            start: 'top 60%', // Slightly higher trigger than ENTERPRISE
+            start: 'top 60%', // Slightly higher trigger than DESIGNER
             duration: 0.4,
             stagger: 0.02,
           });
@@ -94,7 +94,7 @@ class TextAnimations {
       // 3. CTAs - animate based on scroll trigger (only on downward scroll)
       if (buttons) {
         this.createScrollTriggerAnimationDownOnly(buttons, {
-          start: 'top 70%', // Trigger after "And then some"
+          start: 'top 70%', // Trigger after "By trade."
           duration: 1,
           ease: 'expo.out',
         });
@@ -188,7 +188,7 @@ class TextAnimations {
       const contactForm = section6.querySelector('.contact-form');
       const contactFooter = section6.querySelector('.contact-footer');
 
-      // LET'S TALK text - letter-by-letter animation like ENTERPRISE
+      // LET'S TALK text - letter-by-letter animation like DESIGNER
       if (letsTalkHeading) {
         this.createAnimation(letsTalkHeading, {
           start: 'top 88%', // Early: the heading arrives as the head turns for contact (main.js)

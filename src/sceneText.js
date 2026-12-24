@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR } from './effects/OverlayEffects.js';
-import { iridUniforms, IRID_LIGHT_GLSL } from './iridescence.js';
+import { iridUniforms } from './iridescence.js';
 
 // Where the text stands in depth (the camera is at z 200, the background plane at z -80): behind the head and all its
 // hair, in front of the room. The glass hair sees the words through a layer of their own (LAYER_SCALE of the
@@ -79,9 +79,7 @@ const frag = /* glsl */`
   uniform float uLightLift;      // the light's height above the page, CSS px
   uniform float uLayer;          // 1: drawing the layer the glass hair sees (nothing covers the words, no bevel)
   uniform float uSmall;          // 1: small type (the tagline)
-  uniform float uSilver;         // 1: silver letters (section 2's iridescent light), 0: the page's own colours
-  uniform float uIridTime;
-  ${IRID_LIGHT_GLSL}
+  uniform float uWhite;         // 1: the red room's warm white, 0: the page's own colours
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -95,7 +93,9 @@ const frag = /* glsl */`
   vec4 textSample(vec2 tuv, out float rPx) {
     float t = 1.0 - smoothstep(uBlurTo, uBlurFrom, vYTop);
     rPx = uBlurMaxPx * pow(t, 1.6);
-    vec4 sharp = texture2D(map, tuv) * inside(tuv);
+    // Level 0, never the mips: they lag the drawing while the words build (see update()), and the half-size layer the glass
+    // hair sees would read level 1, so the words were missing in the hair until the page had all but come to rest.
+    vec4 sharp = TEXT_TEX_LOD(map, tuv, 0.0) * inside(tuv);
     vec4 result = sharp;
     // Below a pixel or so of blur the sharp image is used, handing over to the blurred one smoothly: a hard
     // switch from one to the other showed as a thin line across the words.
@@ -146,22 +146,10 @@ const frag = /* glsl */`
     if (i == 3) return vec2(-D, D); if (i == 4) return vec2(-1.0, 0.0); if (i == 5) return vec2(-D, -D);
     if (i == 6) return vec2(0.0, -1.0); return vec2(D, -D);
   }
-  // Foil letters: the colours of the lights round the head in their order, aqua, blue, violet, rose and a little coral,
-  // left to right and leaning within each letter, so a letter is never one colour; they drift a little with the moving
-  // light and the time. Kept at a middle brightness, so the head in front of them leads. A cool sheen crosses them slowly,
-  // and light is caught in their rounded edges (bevelShade). Flat type (EYE CANDY) has no edges to catch it: it is paler.
-  // (Tried before: a chrome horizon across them, light above and dark below, and bright silver, which both pulled the eye
-  // off the head; dark steel, which looked plain grey.)
-  vec3 silverLetters(vec2 tuv) {
-    float s = vScreen.x + 0.34 * (tuv.y - 0.5) + 0.10 * uIridLight.x + 0.05 * sin(0.23 * uIridTime)
-      + 0.07 * sin(11.0 * vScreen.x - 3.0 * tuv.y + 0.4 * uIridTime) + 0.2 * uIridShift;
-    vec3 c = mix(vec3(0.08, 0.82, 0.82), vec3(0.12, 0.70, 1.00), smoothstep(-0.15, 0.08, s));
-    c = mix(mix(c, vec3(0.18, 0.46, 1.00), smoothstep(0.08, 0.32, s)), vec3(0.56, 0.32, 1.00), smoothstep(0.30, 0.55, s));
-    c = mix(mix(c, vec3(1.00, 0.32, 0.70), smoothstep(0.55, 0.78, s)), vec3(1.00, 0.54, 0.50), smoothstep(0.84, 1.10, s));
-    c *= (uBevel > 0.0 ? 0.62 : 0.85) * (0.86 + 0.28 * tuv.y);
-    float w = fract(1.15 * vScreen.x + 0.16 * tuv.y - 0.6 * uIridLight.x + 0.02 * uIridTime + 0.4 * uIridShift) - 0.5;
-    vec3 q = (w + 0.040 * vec3(1.0, 0.0, -1.0)) / 0.060;
-    return c + 0.26 * exp(-q * q) * (0.30 + c);
+  // On the red: one warm white, a little deeper toward the letters' feet, with the lamps' light caught in their rounded
+  // edges (bevelShade).
+  vec3 whiteLetters(vec2 tuv) {
+    return mix(vec3(0.96, 0.84, 0.76), vec3(1.00, 0.95, 0.90), smoothstep(0.0, 0.9, tuv.y));
   }
   vec3 bevelShade(vec2 tuv, vec3 c, float amount) {
     vec2 px = uBevel / uTexSize; // the bevel's width, in uv
@@ -187,11 +175,7 @@ const frag = /* glsl */`
     float diffuse = dot(n, L) - L.z; // brighter or darker than the flat face
     float shine = pow(max(dot(n, normalize(L + vec3(0.0, 0.0, 1.0))), 0.0), 18.0) * slope;
     c *= 1.0 + diffuse * 0.9 * amount;
-    c += shine * amount * 2.0 * mix(mix(c, vec3(1.0), 0.65), 0.35 + 0.9 * iridArc(0.2 + 0.8 * m), 0.5 * uSilver);
-    if (uSilver > 0.001) { // the light in the steel's edges: the sweater's colours, blue to the left, then violet, then rose
-      float lit = 0.22 + 0.78 * max(dot(normalize(n.xy + 1e-5), normalize(L.xy + 1e-5)), 0.0);
-      c += uSilver * amount * m * lit * mix(mix(vec3(0.30, 0.66, 1.0), vec3(0.66, 0.50, 1.0), smoothstep(0.05, 0.5, vScreen.x)), vec3(1.0, 0.42, 0.66), smoothstep(0.5, 0.95, vScreen.x));
-    }
+    c += shine * amount * 2.0 * mix(c, vec3(1.0), 0.65);
     return c;
   }
   void main() {
@@ -201,9 +185,10 @@ const frag = /* glsl */`
     if (t.a < 0.004) discard;
     float a = t.a * uOpacity * (uLayer > 0.5 ? 1.0 : 1.0 - covered());
     if (a < 0.004) discard;
+    a = mix(a, min(1.0, a * 1.7), uSmall * uWhite); // (the tagline's grey is too faint on red)
     // Light mode (main.js): the white words in a dark ink, their greys a little lighter than it.
     vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), uInk);
-    if (uSilver > 0.001) c = mix(c, mix(silverLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), uSilver);
+    if (uWhite > 0.001) c = mix(c, mix(whiteLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), uWhite);
     // The chamfer fades as the words blur away, and softens on light mode's ink.
     float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * uInk);
     if (uLayer < 0.5 && uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
@@ -379,8 +364,7 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     uLightPos: { value: new THREE.Vector2(LIGHT_REST.x, LIGHT_REST.y) }, uViewPx: { value: new THREE.Vector2(1, 1) },
     uLightLift: { value: 300 }, uBevelDepth: { value: BEVEL_DEPTH },
     uLayer: { value: 0 },
-    uSilver: { value: 0 },
-    uIridTime: iridUniforms.uIridTime, uIridShift: iridUniforms.uIridShift, uIridLight: iridUniforms.uIridLight,
+    uWhite: { value: 0 },
   };
   const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
@@ -626,8 +610,8 @@ export function createSceneText({ camera, renderer, getDepthTarget }) {
     shared.uTextDist.value = camera.position.z - z;
   }
 
-  /** How the words look (main.js): silver 0..1 (else the page's own colours), ink 0..1 (a light room's dark ink). */
-  function setLook({ ink = 0, silver = 0 }) { shared.uInk.value = ink; shared.uSilver.value = silver; }
+  /** How the words look (main.js): white 0..1, section 2's red room (else the page's own colours), ink 0..1 (a light room's dark ink). */
+  function setLook({ ink = 0, white = 0 }) { shared.uInk.value = ink; shared.uWhite.value = white; }
 
   return {
     pass, setEnabled, update, setDepth, prewarm, setLook,

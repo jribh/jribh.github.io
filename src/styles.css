@@ -1697,6 +1697,13 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     display: inline-block;
 }
 
+/* Room inside that clip for the tail of the "y" and the foot of the "B" in "By trade."; the margins take it back,
+   so nothing around it moves. */
+.content-section[data-section="3"] .heading-h3-regular {
+    padding: 0 0 0.16em 0.06em;
+    margin: 0 0 -0.16em -0.06em;
+}
+
 /* Character wrapping for Section 3 headings */
 .content-section[data-section="3"] .heading-h2 .char,
 .content-section[data-section="3"] .heading-h3-regular .char {
@@ -4254,7 +4261,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 
 /* ---------- 2026-12 round 5 ---------- */
 
-/* CASE STUDIES / EXPLORATORY: a step heavier, in ENTERPRISE's flat red (no gradient). */
+/* CASE STUDIES / EXPLORATORY: a step heavier, in DESIGNER's flat red (no gradient). */
 .work-heading__title {
     font-weight: 600;
     background: none;
@@ -4438,7 +4445,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 
 /* ---------- 2026-12 round 7 ---------- */
 
-/* ENTERPRISE (About): 100 lighter. Anton has one weight, so it is set in Antonio, where 700 matches Anton. */
+/* DESIGNER (About): 100 lighter. Anton has one weight, so it is set in Antonio, where 700 matches Anton. */
 .enterprise-headings .heading-h2 {
     font-family: 'Antonio', 'Anton', sans-serif;
     font-weight: 600;
@@ -4839,6 +4846,15 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
 .theme-switch__option--iridescent:hover { color: #d9c9ff; }
 .theme-switch__option.is-loading .theme-switch__glyph { animation: themeSwitchWait 0.8s ease-in-out infinite alternate; }
 @keyframes themeSwitchWait { from { opacity: 0.35; } to { opacity: 1; } }
+/* Section 2's red room (sceneTheme.js, scene-red): the strip's red dot would vanish on it, and the faint greys nearly. */
+html.scene-red .site-rail__item.is-active .site-rail__dot { background: #fff; }
+html.scene-red .site-rail__dot { background: rgb(255 255 255 / 0.72); }
+html.scene-red .site-rail__label { color: rgb(255 255 255 / 0.85); }
+html.scene-red .performance-hud__label,
+html.scene-red .performance-hud__details { color: rgb(255 255 255 / 0.85); }
+html.scene-red .theme-switch__option { opacity: 0.7; }
+html.scene-red .theme-switch__option.is-active,
+html.scene-red .theme-switch__option:hover { opacity: 1; color: #fff; }
 body.project-overlay-open .theme-switch { display: none; }
 @media (width <= 1440px) { .theme-switch { --theme-glyph: 1.4em; --theme-inset: 3em; } }
 @media (width <= 1280px) { .theme-switch { --theme-inset: 2.5em; } }
@@ -4892,7 +4908,7 @@ html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
     --text-primary: #161618;
     --text-secondary: rgb(22 22 24 / 0.6);
     --text-tertiary: rgb(22 22 24 / 0.36);
-    --primary-lightest: #5C2219; /* "And then some.", the craft lines: a deep oxblood */
+    --primary-lightest: #5C2219; /* "By trade.", the craft lines: a deep oxblood */
     --primary-main: var(--light-accent); /* the headings (LET'S TALK) in brown, not orange */
     --primary-dark: var(--light-accent-deep);
     --primary-light: var(--primary-dark); /* small type needs the deeper brown: the links, "Down" */
