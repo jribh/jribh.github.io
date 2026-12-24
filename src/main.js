@@ -2666,7 +2666,6 @@ function handleScroll() {
   
   // Section 6: Move camera left and rotate model to face left
   updateSection6Effects(scrollY, L, vh);
-  updateCover(scrollY, L, vh);
   
   // Update current section for reference
   if (scrollY < section1End) {
@@ -2743,39 +2742,6 @@ function updateSection6Effects(scrollY, L, vh) {
 
   scene.position.x = SCENE_BASE_X + maxSceneDelta * s6Value;
   if (GLTFHead) GLTFHead.rotation.y = maxModelRotY * s6Value + _bodyYaw;
-}
-
-// Section 2 on phones and portrait tablets (layout.js COVER) is set like a magazine's cover: the words across the top, the
-// head in front of their feet. On a tall screen it stands there already. On a short one its hair would hide more than
-// their feet, so it sinks a little as they arrive, as far as there is room above the nav, and rises as they leave.
-const COVER_CROWN = 30.3, COVER_CHIN = 10.4; // the hair's top and the chin in the scene (world y)
-const COVER_OVER = 0.42;  // how much of the letters' height the hair may cover
-const COVER_CLEAR = 100;  // px left clear between the chin and the bottom of the screen: the nav
-const COVER_ZOOM = 0.95;  // the camera's zoom there (computeScrollTargetZoom)
-let coverValue = 0;       // how far it has sunk (world units), smoothed as s6Value is
-let coverLastMs = 0;
-
-function updateCover(scrollY, L, vh) {
-  let target = 0;
-  if (COVER.matches && L.wordsHeight > 0) {
-    const top = L.top[1];
-    const here = _smooth(top - 0.75 * vh, top - 0.1 * vh, scrollY) * (1 - _smooth(top + 0.1 * vh, top + 0.7 * vh, scrollY));
-    if (here > 0) {
-      const H = _lastCSSH || vh, perPx = (camera.top - camera.bottom) / COVER_ZOOM / H;
-      const onScreen = (y) => H / 2 - (y - (camera.top + camera.bottom) / 2) / perPx; // px from the top
-      const wanted = L.wordsFeet - COVER_OVER * L.wordsHeight - onScreen(COVER_CROWN);
-      const room = vh - COVER_CLEAR - onScreen(COVER_CHIN);
-      target = here * Math.max(0, Math.min(wanted, room)) * perPx;
-    }
-  }
-  const now = performance.now();
-  const dt = coverLastMs ? Math.min(0.05, (now - coverLastMs) / 1000) : 1 / 60;
-  coverLastMs = now;
-  if (target === coverValue) return;
-  coverValue += (target - coverValue) * (1 - Math.exp(-dt / S6_SMOOTH));
-  if (Math.abs(target - coverValue) < 1e-3) coverValue = target;
-  scene.position.y = -coverValue;
-  if (_bgGrad) _bgGrad.position.y = (camera.top + camera.bottom) / 2 - scene.position.y; // the room stays
 }
 
 // Use default scroll behavior - no snapping

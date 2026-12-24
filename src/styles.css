@@ -4650,15 +4650,17 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     width: 100%;
 }
 /* Portrait phones and tablets (layout.js COVER): section 2 as a magazine's cover. BEYOND PRETTY runs across the top in one
-   line, from margin to margin, and the head stands in front of its feet (main.js updateCover sinks it a little where
-   the screen is short). One over the other, or either side of the head, the head hid most of both words. The two
-   drawings side by side are 2.377 times as wide as they are tall, so the width sets their height, up to a share of
+   line, from margin to margin, and the head stands in front of its feet. The head stays where it is, so where
+   the screen is short the words stand higher (--cover-top: the hair's top is 35.4% down the screen, main.js
+   updateOrthoFrustum, and may cover 0.42 of the letters; 70px is the line above them). One over the other, or either side of
+   the head, the head hid most of both words. The two drawings side by side are 2.377 times as wide as they are tall, so the width sets their height, up to a share of
    the screen's. They start below the frosted band along the top (.screen-edge--top). */
 @media (width <= 1100px) and (orientation: portrait) {
     .content-section[data-section="2"] {
         --cover-side: 1em;
         --cover-gap: 0.9em;
-        --cover-top: calc(env(safe-area-inset-top, 0px) + 112px);
+        --cover-words: min((100vw - 2 * var(--cover-side) - var(--cover-gap)) / 2.377, 30svh);
+        --cover-top: clamp(44px, 35.4svh - 0.58 * var(--cover-words) - 70px, env(safe-area-inset-top, 0px) + 112px);
     }
     .content-section[data-section="2"] > .section-content {
         flex-direction: column;
@@ -4675,7 +4677,7 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     }
     .content-section[data-section="2"] .beyond-svg,
     .content-section[data-section="2"] .pretty-svg {
-        height: min((100vw - 2 * var(--cover-side) - var(--cover-gap)) / 2.377, 30svh);
+        height: var(--cover-words);
     }
 }
 /* A small phone on its side: either side of the head, as on wider screens. */

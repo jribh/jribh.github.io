@@ -11,7 +11,7 @@ const offsetTop = (node) => { let t = 0; for (let n = node; n; n = n.offsetParen
 // once on a resize: other scripts write styles every frame, and reading offsetTop after them made the browser lay
 // the page out again in the middle of each frame. The page's height only changes as images and fonts arrive,
 // which half a second covers.
-const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], cards: [], enterpriseRight: 0, catsBottom: NaN, talkTop: NaN, wordsFeet: 0, wordsHeight: 0 };
+const _layout = { at: -1e9, w: 0, h: 0, n: 0, top: [], height: [], pageTop: [], cards: [], enterpriseRight: 0, catsBottom: NaN, talkTop: NaN };
 export function pageLayout() {
   const now = performance.now();
   if (_layout.n && now - _layout.at < 500 && _layout.w === window.innerWidth && _layout.h === window.innerHeight) return _layout;
@@ -36,9 +36,6 @@ export function pageLayout() {
   _layout.catsBottom = cats ? offsetTop(cats) + cats.offsetHeight : NaN;
   const talk = document.querySelector('#contact .contact-heading-wrapper'); // LET'S TALK: updateSection6Effects
   _layout.talkTop = talk ? offsetTop(talk) : NaN;
-  const words = document.getElementById('beyond-pretty-container'); // BEYOND PRETTY: updateCover
-  _layout.wordsHeight = words ? words.offsetHeight : 0;
-  _layout.wordsFeet = words ? offsetTop(words) - _layout.pageTop[1] + _layout.wordsHeight : 0; // (below section 2's top)
   return _layout;
 }
 
