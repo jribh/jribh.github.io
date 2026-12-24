@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<!-- The resume behind the site's "Get my resume" button. After a change: node tools/resume/build.mjs -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jribh Shandilya | Lead Interaction Designer</title>
+<style>
+@font-face { font-family: Outfit; font-weight: 400; src: url(fonts/Outfit-400.woff2); }
+@font-face { font-family: Outfit; font-weight: 600; src: url(fonts/Outfit-600.woff2); }
+@font-face { font-family: Outfit; font-weight: 700; src: url(fonts/Outfit-700.woff2); }
+@font-face { font-family: Playfair; font-weight: 700; src: url(fonts/PlayfairDisplay-700.woff2); }
+
+@page { margin: 0; } /* 595 x 842pt, set in build.mjs */
+:root {
+    --ink: #212121; --contact: #666; --grey: #757575; --date: #8c8c8c; --dot: #ccc; --red: #FA5242;
+    /* The left column's rhythm: tighten or loosen these when its text changes. */
+    --role-to-list: 8.5pt; --bullet-gap: 9pt; --role-gap: 24.5pt; --company-gap: 32pt;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-print-color-adjust: exact; }
+body { position: relative; width: 595pt; height: 842pt; overflow: hidden; font: 400 11pt/14pt Outfit; color: var(--ink); background: #fff; }
+ul { list-style: none; }
+a { color: inherit; text-decoration: none; }
+
+.logo { position: absolute; left: 51pt; top: 40.5pt; width: 43.5pt; height: 38pt; }
+.name { position: absolute; left: 110pt; top: 31.6pt; font: 700 25pt/34pt Playfair; white-space: nowrap; }
+.title { position: absolute; left: 110pt; top: 68pt; font: 600 10pt/13pt Outfit; text-transform: uppercase; white-space: nowrap; }
+
+.contact { position: absolute; left: 367pt; top: 37pt; line-height: 20pt; letter-spacing: 0.2pt; color: var(--contact); }
+.contact li { display: flex; align-items: center; gap: 4pt; height: 20pt; }
+.contact svg { width: 10pt; height: 10pt; }
+.contact .site { font-weight: 700; color: var(--red); }
+
+.work { position: absolute; left: 48pt; top: 145.9pt; width: 284pt; }
+.work h2 { font: 700 16pt/20pt Outfit; }
+.work h3 { margin-top: 10pt; font: 700 12pt/16pt Outfit; }
+.work h2 span, .work h3 span { font-size: 11pt; font-weight: 400; color: var(--grey); }
+.work h2 span { margin-left: 1.2pt; }
+.work ul { margin-top: var(--role-to-list); }
+.whole { white-space: nowrap; }
+.work li { position: relative; }
+.work li + li { margin-top: var(--bullet-gap); }
+.work li::before { content: ""; position: absolute; left: -13pt; top: 5pt; width: 4pt; height: 4pt; border-radius: 50%; background: var(--dot); }
+.work ul + h3 { margin-top: var(--role-gap); }
+.work ul + h2 { margin-top: var(--company-gap); }
+
+.side { position: absolute; left: 367pt; top: 146.1pt; width: 189pt; padding-right: 8pt; color: var(--grey); }
+.side section + section { margin-top: 20pt; }
+.side h2 { font: 600 11pt/14pt Outfit; }
+.side .date { margin-bottom: 2pt; color: var(--date); }
+.side p + p { margin-top: 4pt; }
+.side h2 + p { margin-top: 4pt; }
+.side .paper { margin-right: -8pt; } /* two lines, with room for the arrow after the second */
+.side .out { display: inline-block; margin: -4pt -4pt -4pt 0; padding: 4pt; line-height: 0; } /* the padding makes the arrow easier to click */
+.side .out svg { width: 6.5pt; height: 6.5pt; }
+.side .small { font-size: 10pt; line-height: 13pt; }
+.side p + .small { margin-top: 1.4pt; }
+</style>
+</head>
+<body>
+<header>
+<svg class="logo" viewBox="51 40.5 43.5 38" aria-hidden="true">
+<path fill="#212121" d="M63.844 40.900L51.563 40.900C51.386 40.900 51.242 41.042 51.242 41.217L51.242 45.022C51.242 45.197 51.386 45.339 51.563 45.339L59.039 45.339C59.215 45.339 59.359 45.481 59.359 45.656L59.359 52.913C59.359 53.018 59.307 53.116 59.220 53.175L51.773 58.235C51.514 58.411 51.640 58.813 51.954 58.813L58.833 58.813C58.897 58.813 58.960 58.794 59.013 58.758L64.025 55.368C64.113 55.308 64.165 55.211 64.165 55.106L64.165 41.217C64.165 41.042 64.021 40.900 63.844 40.900M81.039 40.900L67.422 40.900C67.245 40.900 67.102 41.042 67.102 41.217L67.102 59.227C67.102 59.332 67.154 59.430 67.242 59.489L71.407 62.306C71.619 62.449 71.908 62.299 71.908 62.044L71.908 54.131C71.908 53.876 72.197 53.725 72.409 53.869L79.622 58.758C79.676 58.794 79.739 58.813 79.803 58.813L86.706 58.813C87.021 58.813 87.147 58.411 86.887 58.235L72.047 48.181C71.960 48.122 71.908 48.024 71.908 47.920L71.908 45.656C71.908 45.481 72.051 45.339 72.228 45.339L80.719 45.339C81.486 45.339 82.107 45.954 82.107 46.713L82.107 52.050C82.107 52.225 82.251 52.367 82.428 52.367L86.593 52.367C86.770 52.367 86.913 52.225 86.913 52.050L86.913 46.713C86.913 43.503 84.283 40.900 81.039 40.900M78.925 61.255L74.760 58.416C74.547 58.271 74.257 58.422 74.257 58.677L74.257 77.783C74.257 77.958 74.401 78.100 74.578 78.100L78.743 78.100C78.920 78.100 79.063 77.958 79.063 77.783L79.063 71.178C79.063 71.003 79.207 70.861 79.384 70.861L86.734 70.861C87.049 70.861 87.175 70.459 86.915 70.283L81.308 66.478C81.255 66.442 81.191 66.423 81.127 66.423L79.384 66.423C79.207 66.423 79.063 66.281 79.063 66.105L79.063 61.516C79.063 61.412 79.012 61.314 78.925 61.255M93.908 52.367L89.743 52.367C89.566 52.367 89.423 52.509 89.423 52.684L89.423 77.783C89.423 77.958 89.566 78.100 89.743 78.100L93.908 78.100C94.085 78.100 94.229 77.958 94.229 77.783L94.229 52.684C94.229 52.509 94.085 52.367 93.908 52.367"/>
+<path fill="#212121" d="M64.066 60.187L51.563 60.187C51.386 60.187 51.242 60.329 51.242 60.504L51.242 64.309C51.242 64.484 51.386 64.626 51.563 64.626L62.704 64.626C62.769 64.626 62.832 64.645 62.885 64.682L71.406 70.468C71.619 70.612 71.908 70.461 71.908 70.206L71.908 65.612C71.908 65.507 71.856 65.410 71.769 65.351L64.247 60.243C64.193 60.207 64.130 60.187 64.066 60.187M61.582 66.423L51.563 66.423C51.386 66.423 51.242 66.564 51.242 66.740L51.242 70.544C51.242 70.719 51.386 70.861 51.563 70.861L59.927 70.861C59.992 70.861 60.055 70.880 60.108 70.917L63.310 73.083C63.570 73.259 63.444 73.662 63.129 73.662L51.563 73.662C51.386 73.662 51.242 73.804 51.242 73.979L51.242 77.783C51.242 77.958 51.386 78.100 51.563 78.100L71.587 78.100C71.764 78.100 71.908 77.958 71.908 77.783L71.908 73.538C71.908 73.434 71.856 73.336 71.769 73.277L61.764 66.478C61.710 66.442 61.647 66.423 61.582 66.423"/>
+<path fill="#FA5242" d="M93.908 40.900L89.743 40.900C89.566 40.900 89.423 41.042 89.423 41.217L89.423 50.253C89.423 50.428 89.566 50.570 89.743 50.570L93.908 50.570C94.085 50.570 94.229 50.428 94.229 50.253L94.229 41.217C94.229 41.042 94.085 40.900 93.908 40.900"/>
+</svg>
+<h1 class="name">JRIBH SHANDILYA</h1>
+<p class="title">Lead Interaction Designer</p>
+<ul class="contact">
+    <li><a class="site" href="https://www.jribh.com">jribh.com</a></li>
+    <li><svg viewBox="367 62 10 10" aria-hidden="true"><path fill="#666" d="M376.260 62.000L367.738 62.000C367.330 62.000 367.000 62.322 367.000 62.721L367.000 71.277C367.000 71.676 367.330 72.000 367.738 72.000L376.260 72.000C376.668 72.000 377.000 71.676 377.000 71.279L377.000 62.721C377.000 62.322 376.668 62.000 376.260 62.000M369.967 70.521L368.482 70.521L368.482 65.748L369.967 65.748L369.967 70.521M369.225 65.098C368.748 65.098 368.363 64.713 368.363 64.238C368.363 63.764 368.748 63.379 369.225 63.379C369.699 63.379 370.084 63.764 370.084 64.238C370.084 64.711 369.699 65.098 369.225 65.098M375.521 70.521L374.039 70.521L374.039 68.201C374.039 67.648 374.029 66.936 373.268 66.936C372.496 66.936 372.379 67.539 372.379 68.162L372.379 70.521L370.898 70.521L370.898 65.748L372.320 65.748L372.320 66.400L372.340 66.400C372.537 66.025 373.021 65.629 373.742 65.629C375.244 65.629 375.521 66.617 375.521 67.902L375.521 70.521"/></svg><a href="https://www.linkedin.com/in/jribh-shandilya-820361125/">/jribh</a></li>
+    <li><svg viewBox="367 82 10 10" aria-hidden="true"><path fill="#666" d="M372.000 82.900C373.336 82.900 373.494 82.906 374.020 82.930C374.508 82.951 374.771 83.033 374.947 83.102C375.180 83.191 375.348 83.301 375.521 83.475C375.697 83.650 375.805 83.816 375.895 84.049C375.963 84.225 376.045 84.490 376.066 84.977C376.090 85.504 376.096 85.662 376.096 86.996C376.096 88.332 376.090 88.490 376.066 89.016C376.045 89.504 375.963 89.768 375.895 89.943C375.805 90.176 375.695 90.344 375.521 90.518C375.346 90.693 375.180 90.801 374.947 90.891C374.771 90.959 374.506 91.041 374.020 91.062C373.492 91.086 373.334 91.092 372.000 91.092C370.664 91.092 370.506 91.086 369.980 91.062C369.492 91.041 369.229 90.959 369.053 90.891C368.820 90.801 368.652 90.691 368.479 90.518C368.303 90.342 368.195 90.176 368.105 89.943C368.037 89.768 367.955 89.502 367.934 89.016C367.910 88.488 367.904 88.330 367.904 86.996C367.904 85.660 367.910 85.502 367.934 84.977C367.955 84.488 368.037 84.225 368.105 84.049C368.195 83.816 368.305 83.648 368.479 83.475C368.654 83.299 368.820 83.191 369.053 83.102C369.229 83.033 369.494 82.951 369.980 82.930C370.506 82.906 370.664 82.900 372.000 82.900M372.000 82.000C370.643 82.000 370.473 82.006 369.939 82.029C369.408 82.053 369.043 82.139 368.727 82.262C368.396 82.391 368.117 82.561 367.840 82.840C367.561 83.117 367.391 83.396 367.262 83.725C367.139 84.043 367.053 84.406 367.029 84.938C367.006 85.473 367.000 85.643 367.000 87.000C367.000 88.357 367.006 88.527 367.029 89.061C367.053 89.592 367.139 89.957 367.262 90.273C367.391 90.604 367.561 90.883 367.840 91.160C368.117 91.438 368.396 91.609 368.725 91.736C369.043 91.859 369.406 91.945 369.938 91.969C370.471 91.992 370.641 91.998 371.998 91.998C373.355 91.998 373.525 91.992 374.059 91.969C374.590 91.945 374.955 91.859 375.271 91.736C375.600 91.609 375.879 91.438 376.156 91.160C376.434 90.883 376.605 90.604 376.732 90.275C376.855 89.957 376.941 89.594 376.965 89.062C376.988 88.529 376.994 88.359 376.994 87.002C376.994 85.645 376.988 85.475 376.965 84.941C376.941 84.410 376.855 84.045 376.732 83.729C376.609 83.396 376.439 83.117 376.160 82.840C375.883 82.562 375.604 82.391 375.275 82.264C374.957 82.141 374.594 82.055 374.062 82.031C373.527 82.006 373.357 82.000 372.000 82.000"/><path fill="#666" d="M371.998 84.432C370.580 84.432 369.430 85.582 369.430 87.000C369.430 88.418 370.580 89.568 371.998 89.568C373.416 89.568 374.566 88.418 374.566 87.000C374.566 85.582 373.416 84.432 371.998 84.432M371.998 88.666C371.078 88.666 370.332 87.920 370.332 87.000C370.332 86.080 371.078 85.334 371.998 85.334C372.918 85.334 373.664 86.080 373.664 87.000C373.664 87.920 372.918 88.666 371.998 88.666"/><path fill="#666" d="M375.270 84.330C375.270 84.662 375.000 84.930 374.670 84.930C374.338 84.930 374.070 84.660 374.070 84.330C374.070 83.998 374.340 83.730 374.670 83.730C375.000 83.730 375.270 84.000 375.270 84.330"/></svg><a href="https://www.instagram.com/waititshere/">/waititshere</a></li>
+    <li><a href="mailto:jribhshan@gmail.com">jribhshan@gmail.com</a></li>
+</ul>
+</header>
+
+<main class="work">
+    <h2>DE Shaw &amp; Co. <span>Hyderabad, IN</span></h2>
+    <h3>Lead Interaction Designer <span>Jan ’27 - Present</span></h3>
+    <ul>
+        <li>Designing the firm-wide data visualisation tool end to end, including a complete redesign that makes it simple to start with, and AI a natural way to work with data.</li>
+        <li>Building a detailed reference of design patterns, recommendations and UX writing guidelines for consistency across products, with easy AI agent integrations to automate common design workflows.</li>
+        <li>Leading intern projects and mentoring junior designers.</li>
+    </ul>
+
+    <h3>Senior Interaction Designer <span>Jan ’24 - Dec ’26</span></h3>
+    <ul>
+        <li>Designed polished investor-facing and capital allocation tools, with beautiful, professional and accessible UI.</li>
+        <li>Gave multiple firm-wide talks and held interactive sessions on AI in design, Figma’s capabilities and more.</li>
+        <li>Drove the effort to integrate Cursor + Figma MCP in designers’ workflows.</li>
+    </ul>
+
+    <h3>Interaction Designer <span>Jul ’22 - Dec ’23</span></h3>
+    <ul>
+        <li>Revamped the internal design system with 30+ components and multiple themes.</li>
+        <li>Designed a high-density desktop tool for trading bonds and a mobile app for monitoring equity trades.</li>
+        <li>Solved complex use cases in infra-critical tools like the data grid and views management.</li>
+        <li>Designed standalone internal tools to visualise service networks, manage mailing lists and provision accounts.</li>
+    </ul>
+
+    <h2>TATA Digital <span>Mumbai, IN</span></h2>
+    <h3>UX Intern <span>May ’21 - Jul ’21</span></h3>
+    <ul>
+        <li>Conceptualised and prototyped a super-app bringing TATA subsidiaries’ products and services under one umbrella, learning to balance design with business needs.</li>
+    </ul>
+</main>
+
+<aside class="side">
+    <section>
+        <p class="date">2020 - 2022</p>
+        <h2>Master’s in Interaction Design</h2>
+        <p>IDC School of Design, IIT Bombay</p>
+        <p class="small">CGPA 9.42</p>
+    </section>
+    <section>
+        <p class="date">2014 - 2019</p>
+        <h2>Bachelor’s in Architecture</h2>
+        <p>School of Planning and Architecture, New Delhi</p>
+    </section>
+    <section>
+        <h2>Research paper in India HCI</h2>
+        <p class="paper">Touch-ting: Sharing Touches Remotely Using Tangible <span class="whole">Computing<a class="out" href="https://dl.acm.org/doi/10.1145/3506469.3506478" aria-label="Read the paper in the ACM Digital Library"><svg viewBox="0 0 6.5 6.5" aria-hidden="true"><path fill="none" stroke="#FA5242" stroke-width="0.8" stroke-linecap="round" stroke-linejoin="round" d="M0.6 5.9L5.9 0.6M2.9 0.6H5.9V3.6"/></svg></a></span></p>
+    </section>
+    <section>
+        <h2>Gramener Data Comic Awards</h2>
+        <p>Runner-up in 2021 Gramener Data Comicgen Awards</p>
+    </section>
+    <section>
+        <h2>Design skills</h2>
+        <p>Qualitative and quantitative user study and testing</p>
+        <p>Competitor analysis, user workflows, personas and scenarios</p>
+        <p>Design systems and patterns, brand guidelines, graphic design</p>
+    </section>
+    <section>
+        <h2>Tools</h2>
+        <p>Figma, Adobe Suite</p>
+        <p>HTML, CSS, JS, three.js</p>
+        <p>Video editing, sketching</p>
+    </section>
+</aside>
+</body>
+</html>
