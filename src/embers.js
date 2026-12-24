@@ -57,9 +57,8 @@ const LOOK = {
 
 // Hot to cool along a spark's life: yellow-white, orange, a dull red.
 const HOT = 0xFFD27A, WARM = 0xFF7A1F, COOL = 0xB3260C;
-// Where section 2's iridescent light has reached them (iridescence.js): spectral glitter instead, white when young, each
-// spark then a colour of its own (the fragment shader), a little cyan as it fades.
-const HOT_I = 0xFFFFFF, COOL_I = 0x6FD3E3;
+// Inside section 2's sun (iridescence.js): white-hot, a pale amber as they fade.
+const HOT_I = 0xFFFFFF, COOL_I = 0xFFD9A8;
 
 // A small seeded random, so the sparks are the same on every visit.
 function rng(seed) {
@@ -185,13 +184,8 @@ const frag = /* glsl */`
     vec3 col = mix(uHot * 1.35, uWarm * 1.15, smoothstep(0.05, 0.45, vLife));
     col = mix(col, uCool, smoothstep(0.5, 1.0, vLife));
     if (vTint > 0.001) {
-      // In the iridescent light: glitter, each spark its own colour of the spectrum (by where it is and how old), turning
-      // as it rises, white-hot when young; greens turned to aqua as in iridescence.js.
-      vec3 sp = 0.5 + 0.5 * cos(6.2831853 * (vLife * 0.9 + vScreen.x * 2.3 + vScreen.y * 0.8 + vec3(0.0, 0.33, 0.67)));
-      float ex = max(0.0, sp.g - max(sp.r, sp.b));
-      sp.g -= 0.75 * ex; sp.b += 0.55 * ex;
-      vec3 gl = mix(uHotI * 1.3, sp * 1.35 + 0.15, smoothstep(0.03, 0.3, vLife));
-      col = mix(col, mix(gl, uCoolI, 0.4 * smoothstep(0.7, 1.0, vLife)), vTint);
+      // Inside the sun they are white-hot, or they would be lost on it.
+      col = mix(col, mix(uHotI, uCoolI, smoothstep(0.2, 1.0, vLife)), vTint);
     }
     gl_FragColor = vec4(col, a);
   }

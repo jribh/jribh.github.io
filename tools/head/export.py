@@ -1,13 +1,18 @@
 """Export the head to an intermediate glTF for gltfpack (run by tools/head/build.mjs).
 
-    blender -b blender_head/head_v2.blend --python tools/head/export.py -- OUT_DIR
+    blender -b blender_head/head_v2.blend --python tools/head/export.py -- OUT_DIR [--sharp]
 
 Writes OUT_DIR/head.gltf (+ .bin and .webp files):
 - Exporter settings match the model the site shipped with (visible objects, skins, 4 weights per
-  vertex, actions as clips), except that the all-white vertex colours are left out.
+  vertex, actions as clips).
 - The face and hair get a second UV layer first, for the site's brushed metal (tools/head/brush.py).
+- Then their creases are bent into smooth curves (tools/head/curves.py) and get the data for their rounded edges, as
+  vertex colours (tools/head/fillet.py). --sharp leaves both out, and the files beside the GLB (below) with them: that is
+  the model for touch devices, which draw the edges as they are.
 - Expr_* clips keep only the channels keyed in Blender. The exporter samples every bone of the
   armature, including Chin as its look-at constraint holds it, which must not reach the site.
+- The hair's Wind is made to loop (close_loop): in the .blend it is a baked simulation that starts from still hair
+  and ends in mid-gust.
 - Textures: each master (blender_head/textures/<theme>/) has the space between its UV islands filled
   from the nearest island, is shrunk to its size on the site, and becomes RGB WebP (EXT_texture_webp;
   the materials are opaque, so alpha is never read and is dropped).
@@ -19,6 +24,7 @@ import numpy as np
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 OUT = os.path.abspath(argv[0])
+SHARP = '--sharp' in argv
 os.makedirs(OUT, exist_ok=True)
 GLTF = os.path.join(OUT, 'head.gltf')
 import shutil
@@ -54,12 +60,64 @@ def keyed_channels(act):
     return keep
 
 
+LOOP_FADE_S = 0.95  # the shortest fade that keeps every strand no faster than elsewhere in the clip
+GLTFPACK_HZ = 30    # gltfpack resamples clips at this rate: a loop of whole steps ends exactly on its last key
+
+
+def close_loop(act):
+    """Make a baked clip run on from its end into its start (in memory only: the .blend keeps the whole bake).
+    The clip's first moments are cut off its front and faded in over its end, so it arrives where it begins. As
+    baked, the wind jumped back to still hair at each repeat, every ten seconds on the site."""
+    fps = bpy.context.scene.render.fps / bpy.context.scene.render.fps_base
+    first, last = (int(round(f)) for f in act.frame_range)
+    loop = last - first - int(np.ceil(LOOP_FADE_S * fps))
+    while loop > 0 and abs(loop / fps * GLTFPACK_HZ - round(loop / fps * GLTFPACK_HZ)) > 1e-6:
+        loop -= 1
+    fade = last - first - loop
+    if loop <= fade:
+        raise SystemExit('%s is too short to loop (%d frames)' % (act.name, last - first))
+    k = np.arange(loop + 1)
+    x = np.clip((k - (loop - fade)) / fade, 0, 1)
+    w = (x * x * x * (x * (6 * x - 15) + 10))[:, None]
+    groups = {}
+    for fc in action_fcurves(act):
+        groups.setdefault(fc.data_path, []).append(fc)
+    for path, fcs in groups.items():
+        v = np.array([[fc.evaluate(f) for fc in fcs] for f in range(first, last + 1)])
+        a, b = v[fade + k], v[np.maximum(fade + k - loop, 0)]
+        if path.endswith('rotation_quaternion'):  # the short way round, and unit length
+            b = np.where((a * b).sum(1, keepdims=True) < 0, -b, b)
+        out = a * (1 - w) + b * w
+        if path.endswith('rotation_quaternion'):
+            out /= np.linalg.norm(out, axis=1, keepdims=True)
+        for i, fc in enumerate(fcs):
+            fc.keyframe_points.clear()
+            fc.keyframe_points.add(loop + 1)
+            fc.keyframe_points.foreach_set('co', np.column_stack([first + k, out[:, i]]).ravel())
+            for p in fc.keyframe_points:
+                p.interpolation = 'LINEAR'
+            fc.update()
+    print('%s: loops every %.2f s, its end faded into its start over %.2f s' % (act.name, loop / fps, fade / fps))
+
+
 # ---------------------------------------------------------------- export
+close_loop(bpy.data.actions['Wind'])
+
 # The brush UVs of the face and hair (TEXCOORD_1, for the site's brushed metal), made afresh so they match the
 # geometry.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import brush
 brush.apply()
+# Then, for the desktop model, their creases bent into smooth curves and what the site rounds the edges with (vertex
+# colours, COLOR_0). After the brush UVs, which follow the creases as they were modelled and bend along with them.
+import curves, fillet
+if not SHARP:
+    curves.apply()
+    fillet.apply()
+
+# The pose library (facepose.py library) is for posing in Blender only.
+for act in [a for a in bpy.data.actions if a.name.startswith('Pose ')]:
+    bpy.data.actions.remove(act)
 
 bpy.ops.export_scene.gltf(
     filepath=GLTF,
@@ -71,7 +129,10 @@ bpy.ops.export_scene.gltf(
     export_normals=True,
     export_tangents=False,
     export_materials='EXPORT',
-    export_vertex_color='NONE',
+    export_vertex_color='NONE' if SHARP else 'NAME',
+    export_vertex_color_name=fillet.LAYER,
+    export_all_vertex_colors=False,
+    export_active_vertex_color_when_no_material=False,
     export_cameras=False,
     export_lights=False,
     export_extras=False,
@@ -90,6 +151,7 @@ bpy.ops.export_scene.gltf(
     export_merge_animation='ACTION',
     export_force_sampling=True,
     export_frame_range=False,
+    export_anim_slide_to_zero=True,  # clips start at 0 s, not at frame 1's: three.js held the first key until then
     export_reset_pose_bones=True,
     export_optimize_animation_size=True,
 )
@@ -231,6 +293,10 @@ for key in ('extensionsUsed', 'extensionsRequired'):
 
 with open(GLTF, 'w', encoding='utf-8') as f:
     json.dump(g, f, indent=1)
+
+if SHARP:
+    print('done (sharp)')
+    sys.exit(0)
 
 # Beside the GLB (build.mjs installs them in src/assets): the face's shadow mask, and every baked theme.
 SITE = os.path.join(OUT, 'site')

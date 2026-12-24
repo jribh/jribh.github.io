@@ -1,4 +1,5 @@
-// The scene's modes: dark (the site's own: the red-lit room), light, and the iridescent light (iridescence.js).
+// The scene's modes: dark (the site's own: the red-lit room), light, and section 2's red room, called iridescent here after
+// the look it replaced (iridescence.js).
 //
 // Section 2 brings the iridescent light with the scroll and section 3 takes it away again (main.js, updateIridZone),
 // over whichever of dark and light the page is in; at Contact the page's other mode comes up with the scroll (dawn.js):
@@ -15,7 +16,8 @@
 // main.js reads the state each frame (step):
 // - light: 0 dark .. 1 light. The room spreads from the bottom centre (spread), the head and the page cross-fade over
 //   DURATION; the page follows through the html class `theme-light` (styles.css), which steps aside while the
-//   iridescent light has the screen (its room is dark enough for the page's white type).
+//   iridescent light has the screen (its room is deep enough for the page's white type). On the red the pieces that are
+//   red themselves, or a faint grey, turn white (class `scene-red`).
 // - from, to, turn: what the switch says of the iridescent light, before and after a change of it, and that change's
 //   progress: it spreads from the bottom centre over IRID_DURATION. Each is [everywhere, where the scroll has it].
 // - held: how far the light is held off (0..1).
@@ -129,7 +131,7 @@ export function createSceneTheme({ prepare = {}, reducedMotion = false }) {
   // The page's class and the switch's mark, when what is on screen changes. Project pages stay dark, so light mode's
   // class steps aside while one is open over the home page (its rail, cursor and buttons would otherwise take light
   // mode's ink on the dark page). projectRouter.js toggles the overlay under the blinds, so the change doesn't show.
-  let overlayOpen = false, marked = '';
+  let overlayOpen = false, marked = '', onRed = false;
   const parts = [['theme-light-foot', 0.07], ['theme-light', 0.5], ['theme-light-top', 0.93]].map(([name, at]) => ({ name, at, light: false }));
   function showPage() {
     const mode = onScreen();
@@ -140,6 +142,9 @@ export function createSceneTheme({ prepare = {}, reducedMotion = false }) {
       if (!overlayOpen) animatePage(front > DAWN.low && sunk === 0 ? PASS_DURATION : DURATION);
       root.classList.toggle(p.name, light);
     }
+    // On the red, the page's pieces that are red themselves, or a faint grey, turn white (styles.css, scene-red).
+    const p = iridNow(), red = !overlayOpen && p[0] + p[1] * (zone.wide ? 1 : 0) > 0.5 && dawnCover(front, 0.5) < 0.5;
+    if (red !== onRed) { onRed = red; root.classList.toggle('scene-red', red); }
     if (mode !== marked) {
       marked = mode;
       for (const m of MODES) {

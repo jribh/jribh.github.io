@@ -1,0 +1,170 @@
+{
+  "about": "The face rig: what each control does to the head's bones. Read by the site (src/faceRig.js) and by Blender (tools/head/facepose.py), so a pose is the same in both. Distances are model units (the head is about 24 tall) in the face's frame: x to the character's left (screen right), y up, z toward the viewer; angles are degrees. Written for the left side; the right mirrors it. 1 is the most a real, expressive face does; limits say how far past that a control goes.",
+  "middle": -0.476,
+  "hinge": [0, 17.0, 3.5],
+  "controls": {
+    "browIn": { "label": "Inner brow", "pair": true, "at": [0.55, 22.1], "axes": "xy" },
+    "browMid": { "label": "Brow", "pair": true, "at": [1.7, 22.9], "axes": "xy" },
+    "browOut": { "label": "Outer brow", "pair": true, "at": [2.95, 22.7], "axes": "xy" },
+    "lidUp": { "label": "Upper lid", "pair": true, "at": [1.95, 20.28], "axes": "y" },
+    "gaze": { "label": "Gaze", "tie": true, "at": [1.97, 19.81], "axes": "xy" },
+    "lidLow": { "label": "Lower lid", "pair": true, "at": [1.95, 18.9], "axes": "y" },
+    "cheek": { "label": "Cheek", "pair": true, "at": [2.95, 17.4], "axes": "xy" },
+    "nostril": { "label": "Nostril and sneer", "pair": true, "at": [1.05, 16.4], "axes": "xy" },
+    "lip": { "label": "Upper lip", "at": [-0.48, 14.35], "axes": "xy" },
+    "lipUpSide": { "label": "Upper lip, side", "pair": true, "at": [0.55, 14.3], "axes": "y" },
+    "corner": { "label": "Mouth corner", "pair": true, "at": [1.4, 13.75], "axes": "xy" },
+    "lipLow": { "label": "Lower lip", "at": [-0.48, 13.25], "axes": "xy" },
+    "lipLowSide": { "label": "Lower lip, side", "pair": true, "at": [0.55, 13.3], "axes": "y" },
+    "chin": { "label": "Chin", "at": [-0.48, 12.0], "axes": "y" },
+    "jaw": { "label": "Jaw", "at": [-0.48, 11.0], "axes": "xy" },
+    "head": { "label": "Head", "at": [-0.48, 16.9], "axes": "xy" },
+    "tilt": { "label": "Tilt", "at": null, "axes": "x" }
+  },
+  "limits": {
+    "browIn": { "up": 1.4, "down": 1.5, "out": 1.5, "in": 1.5 },
+    "browMid": { "up": 1.5, "down": 1.4, "out": 1.5, "in": 1.5 },
+    "browOut": { "up": 1.5, "down": 1.5, "out": 1.5, "in": 1.5 },
+    "lidUp": { "up": 1.5, "down": 1 },
+    "gaze": { "up": 1.5, "down": 1.5, "right": 1.5, "left": 1.5 },
+    "lidLow": { "up": 1.5, "down": 1.5 },
+    "cheek": { "up": 1.5, "down": 1.5, "out": 1.5, "in": 1.4 },
+    "nostril": { "up": 1.5, "down": 1.3, "out": 1.5, "in": 1.4 },
+    "lip": { "up": 1.5, "down": 1.2, "right": 1.4, "left": 1.4 },
+    "lipUpSide": { "up": 1.5, "down": 1 },
+    "corner": { "up": 1.5, "down": 1.5, "out": 1.5, "in": 1.4 },
+    "lipLow": { "up": 1.2, "down": 1.5, "right": 1.4, "left": 1.4 },
+    "lipLowSide": { "up": 1, "down": 1.5 },
+    "chin": { "up": 1.5, "down": 1 },
+    "jaw": { "up": 1, "down": 1.4, "right": 1.4, "left": 1.4 },
+    "head": { "up": 1.2, "down": 1.2, "right": 1.8, "left": 1.8 },
+    "tilt": { "right": 1, "left": 1 }
+  },
+  "effects": {
+    "browIn": {
+      "up": {"browIn": [0, 0.52, 0.02, -5, 0, 0], "glabella": [0, 0.3, 0]},
+      "down": {"browIn": [-0.03, -0.46, 0.1, 8, 0, 0], "glabella": [0, -0.36, 0.07, 6, 0, 0]},
+      "in": {"browIn": [-0.11, 0, 0.08], "browMid": [-0.1, 0, 0.03], "glabella": [0, 0, 0.06]},
+      "out": {"browIn": [0.14, 0, -0.03], "browMid": [0.06, 0, 0]}
+    },
+    "browMid": {
+      "up": {"browMid": [0, 0.6, -0.02, -6, 0, 0]},
+      "down": {"browMid": [0, -0.42, 0.05, 7, 0, 0]},
+      "out": {"browMid": [0.22, 0, -0.07]},
+      "in": {"browMid": [-0.2, 0, 0.07]}
+    },
+    "browOut": {
+      "up": {"browOut": [0, 0.52, -0.04, -4, 0, 4]},
+      "down": {"browOut": [0, -0.4, 0.02, 5, 0, -4]},
+      "out": {"browOut": [0.2, 0, -0.15]},
+      "in": {"browOut": [-0.22, 0, 0.14]}
+    },
+    "lidLow": {
+      "up": {"squint": [0, 0.24, 0.07]},
+      "down": {"squint": [0, -0.14, 0]}
+    },
+    "cheek": {
+      "up": {"cheek": [-0.06, 0.52, 0.24, -8, 0, 0], "squint": [0, 0.12, 0.04], "sneer": [0.02, 0.12, 0.04]},
+      "down": {"cheek": [0, -0.32, -0.05, 4, 0, 0], "squint": [0, -0.06, 0]},
+      "out": {"cheekLow": [0.34, 0, 0.5, 0, 4, 0], "cheek": [0.1, 0, 0.16]},
+      "in": {"cheekLow": [-0.2, 0, -0.42, 0, -5, 0], "cheek": [-0.03, 0, -0.08]}
+    },
+    "nostril": {
+      "up": {"sneer": [0, 0.42, 0.1, -5, 0, 0], "nostril": [0.03, 0.2, 0.02], "lipUpSide": [0, 0.14, 0.03], "lipUp": [0, 0.05, 0.01], "glabella": [0, -0.06, 0.02]},
+      "down": {"nostril": [0, -0.1, 0], "sneer": [0, -0.06, 0]},
+      "out": {"nostril": [0.16, 0.05, -0.02], "sneer": [0.05, 0.02, 0]},
+      "in": {"nostril": [-0.12, 0, 0.01]}
+    },
+    "lip": {
+      "up": { "lipUp": [0, 0.32, 0.05], "lipUpSide": [0, 0.26, 0.04] },
+      "down": { "lipUp": [0, -0.08, 0.02], "lipUpSide": [0, -0.06, 0.01] },
+      "right": { "lipUp": [0.3, 0, 0] },
+      "left": { "lipUp": [-0.3, 0, 0] }
+    },
+    "lipUpSide": {
+      "up": {"lipUpSide": [0, 0.36, 0.05], "lipUp": [0, 0.15, 0.02], "mouthCorner": [0, 0.06, 0], "sneer": [0, 0.1, 0.02]},
+      "down": {"lipUpSide": [0, -0.06, 0.01]}
+    },
+    "corner": {
+      "up": {"mouthCorner": [0.3, 0.6, -0.2, 0, 0, 14], "lipUpSide": [0.12, 0.2, -0.05, 0, 0, 7], "lipLowSide": [0.12, 0.2, -0.05, 0, 0, 7], "cheekLow": [0.16, 0.28, 0.1], "sneer": [0.05, 0.12, 0.02]},
+      "down": {"mouthCorner": [0.04, -0.5, -0.03, 0, 0, -12], "lipUpSide": [0, -0.13, 0, 0, 0, -5], "lipLowSide": [0, -0.13, 0, 0, 0, -5], "cheekLow": [0, -0.2, 0]},
+      "out": {"mouthCorner": [0.5, 0, -0.36, 0, 5, 0], "lipUpSide": [0.24, 0, -0.1], "lipLowSide": [0.24, 0, -0.1], "cheekLow": [0.24, 0, 0.02]},
+      "in": {"mouthCorner": [-0.44, 0, 0.26, 0, -6, 0], "lipUpSide": [-0.2, 0.02, 0.24], "lipLowSide": [-0.2, -0.02, 0.22], "lipUp": [0, 0.03, 0.17], "lipLow": [0, -0.03, 0.16], "cheekLow": [-0.2, 0, 0], "sneer": [-0.03, -0.06, 0.01]}
+    },
+    "lipLow": {
+      "up": {"lipLow": [0, 0.08, 0.05], "lipLowSide": [0, 0.05, 0.03]},
+      "down": {"lipLow": [0, -0.34, 0.04], "lipLowSide": [0, -0.28, 0.03], "chin": [0, -0.08, 0]},
+      "right": {"lipLow": [0.3, 0, 0]},
+      "left": {"lipLow": [-0.3, 0, 0]}
+    },
+    "lipLowSide": {
+      "up": {"lipLowSide": [0, 0.05, 0.03]},
+      "down": {"lipLowSide": [0, -0.32, 0.03], "lipLow": [0, -0.17, 0.02], "mouthCorner": [0, -0.05, 0]}
+    },
+    "chin": {
+      "up": { "chin": [0, 0.3, 0.05], "lipLow": [0, 0.07, 0.1], "lipLowSide": [0, 0.05, 0.07] },
+      "down": { "chin": [0, -0.15, 0] }
+    },
+    "jaw": {
+      "up": { "jaw": [0, 0.03, 0.03] },
+      "down": { "jaw": [0, 0, 0, 11.5, 0, 0] },
+      "right": { "jaw": [0.12, 0, 0, 0, 3.2, 0] },
+      "left": { "jaw": [-0.12, 0, 0, 0, -3.2, 0] }
+    }
+  },
+  "follow": { "mouthCorner": 0.5, "cheekLow": 0.35 },
+  "seal": { "shut": 0.04, "open": 0.14, "press": 1.15, "lever": [7.2, 3.6] },
+  "links": [
+    { "from": "browMid.y", "to": "browIn.y", "by": 0.5 },
+    { "from": "browMid.y", "to": "browOut.y", "by": 0.55 },
+    { "from": "browIn.y", "to": "browMid.y", "by": 0.42 },
+    { "from": "browOut.y", "to": "browMid.y", "by": 0.35 },
+    { "from": "browIn.y", "when": "-", "to": "browIn.x", "by": 0.35 },
+    { "from": "browMid.y", "when": "+", "to": "lidUp.y", "by": 0.25 },
+    { "from": "browIn.y", "when": "-", "to": "lidUp.y", "by": 0.1 },
+    { "from": "lidUp.y", "when": "-", "to": "browMid.y", "by": 0.06 },
+    { "from": "gaze.y", "when": "+", "to": "lidUp.y", "by": 0.4 },
+    { "from": "gaze.y", "when": "-", "to": "lidUp.y", "by": 0.2 },
+    { "from": "gaze.y", "when": "-", "to": "lidLow.y", "by": 0.25 },
+    { "from": "cheek.y", "when": "+", "to": "lidLow.y", "by": 0.45 },
+    { "from": "corner.y", "when": "+", "to": "cheek.y", "by": 0.6 },
+    { "from": "corner.y", "when": "+", "to": "lidLow.y", "by": 0.12 },
+    { "from": "corner.y", "when": "+", "to": "nostril.x", "by": 0.25 },
+    { "from": "corner.y", "when": "-", "to": "cheek.y", "by": 0.25 },
+    { "from": "nostril.y", "when": "+", "to": "lipUpSide.y", "by": 0.3 },
+    { "from": "nostril.y", "when": "+", "to": "cheek.y", "by": 0.35 },
+    { "from": "nostril.y", "when": "+", "to": "lidLow.y", "by": 0.2 },
+    { "from": "nostril.y", "when": "+", "to": "browIn.y", "by": -0.3 },
+    { "from": "lip.y", "when": "+", "to": "nostril.y", "by": 0.2 },
+    { "from": "lipUpSide.y", "when": "+", "to": "nostril.y", "by": 0.25 },
+    { "from": "jaw.y", "when": "-", "to": "corner.x", "by": 0.2 },
+    { "from": "jaw.y", "when": "-", "to": "cheek.y", "by": 0.12 },
+    { "from": "jaw.x", "to": "corner.x", "by": 0.2, "sided": true },
+    { "from": "jaw.x", "to": "lipLow.x", "by": 0.15 }
+  ],
+  "lids": { "wider": 0.3, "droop": 0.4, "rise": 0.45 },
+  "gaze": { "x": 20, "up": 9, "down": 9 },
+  "presets": {
+    "Soft smile": { "corner.L": [0.1, 0.5], "corner.R": [0.1, 0.5] },
+    "Big grin": { "corner.L": [0.4, 1], "corner.R": [0.4, 1], "lip": [0, 0.55], "lipLow": [0, -0.55], "jaw": [0, -0.2], "browMid.L": [0, 0.15], "browMid.R": [0, 0.15] },
+    "Laugh": { "corner.L": [0.3, 1.1], "corner.R": [0.3, 1.1], "jaw": [0, -0.85], "lip": [0, 0.5], "lidUp.L": [0, -0.35], "lidUp.R": [0, -0.35], "browMid.L": [0, 0.3], "browMid.R": [0, 0.3] },
+    "Smirk": { "corner.L": [0.25, 0.75], "corner.R": [-0.1, 0], "browOut.L": [0, 0.35] },
+    "Sad": { "browIn.L": [-0.4, 0.9], "browIn.R": [-0.4, 0.9], "browOut.L": [0, -0.5], "browOut.R": [0, -0.5], "corner.L": [0, -0.8], "corner.R": [0, -0.8], "chin": [0, 0.5], "lidUp.L": [0, -0.25], "lidUp.R": [0, -0.25], "gaze": [0, -0.4] },
+    "Angry": { "browIn.L": [-0.7, -1], "browIn.R": [-0.7, -1], "browOut.L": [0, 0.3], "browOut.R": [0, 0.3], "lidUp.L": [0, 0.35], "lidUp.R": [0, 0.35], "lidLow.L": [0, 0.6], "lidLow.R": [0, 0.6], "nostril.L": [0.6, 0.2], "nostril.R": [0.6, 0.2], "corner.L": [-0.1, -0.35], "corner.R": [-0.1, -0.35], "chin": [0, 0.4] },
+    "Rage": { "browIn.L": [-0.8, -1.1], "browIn.R": [-0.8, -1.1], "lidUp.L": [0, 0.6], "lidUp.R": [0, 0.6], "nostril.L": [0.5, 0.8], "nostril.R": [0.5, 0.8], "lip": [0, 0.6], "lipLow": [0, -0.8], "corner.L": [0.5, -0.1], "corner.R": [0.5, -0.1], "jaw": [0, -0.75] },
+    "Surprised": { "browMid.L": [0, 0.95], "browMid.R": [0, 0.95], "browIn.L": [0, 0.35], "browIn.R": [0, 0.35], "lidUp.L": [0, 0.8], "lidUp.R": [0, 0.8], "lidLow.L": [0, -0.4], "lidLow.R": [0, -0.4], "jaw": [0, -0.9], "corner.L": [-0.25, 0], "corner.R": [-0.25, 0] },
+    "Afraid": { "browIn.L": [-0.6, 1], "browIn.R": [-0.6, 1], "browOut.L": [0, 0.1], "browOut.R": [0, 0.1], "lidUp.L": [0, 1], "lidUp.R": [0, 1], "lidLow.L": [0, 0.35], "lidLow.R": [0, 0.35], "corner.L": [0.8, -0.35], "corner.R": [0.8, -0.35], "lipLow": [0, -0.5], "jaw": [0, -0.35] },
+    "Disgusted": { "nostril.L": [0.1, 1], "nostril.R": [0.1, 1], "lip": [0, 0.5], "corner.L": [0, -0.5], "corner.R": [0, -0.5], "lidUp.L": [0, -0.3], "lidUp.R": [0, -0.3], "chin": [0, 0.6] },
+    "Snarl": { "nostril.L": [0.3, 0.9], "lipUpSide.L": [0, 0.9], "nostril.R": [0, 0.2], "browIn.L": [-0.4, -0.6], "browIn.R": [-0.4, -0.6], "lidLow.L": [0, 0.5] },
+    "Sceptical": { "browMid.L": [0, 0.9], "browOut.L": [0, 0.3], "browIn.R": [0, -0.5], "lidUp.R": [0, -0.2], "corner.R": [0.1, -0.35], "corner.L": [0, -0.1], "gaze": [0.4, 0] },
+    "Suspicious": { "browIn.L": [-0.3, -0.5], "browIn.R": [-0.3, -0.5], "lidUp.L": [0, -0.35], "lidUp.R": [0, -0.35], "lidLow.L": [0, 0.8], "lidLow.R": [0, 0.8], "corner.L": [-0.2, -0.1], "corner.R": [-0.2, -0.1], "gaze": [-0.7, 0] },
+    "Pout": { "corner.L": [-0.5, -0.3], "corner.R": [-0.5, -0.3], "chin": [0, 0.9], "browIn.L": [-0.2, 0.4], "browIn.R": [-0.2, 0.4] },
+    "Kiss": { "corner.L": [-1.2, 0], "corner.R": [-1.2, 0], "lidUp.L": [0, -0.6], "lidUp.R": [0, -0.6] },
+    "Puffed cheeks": { "cheek.L": [1, 0], "cheek.R": [1, 0], "corner.L": [-0.4, 0], "corner.R": [-0.4, 0] },
+    "Sleepy": { "lidUp.L": [0, -0.6], "lidUp.R": [0, -0.6], "browMid.L": [0, 0.35], "browMid.R": [0, 0.35], "corner.L": [0, -0.15], "corner.R": [0, -0.15], "gaze": [0, -0.5] },
+    "Say ah": { "jaw": [0, -0.8], "lip": [0, 0.15] },
+    "Say ee": { "corner.L": [0.8, 0.15], "corner.R": [0.8, 0.15], "lip": [0, 0.35], "lipLow": [0, -0.45], "jaw": [0, -0.15] },
+    "Say oo": { "corner.L": [-1.1, 0], "corner.R": [-1.1, 0], "jaw": [0, -0.3], "lip": [0, 0.1], "lipLow": [0, -0.1] },
+    "Say fv": { "lipLow": [0, 1], "lip": [0, 0.35], "jaw": [0, 0.3] }
+  }
+}

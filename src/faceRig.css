@@ -221,3 +221,14 @@ html.face-rig-on .face-rig:is(.is-dragging, .is-turning) * { cursor: grabbing !i
 .face-rig__help { display: grid; grid-template-columns: auto 1fr; gap: 0.2em 0.9em; margin: 0; color: rgb(255 255 255 / 0.65); font-size: 0.85em; line-height: 1.4; }
 .face-rig__help dt { color: rgb(255 255 255 / 0.9); font-weight: 400; white-space: nowrap; }
 .face-rig__help dd { margin: 0; }
+
+/* Ready-made expressions, and how strongly the face shows the one it has. */
+.face-rig__strength { display: grid; grid-template-columns: auto 1fr 2.8em; align-items: center; gap: 0.6em; }
+.face-rig__strength input { width: 100%; min-width: 0; margin: 0; accent-color: var(--primary-main); }
+.face-rig__strength output { text-align: right; font-variant-numeric: tabular-nums; color: rgb(255 255 255 / 0.65); }
+html.face-rig-on .face-rig__strength input { cursor: pointer !important; }
+.face-rig__examples { flex: none; }
+.face-rig__examples summary { padding: 0.2em 0; color: rgb(255 255 255 / 0.65); }
+html.face-rig-on .face-rig__examples summary { cursor: pointer !important; }
+.face-rig__examples > div { display: flex; flex-wrap: wrap; gap: 0.35em; margin-top: 0.4em; max-height: 15em; overflow-y: auto; }
+.face-rig__examples .face-rig__btn { height: 1.9em; padding: 0 0.6em; font-size: 0.92em; }
