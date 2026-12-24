@@ -91,7 +91,7 @@ export function createHeadFilm(host) {
    *   dark  | red
    *   light | depth   (near[1]..near[0] from the camera as black..white, nothing: black)
    *   clear           (half size: how much of the words behind the glass hair shows through it)
-   * lights: { dark, red, light }, each a light() spec, with the face's mood in it. Returns PNG.
+   * lights: { dark, red, light }, each a light() spec, with the face's mood in it (without light: black). Returns PNG.
    */
   function sheet(s, { w, h, ss = 2, frame, near, lights }) {
     look(frame, w, h, ss);
@@ -99,7 +99,7 @@ export function createHeadFilm(host) {
     out.x.fillStyle = '#000'; out.x.fillRect(0, 0, out.c.width, out.c.height);
     const lit = (l) => { pose(s, l.mood); light(l); picture(); };
     lit(lights.dark); put(out.x, 0, 0, w, h);
-    lit(lights.light); put(out.x, 0, h, w, h);
+    if (lights.light) { lit(lights.light); put(out.x, 0, h, w, h); }
     lit(lights.red); put(out.x, w, 0, w, h);
     // The glass hair: the red picture with a white wall of letters behind it, less the one without.
     const hw = w / 2, hh = h / 2;
