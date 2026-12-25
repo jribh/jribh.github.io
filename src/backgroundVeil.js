@@ -1,8 +1,8 @@
-// Progressive blur over the 3D scene behind the Work section (replaces the black blinds).
+// The dark behind the Work section: a band that covers the screen between a top edge (--t) and a bottom edge (--b), in % of the
+// screen height, graded over a long eased ramp to solid black. The scene racks out of focus behind it by itself (sceneCalm.js).
+// (Two full-screen backdrop blurs lay along its edges as well. Over a scene out of focus they could hardly be seen, and they were
+// drawn afresh at every frame of the way in and out.)
 //
-// A band that covers the screen between a top edge (--t) and a bottom edge (--b), in % of the screen height.
-// Its edges are graded: the outer layers blur a little, the inner ones more, and the middle is solid black.
-// The black trails far behind the blur, over a long eased ramp, so the edges read as blur more than as shade.
 // Entering the Work section the top edge rises from the bottom of the screen to above the top; leaving it,
 // the bottom edge rises the same way, so the scene comes back from below as the section scrolls away.
 
@@ -10,6 +10,7 @@ const T_CLEAR = 108;   // --t at which nothing is covered
 const T_FULL = -80;    // --t at which the top of the screen is solid black
 const B_FULL = 180;    // --b at which the bottom of the screen is solid black
 const B_CLEAR = -8;    // --b at which nothing is covered
+const TALL = 340;      // the band's height, in % of the screen's (.veil__dark in styles.css)
 
 let veil = null;
 let lastKey = '';
@@ -17,7 +18,7 @@ let lastKey = '';
 // every update (the scroll), after the scrim (#dark-overlay) is set for it too.
 const edges = { t: T_CLEAR, b: B_FULL, visible: false };
 const listeners = [];
-// How dark the band is at p% of the screen height: .veil__dark's mask in styles.css (keep the two the same).
+// How dark the band is at p% of the screen height: .veil__dark's gradient in styles.css (keep the two the same).
 const RAMP = [0, 0.08, 0.24, 0.55, 1]; // every 20% in from an edge
 export function veilDarkAt(p) {
   if (!edges.visible) return 0;
@@ -30,27 +31,13 @@ export function onVeilUpdate(fn) { listeners.push(fn); }
 export const veilEdges = () => edges;
 
 function build(root) {
-  // [blur radius px, where its ramp starts from the band's edge in %, the ramp's length in %]. Each layer fades in over a
-  // long eased ramp and the second starts before the first is full, so the blur builds from nothing with no line in it.
-  // Two layers everywhere: each is a full-screen backdrop blur of the WebGL canvas, redone every frame while the veil
-  // moves, and desktop's four (up to 28px) made scrolling into and out of Work chop on laptops.
-  const layers = [[5, -8, 44], [16, 14, 56]];
   const el = document.createElement('div');
   el.className = 'veil';
-  const blurs = layers.map(([r, s, len]) => {
-    const l = document.createElement('div');
-    l.className = 'veil__blur';
-    l.style.setProperty('--r', `${r}px`);
-    l.style.setProperty('--s', `${s}%`);
-    l.style.setProperty('--len', `${len}%`);
-    el.appendChild(l);
-    return l;
-  });
   const dark = document.createElement('div');
   dark.className = 'veil__dark';
   el.appendChild(dark);
   root.appendChild(el);
-  return { root, el, blurs };
+  return { root, el, dark };
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -73,10 +60,9 @@ export function updateVeil(enter, exit) {
   if (key === lastKey) return;
   lastKey = key;
 
-  veil.el.style.setProperty('--t', `${t}%`);
-  veil.el.style.setProperty('--b', `${b}%`);
+  // One band, taller than the screen by far (TALL): it hangs from its top edge on the way in and stands on its bottom edge on the way
+  // out. In between, the screen is solid either way.
+  veil.dark.style.transform = `translate3d(0, ${((exit > 0 ? b - TALL : t) / TALL * 100).toFixed(3)}%, 0)`;
   veil.el.style.visibility = clear ? 'hidden' : 'visible';
-  // Fully black: the blur layers have nothing to show, so skip their (costly) backdrop work.
-  veil.blurs.forEach((l) => { l.style.display = covered ? 'none' : ''; });
   root.dataset.blindsCovered = covered ? '1' : '0';
 }

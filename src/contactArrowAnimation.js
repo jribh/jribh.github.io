@@ -38,7 +38,7 @@ class ContactArrowAnimation {
           return;
         }
 
-        const icon = element.querySelector('img');
+        const icon = element.querySelector('img, svg');
         if (icon) {
           this.setupIconAnimation(element, icon);
         }
@@ -48,7 +48,7 @@ class ContactArrowAnimation {
 
   setupIconAnimation(parentElement, icon) {
     // Wait for image to load before setting up animation
-    if (icon.complete) {
+    if (icon.complete !== false) { // (a drawn icon has nothing to load)
       this.createAnimation(parentElement, icon);
     } else {
       icon.addEventListener('load', () => this.createAnimation(parentElement, icon));
@@ -57,8 +57,7 @@ class ContactArrowAnimation {
 
   createAnimation(parentElement, icon) {
     // Get icon dimensions after image is loaded
-    const iconWidth = icon.offsetWidth;
-    const iconHeight = icon.offsetHeight;
+    const { width: iconWidth, height: iconHeight } = icon.getBoundingClientRect(); // (a drawn icon has no offsetWidth)
 
     // Determine animation direction based on element type
     const isReturnButton = parentElement.classList.contains('contact-return-btn');
@@ -158,7 +157,7 @@ class ContactArrowAnimation {
       }
       
       if (iconWrapper && iconWrapper.parentNode) {
-        const icon = iconWrapper.querySelector('img');
+        const icon = iconWrapper.querySelector('img, svg');
         if (icon) {
           parentElement.appendChild(icon);
         }

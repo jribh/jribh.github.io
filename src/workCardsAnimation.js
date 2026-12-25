@@ -16,76 +16,47 @@ const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning
 // The two-up rows stack into one column at this width (styles.css, .work-card-row).
 const STACKED = '(width <= 768px)';
 
-// Phones (index.htm): the same reveal by movement alone. A box as large as the card, clipping what is in it, rises from below
-// into the card's place while the card in it is held still against that, so it is uncovered from the bottom as by the clip.
-// Safari redraws a card at every step of a changing clip-path; a box that moves it only has to slide.
+/**
+ * Uncovers `el` from the bottom by movement alone: a box as large as it, clipping what is in it, rises from below into its place
+ * while `el` in it is held still against that. A clip-path did the same until 2026-12, but had the browser draw all of the card
+ * again at every step, with shaders of their own on a first visit; a box only has to slide.
+ * Only while it is part-way are the two layers of their own (on phones and tablets, always: phone.css): whole, the card is painted
+ * with the page, crisply, at its final size. Returns how to undo it.
+ */
 export function uncover(el, { trigger, start, end, scrub, scale, stagger = 0 }) {
   const box = document.createElement('div');
   box.className = 'uncover';
   el.before(box);
   box.append(el);
-  gsap.set(box, { yPercent: 100 });
-  gsap.set(el, { yPercent: -100, scale, transformOrigin: '50% 100%' });
-  const ease = gsap.parseEase('power3.out'), settle = gsap.parseEase('power2.out'), p = { t: 0 };
+  gsap.set(box, { yPercent: 100, force3D: false });
+  gsap.set(el, { yPercent: -100, scale, transformOrigin: '50% 100%', force3D: false });
+  const ease = gsap.parseEase('power3.out'), settle = gsap.parseEase('power2.out'), p = { t: 0 }, last = 1.1 + stagger;
   const put = gsap.quickSetter(box, 'yPercent'), hold = gsap.quickSetter(el, 'css');
-  gsap.to(p, {
-    t: 1.1 + stagger, ease: 'none', duration: 1,
+  let layered = false;
+  const tween = gsap.to(p, {
+    t: last, ease: 'none', duration: 1,
     onUpdate() {
-      const t = Math.max(0, p.t - stagger), up = 100 * (1 - ease(Math.min(1, t)));
+      const t = Math.max(0, p.t - stagger), up = 100 * (1 - ease(Math.min(1, t))), mid = p.t > 0 && p.t < last;
+      if (!FILMED && mid !== layered) { layered = mid; box.style.willChange = el.style.willChange = mid ? 'transform' : ''; }
       put(up);
       hold({ yPercent: -up, scale: scale + (1 - scale) * settle(Math.min(1, t / 1.1)) });
     },
     scrollTrigger: { trigger, scroller: getScroller(), start, end, scrub, invalidateOnRefresh: true },
   });
+  return () => { tween.scrollTrigger?.kill(); tween.kill(); box.replaceWith(el); gsap.set(el, { clearProps: 'transform,willChange' }); };
 }
 
 function revealCards() {
   const cards = gsap.utils.toArray('.work-cards .work-card');
-  if (FILMED) {
-    // (Side by side, on tablets, the second of a pair follows the first a little behind.)
-    const paired = !window.matchMedia(STACKED).matches;
-    cards.forEach((card) => {
-      const row = paired && card.closest('.work-card-row'), second = !!row && row.lastElementChild.contains(card);
-      uncover(card, { trigger: row || card.parentElement, start: 'top 94%', end: 'top 46%', scrub: 0.8, scale: 1.08, stagger: second ? 0.12 : 0 });
-    });
-    return;
-  }
-  const mm = gsap.matchMedia();
-  // Rebuilt when the layout crosses the breakpoint; matchMedia reverts the previous set-up first.
-  mm.add({ stacked: STACKED, sideBySide: `not all and ${STACKED}` }, ({ conditions }) => {
-    cards.forEach((card) => {
-      // Side by side, both cards of a row follow the row, the second a little behind. Stacked, each card is
-      // its own trigger: the row's top says nothing about where the lower card is.
+  // Made again when the layout crosses the breakpoint. Side by side, both cards of a row follow the row, the second a little
+  // behind. Stacked, each card is its own trigger: the row's top says nothing about where the lower card is.
+  gsap.matchMedia().add({ stacked: STACKED, sideBySide: `not all and ${STACKED}` }, ({ conditions }) => {
+    const undo = cards.map((card) => {
       const row = conditions.stacked ? null : card.closest('.work-card-row');
       const second = !!row && !!row.lastElementChild && row.lastElementChild.contains(card);
-      gsap.set(card, { clipPath: 'inset(100% 0% 0% 0%)', webkitClipPath: 'inset(100% 0% 0% 0%)', scale: 1.08, transformOrigin: '50% 100%', force3D: false });
-      // While the reveal is part-way, the card is its own compositor layer, so its zoom is applied by the
-      // compositor rather than repainted into the Work section's layer every frame. Hidden or whole, it goes
-      // back to being painted with the page, rasterised once, crisply, at its final size (a layer would keep the
-      // slightly larger scale it was first drawn at). The layer follows the reveal's progress, not GSAP's
-      // per-tween 3D switch (force3D: false), which created and dropped the layer each time the scrub paused.
-      let layered = false;
-      const tl = gsap.timeline({
-        onUpdate() {
-          const p = tl.progress();
-          const mid = p > 0 && p < 1;
-          if (mid !== layered) { layered = mid; card.style.willChange = mid ? 'transform' : ''; }
-        },
-        defaults: { ease: 'power3.out', force3D: false },
-        scrollTrigger: {
-          trigger: row || card,
-          scroller: getScroller(),
-          start: second ? 'top 88%' : 'top 94%',
-          end: second ? 'top 38%' : 'top 46%',
-          scrub: 0.8,
-          invalidateOnRefresh: true,
-        },
-      })
-        .to(card, { clipPath: 'inset(0% 0% 0% 0%)', webkitClipPath: 'inset(0% 0% 0% 0%)', duration: 1 }, 0)
-        .to(card, { scale: 1, duration: 1.1, ease: 'power2.out' }, 0);
+      return uncover(card, { trigger: row || card.parentElement, start: second ? 'top 88%' : 'top 94%', end: second ? 'top 38%' : 'top 46%', scrub: 0.8, scale: 1.08 });
     });
-    // gsap.matchMedia reverts the tweens on a layout change; the layer hints go with them.
-    return () => cards.forEach((card) => { card.style.willChange = ''; });
+    return () => undo.forEach((f) => f());
   });
 }
 

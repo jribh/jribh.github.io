@@ -56,7 +56,7 @@ function initNavbar() {
 		logo.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' || e.key === ' ') {
 				e.preventDefault();
-				logo.click();
+				logo.dispatchEvent(new MouseEvent('click', { bubbles: true })); // (an SVG has no click())
 			}
 		});
 	}
@@ -234,7 +234,7 @@ function updateNavbarOnScroll(scrollY = null) {
 		let calm = 0, scrim = 0;
 		// Phones keep it light (main.js also eases the scene's own settling there): mostly the focus pull.
 		if (current.id === 'about') { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.15 : 0; }
-		else if (current.id === 'work') { calm = 1; scrim = 0.2; }
+		else if (current.id === 'work') calm = 1; // (its own dark rises there: backgroundVeil.js)
 		else if (current.id === 'contact' && !FILMED) { calm = oneColumn ? 1 : 0; scrim = oneColumn ? 0.35 : 0; }
 		setSceneCalmTarget(calm);
 		if (darkOverlay) {

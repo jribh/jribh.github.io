@@ -2,7 +2,7 @@
 import { createScene } from './scene.js';
 import { createIntro } from './intro.js';
 import { logoAnimationComplete } from '../logoTestAnim.js';
-import { settleOnFonts } from '../settleOnFonts.js';
+import { fetchPictures } from '../fetchPictures.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
 export function begin(kit) {
@@ -33,13 +33,6 @@ export function begin(kit) {
       if (o !== shown) { shown = o; logo.style.opacity = o; logo.style.visibility = o ? '' : 'hidden'; }
     }, { passive: true });
   }
-}
-
-/** The head is in: the rest may have the line now (main.js fetchPictures). */
-function fetchPictures() {
-  document.documentElement.classList.remove('head-first');
-  document.querySelectorAll('#content img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
-  settleOnFonts();
 }
 
 /** No WebGL 2 (a device from before 2021): a picture of the head on the first screen, the rest of the page on black, its words

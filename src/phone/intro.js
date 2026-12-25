@@ -5,7 +5,7 @@ import { gsap } from 'gsap';
 import { createLoadBar } from '../loadProgress.js';
 import { logoAnimationComplete, logoProgress } from '../logoTestAnim.js';
 
-const DARK = 1.62;      // s in the dark before the lights (INTRO_DARK in main.js)
+const DARK = 0.87;      // s in the dark before the lights (INTRO_DARK in main.js: at + hold)
 const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as the eyes open (head-lids.webp: shut to open)
 const OPENS = 0.35;     // s they take
 const ZOOM = 1.06;

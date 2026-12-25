@@ -1,11 +1,19 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
-import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
-// The reveals come into focus as they arrive. Not on phones: an animated blur is redrawn from scratch at every step.
-const soft = (px) => (FILMED ? 'none' : `blur(${px}px)`);
+// How copy arrives: it rises into place as it fades in, leaning a little and straightening up. What is made of parts (paragraphs, the
+// form's fields) comes in one part just behind the other. It used to come into focus too, but an animated blur is drawn afresh at
+// every step, and on a first visit the browser built a shader for each few pixels of it, holding the whole page still each time.
+const AWAY = { autoAlpha: 0, y: 28, skewY: 2 }, HERE = { autoAlpha: 1, y: 0, skewY: 0 };
+const BEHIND = 0.07; // s from one part to the next
+const partsOf = (el) => (el.matches('.enterprise-right, .contact-form, .contact-footer') ? [...el.children] : [el]);
+const hide = (el) => gsap.set(partsOf(el), AWAY);
+const show = (el) => gsap.set(partsOf(el), HERE);
+const arrive = (el, { duration = 1, ease = 'expo.out', onComplete = null } = {}) =>
+  gsap.fromTo(partsOf(el), AWAY, { ...HERE, duration, ease, stagger: BEHIND, overwrite: 'auto', onComplete });
+const leave = (el) => gsap.to(partsOf(el), { ...AWAY, duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
 
 /**
  * Text Reveal Animations
@@ -77,7 +85,7 @@ class TextAnimations {
         if (isSmallScreen) {
           // On small screens, use simple fade animation to prevent character-by-character wrapping
           if (!subtitleHeading._initSet) {
-            gsap.set(subtitleHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+            hide(subtitleHeading);
             subtitleHeading._initSet = true;
           }
           this.createScrollTriggerAnimation(subtitleHeading, {
@@ -116,10 +124,10 @@ class TextAnimations {
 
       // Set up CTAs and right column initially hidden
       if (buttons) {
-        gsap.set(buttons, { autoAlpha: 0 });
+        hide(buttons);
       }
       if (rightColumn) {
-        gsap.set(rightColumn, { autoAlpha: 0 });
+        hide(rightColumn);
       }
     }
 
@@ -138,7 +146,7 @@ class TextAnimations {
         }
         // One-time initial hidden state to prevent first-paint flash
         if (!workHeading._initSet) {
-          gsap.set(workHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(10) });
+          hide(workHeading);
           workHeading._initSet = true;
         }
         // Animate via container animation
@@ -158,7 +166,7 @@ class TextAnimations {
         }
         // One-time initial hidden state to prevent first-paint flash
         if (!bigCatsHeading._initSet) {
-          gsap.set(bigCatsHeading, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(10) });
+          hide(bigCatsHeading);
           bigCatsHeading._initSet = true;
         }
         // Animate via container animation
@@ -173,7 +181,7 @@ class TextAnimations {
       const instagramButton = section5.querySelector('.btn-instagram');
       if (instagramButton) {
         if (!instagramButton._initSet) {
-          gsap.set(instagramButton, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+          hide(instagramButton);
           instagramButton._initSet = true;
         }
         this.createScrollTriggerAnimation(instagramButton, {
@@ -204,7 +212,7 @@ class TextAnimations {
       // Contact email wrapper - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactEmailWrapper) {
         if (!contactEmailWrapper._initSet) {
-          gsap.set(contactEmailWrapper, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+          hide(contactEmailWrapper);
           contactEmailWrapper._initSet = true;
         }
         this.createScrollTriggerAnimation(contactEmailWrapper, {
@@ -217,7 +225,7 @@ class TextAnimations {
       // Contact form - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactForm) {
         if (!contactForm._initSet) {
-          gsap.set(contactForm, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+          hide(contactForm);
           contactForm._initSet = true;
         }
         this.createScrollTriggerAnimation(contactForm, {
@@ -230,7 +238,7 @@ class TextAnimations {
       // Contact footer - pre-set hidden to avoid first-scroll flash, then animate in
       if (contactFooter) {
         if (!contactFooter._initSet) {
-          gsap.set(contactFooter, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+          hide(contactFooter);
           contactFooter._initSet = true;
         }
         const contactFooterStart = window.innerWidth < 1024 ? 'top 75%' : 'top 60%';
@@ -271,7 +279,7 @@ class TextAnimations {
       const curtainsLogo = section6.querySelector('.curtains-logo');
       if (curtainsLogo) {
         if (!curtainsLogo._initSet) {
-          gsap.set(curtainsLogo, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) });
+          hide(curtainsLogo);
           curtainsLogo._initSet = true;
         }
         this.createScrollTriggerAnimation(curtainsLogo, {
@@ -456,92 +464,6 @@ class TextAnimations {
     return element.querySelectorAll('.char');
   }
 
-  animateTagline(tagline, onComplete = null) {
-    // Kill any existing animation
-    if (tagline._tl) tagline._tl.kill();
-    
-    // Animate tagline with beautiful fade, y movement, skew, and blur
-    tagline._tl = gsap.fromTo(
-      tagline,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-      { 
-        autoAlpha: 1, 
-        y: 0, 
-        skewY: 0, 
-        filter: soft(0), 
-        duration: 1, 
-        ease: 'expo.out', 
-        overwrite: 'auto',
-        onComplete: onComplete
-      }
-    );
-  }
-
-  hideTagline(tagline) {
-    // Kill any existing animation
-    if (tagline._tl) tagline._tl.kill();
-    
-    // Hide tagline with reverse animation
-    gsap.to(tagline, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
-  }
-
-  animateEnterpriseButtons(buttons, onComplete = null) {
-    // Kill any existing animation
-    if (buttons._tl) buttons._tl.kill();
-    
-    // Animate buttons with beautiful fade, y movement, skew, and blur (like tagline)
-    buttons._tl = gsap.fromTo(
-      buttons,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-      { 
-        autoAlpha: 1, 
-        y: 0, 
-        skewY: 0, 
-        filter: soft(0), 
-        duration: 1, 
-        ease: 'expo.out', 
-        overwrite: 'auto',
-        onComplete: onComplete
-      }
-    );
-  }
-
-  animateEnterpriseRight(rightColumn) {
-    // Kill any existing animation
-    if (rightColumn._tl) rightColumn._tl.kill();
-    
-    // Animate right column with beautiful fade, y movement, skew, and blur (like tagline)
-    rightColumn._tl = gsap.fromTo(
-      rightColumn,
-      { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-      { 
-        autoAlpha: 1, 
-        y: 0, 
-        skewY: 0, 
-        filter: soft(0), 
-        duration: 1, 
-        ease: 'expo.out', 
-        overwrite: 'auto'
-      }
-    );
-  }
-
-  hideEnterpriseButtons(buttons) {
-    // Kill any existing animation
-    if (buttons._tl) buttons._tl.kill();
-    
-    // Hide buttons with reverse animation
-    gsap.to(buttons, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
-  }
-
-  hideEnterpriseRight(rightColumn) {
-    // Kill any existing animation
-    if (rightColumn._tl) rightColumn._tl.kill();
-    
-    // Hide right column with reverse animation
-    gsap.to(rightColumn, { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
-  }
-
   createScrollTriggerAnimation(element, options = {}) {
     const {
       start = 'top 70%',
@@ -570,34 +492,14 @@ class TextAnimations {
           reverseTimeout = null;
         }
         // Animate in
-        gsap.fromTo(
-          element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-          { 
-            autoAlpha: 1, 
-            y: 0, 
-            skewY: 0, 
-            filter: soft(0), 
-            duration: duration, 
-            ease: ease, 
-            overwrite: 'auto'
-          }
-        );
+        arrive(element, { duration, ease });
       },
       onLeaveBack: () => {
         // Only reverse if we've been visible for at least 200ms (debounce rapid scrolling)
         if (hasEntered) {
           reverseTimeout = setTimeout(() => {
             // Animate out
-            gsap.to(element, { 
-              autoAlpha: 0, 
-              y: 24, 
-              skewY: 2, 
-              filter: soft(6), 
-              duration: 0.35, 
-              ease: 'power2.in', 
-              overwrite: 'auto' 
-            });
+            leave(element);
           }, 200);
         }
       },
@@ -607,19 +509,7 @@ class TextAnimations {
           clearTimeout(reverseTimeout);
           reverseTimeout = null;
         }
-        gsap.fromTo(
-          element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-          { 
-            autoAlpha: 1, 
-            y: 0, 
-            skewY: 0, 
-            filter: soft(0), 
-            duration: duration, 
-            ease: ease, 
-            overwrite: 'auto'
-          }
-        );
+        arrive(element, { duration, ease });
       },
     });
 
@@ -654,34 +544,14 @@ class TextAnimations {
           reverseTimeout = null;
         }
         // Animate in
-        gsap.fromTo(
-          element,
-          { autoAlpha: 0, y: 24, skewY: 2, filter: soft(6) },
-          { 
-            autoAlpha: 1, 
-            y: 0, 
-            skewY: 0, 
-            filter: soft(0), 
-            duration: duration, 
-            ease: ease, 
-            overwrite: 'auto'
-          }
-        );
+        arrive(element, { duration, ease });
       },
       onLeaveBack: () => {
         // Only reverse if we've been visible for at least 200ms (debounce rapid scrolling)
         if (hasEntered) {
           reverseTimeout = setTimeout(() => {
             // Animate out
-            gsap.to(element, { 
-              autoAlpha: 0, 
-              y: 24, 
-              skewY: 2, 
-              filter: soft(6), 
-              duration: 0.35, 
-              ease: 'power2.in', 
-              overwrite: 'auto' 
-            });
+            leave(element);
           }, 200);
         }
       },
@@ -692,7 +562,7 @@ class TextAnimations {
           reverseTimeout = null;
         }
         // Instantly set to visible state without animation
-        gsap.set(element, { autoAlpha: 1, y: 0, skewY: 0, filter: soft(0) });
+        show(element);
       },
     });
 

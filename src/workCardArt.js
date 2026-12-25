@@ -1,10 +1,13 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 
+import { picturesWanted } from './fetchPictures.js';
+
 gsap.registerPlugin(ScrollTrigger);
 
 /**
- * The AXIS and Enterprise cards draw their pictures as inline SVG (index.htm), so their parts can move.
+ * The AXIS and Enterprise cards' pictures are put together from pieces in an SVG (index.htm, tools/cards/render.mjs), so their parts
+ * can move.
  * Scroll: details settle in while the card is uncovered (scrubbed, alongside workCardsAnimation.js), and a few
  * layers drift at their own depth as the card passes. No zooming inside the card on scroll; the card's own
  * reveal does that. Hover moves are CSS (styles.css, round 6), on
@@ -51,13 +54,13 @@ function axisCard(card) {
 function enterpriseCard(card) {
   const svg = card.querySelector('.ent-art');
   if (!svg) return;
-  const lines = svg.querySelectorAll('.ent-line, .ent-step'); // pathLength="1"
   const cells = gsap.utils.toArray(svg.querySelectorAll('.ent-cells rect'));
-  gsap.set(lines, { strokeDasharray: 1, strokeDashoffset: 1 });
+  // The two lines run from left to right: each is uncovered that way, as if drawn (a box as wide as what is drawn of it).
+  const draw = (sel) => { const box = svg.querySelector(sel); gsap.set(box, { attr: { width: 0 } }); return [box, { attr: { width: +box.dataset.width }, duration: 1, ease: 'power2.inOut' }]; };
   assemble(card)
     .from(svg.querySelector('.ent-grid'), { opacity: 0, duration: 0.5 }, 0)
-    .to(svg.querySelector('.ent-line'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0)
-    .to(svg.querySelector('.ent-step'), { strokeDashoffset: 0, duration: 1, ease: 'power2.inOut' }, 0.08)
+    .to(...draw('.ent-line'), 0)
+    .to(...draw('.ent-step'), 0.08)
     .from(svg.querySelector('.ent-area'), { opacity: 0, duration: 0.6, ease: 'power1.out' }, 0.45)
     .from(svg.querySelector('.ent-cursor'), { scaleY: 0, svgOrigin: '644.6 594', duration: 0.4 }, 0.82)
     .from(svg.querySelector('.ent-dot'), { scale: 0, svgOrigin: '644.732 220.889', duration: 0.3, ease: 'back.out(2.4)' }, 0.98)
@@ -97,8 +100,15 @@ function enterpriseCard(card) {
   };
 }
 
-function initWorkCardArt() {
+/** The pieces, put in place: not on narrow layouts, which show a picture of their own and would download these for nothing. */
+function putTogether() {
+  document.querySelectorAll('template.wc-art-parts').forEach((t) => t.replaceWith(t.content));
+}
+
+async function initWorkCardArt() {
+  await picturesWanted;
   const mm = gsap.matchMedia();
+  mm.add('(width > 768px)', putTogether);
   mm.add('(width > 768px) and (prefers-reduced-motion: no-preference)', () => {
     const cleanups = [
       ...[...document.querySelectorAll('.work-cards .work-card-axis')].map(axisCard),

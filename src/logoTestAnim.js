@@ -13,6 +13,8 @@ export function logoProgress() {
   return lasts > 0 ? Math.min(1, (drawing.currentTime || 0) / lasts) : 1;
 }
 
-/** Resolves once the logo is drawn and has rested a moment. */
-export const logoAnimationComplete = (drawing ? drawing.finished.catch(() => {}) : Promise.resolve())
-  .then(() => new Promise((done) => setTimeout(done, HOLD_MS)));
+/** Resolves once the logo is drawn. */
+export const logoDrawn = drawing ? drawing.finished.catch(() => {}) : Promise.resolve();
+
+/** Resolves once it is drawn and has rested a moment. */
+export const logoAnimationComplete = logoDrawn.then(() => new Promise((done) => setTimeout(done, HOLD_MS)));

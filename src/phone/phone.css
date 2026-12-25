@@ -53,10 +53,8 @@ html.is-film .navbar.navbar--secondary {
 }
 html.is-film.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.94); }
 
-/* A reveal's moving box (workCardsAnimation.js): as large as what it uncovers. */
-html.is-film .uncover { width: 100%; height: 100%; overflow: hidden; will-change: transform; }
-html.is-film .uncover > * { will-change: transform; transition: none; } /* (held still against its box at every step) */
-html.is-film .work-cards .uncover { height: auto; }
+/* A reveal's moving box and what is in it (workCardsAnimation.js) are layers all along. */
+html.is-film .uncover, html.is-film .uncover > * { will-change: transform; }
 html.is-film .work-card-link,
 html.is-film .big-cat-reveal-wrapper { overflow: hidden; }
 

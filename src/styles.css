@@ -531,6 +531,7 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 .bottom-bar__icon {
+    color: #fff;
     width: 1.5em;
     height: 1.5em;
 }
@@ -573,22 +574,14 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     backdrop-filter: blur(12px);
 }
 
-/* Gradient border using ::before pseudo-element */
+/* Its edge: lit along the top, a little along the bottom, next to nothing at the sides. (Hairlines inside the box. As a gradient
+   ring cut out by two masks, it held the first scroll still for a quarter of a second while the browser built shaders for it.) */
 .navbar::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    padding: 1px; /* border width */
-    background: linear-gradient(180deg, rgba(255, 151, 142, 0.2) 0%, rgba(255, 255, 255, 0.01) 50%, rgba(255, 255, 255, 0.09) 100%);
-    -webkit-mask: 
-        linear-gradient(#fff 0 0) content-box, 
-        linear-gradient(#fff 0 0);
-    -webkit-mask-composite: xor;
-    mask: 
-        linear-gradient(#fff 0 0) content-box, 
-        linear-gradient(#fff 0 0);
-    mask-composite: exclude;
+    box-shadow: inset 0 1px 0 rgb(255 151 142 / 0.17), inset 0 -1px 0 rgb(255 255 255 / 0.08), inset 0 0 0 1px rgb(255 255 255 / 0.012);
     pointer-events: none;
     z-index: -1;
     /* Hide border in Primary state */
@@ -611,6 +604,8 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 .navbar__link:hover { color: var(--text-primary); }
 .navbar__link.is-active { color: var(--text-primary); }
 
+/* The logo's pale parts are its colour (index.htm, #i-logo); the i's dot keeps its own. */
+.navbar__logo, .navbar__logo-hero, .curtains-logo { color: #FFEBED; }
 .navbar__logo {
     width: 3em;
     height: auto;
@@ -1084,7 +1079,6 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     z-index: 2;
     object-fit: cover;
     pointer-events: none;
-    mix-blend-mode: plus-lighter;
     /* opacity: 0; */
 }
 
@@ -1201,9 +1195,6 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     object-fit: cover;
     border-radius: 0;
     display: block;
-    -webkit-transform: translateZ(0);
-    transform: translateZ(0);
-    will-change: clip-path, transform;
 }
 
 /* Instagram button */
@@ -1680,12 +1671,9 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     text-decoration: none;
 }
 
-.btn-link img {
+.btn-link :is(img, .btn-link__icon) {
     width: 1.2em;
     height: 1.2em;
-    transition: filter 250ms ease;
-    /* Base filter to match primary-light color */
-    filter: brightness(0) saturate(100%) invert(72%) sepia(24%) saturate(1039%) hue-rotate(303deg) brightness(102%) contrast(98%);
 }
 
 .enterprise-right {
@@ -1867,7 +1855,6 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     width: 1.5em;
     height: 1.5em;
     color: var(--text-primary);
-    filter: brightness(0) invert(1);
     transition: opacity 0.2s ease;
 }
 
@@ -1891,6 +1878,7 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
 }
 
 .contact-email-icon {
+    color: var(--text-primary);
     width: 1.3em;
     height: 1.3em;
     opacity: 0.5; /* text-secondary opacity */
@@ -1922,6 +1910,7 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
 }
 
 .contact-copy-icon {
+    color: var(--text-primary);
     opacity: 0.5; /* text-secondary opacity */
 }
 
@@ -2079,7 +2068,7 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     transform: translate(var(--mx), var(--my)) scale(var(--ms)) !important;
 }
 
-.contact-form-submit-icon { width: 1.25em; height: 1.25em; position: relative; z-index: 2; transition: filter 0.15s ease; }
+.contact-form-submit-icon { width: 1.25em; height: 1.25em; position: relative; z-index: 2; color: #fff; transition: color 0.15s ease; }
 
 /* Form message styles */
 .form-message {
@@ -2132,7 +2121,7 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
 
 /* Darken label and icon when filled (on white flair) */
 .button.is-on-white .button__label { color: #111; }
-.button.is-on-white .contact-form-submit-icon { filter: invert(1); }
+.button.is-on-white .contact-form-submit-icon { color: #000; }
 
 /* Contact footer copy under form */
 .contact-footer {
@@ -2522,10 +2511,6 @@ body.standalone-open .custom-cursor {
 .pd-project-nav .btn-link {
     color: var(--primary-main);
     text-decoration: none;
-}
-
-.pd-project-nav .btn-link img {
-    filter: none;
 }
 
 .pd-project-nav--first {
@@ -3773,27 +3758,28 @@ body.standalone-open .custom-cursor {
     }
 }
 
-/* ---------- Progressive blur over the scene behind the Work section (backgroundVeil.js) ---------- */
-.veil { position: absolute; inset: 0; pointer-events: none; visibility: hidden; --t: 108%; --b: 124%; }
-.veil__blur, .veil__dark { position: absolute; inset: 0; }
-.veil__blur {
-    -webkit-backdrop-filter: blur(var(--r));
-    backdrop-filter: blur(var(--r));
-    -webkit-mask-image: linear-gradient(to bottom,
-        transparent calc(var(--t) + var(--s)), rgb(0 0 0 / 0.1) calc(var(--t) + var(--s) + var(--len) * 0.25), rgb(0 0 0 / 0.38) calc(var(--t) + var(--s) + var(--len) * 0.5), rgb(0 0 0 / 0.76) calc(var(--t) + var(--s) + var(--len) * 0.75), #000 calc(var(--t) + var(--s) + var(--len) * 1),
-        #000 calc(var(--b) - var(--s) - var(--len) * 1), rgb(0 0 0 / 0.76) calc(var(--b) - var(--s) - var(--len) * 0.75), rgb(0 0 0 / 0.38) calc(var(--b) - var(--s) - var(--len) * 0.5), rgb(0 0 0 / 0.1) calc(var(--b) - var(--s) - var(--len) * 0.25), transparent calc(var(--b) - var(--s)));
-    mask-image: linear-gradient(to bottom,
-        transparent calc(var(--t) + var(--s)), rgb(0 0 0 / 0.1) calc(var(--t) + var(--s) + var(--len) * 0.25), rgb(0 0 0 / 0.38) calc(var(--t) + var(--s) + var(--len) * 0.5), rgb(0 0 0 / 0.76) calc(var(--t) + var(--s) + var(--len) * 0.75), #000 calc(var(--t) + var(--s) + var(--len) * 1),
-        #000 calc(var(--b) - var(--s) - var(--len) * 1), rgb(0 0 0 / 0.76) calc(var(--b) - var(--s) - var(--len) * 0.75), rgb(0 0 0 / 0.38) calc(var(--b) - var(--s) - var(--len) * 0.5), rgb(0 0 0 / 0.1) calc(var(--b) - var(--s) - var(--len) * 0.25), transparent calc(var(--b) - var(--s)));
-}
+/* ---------- The dark that rises behind the Work section (backgroundVeil.js) ---------- */
+@property --veil { syntax: '<color>'; inherits: true; initial-value: #000; } /* (registered, so it can fade with the mode) */
+.veil { position: absolute; inset: 0; overflow: hidden; pointer-events: none; visibility: hidden; }
+/* As tall as the band and more, drawn once; backgroundVeil.js slides it. (RAMP there: the same five steps, 20% of the screen apart.) */
 .veil__dark {
-    background: #000;
-    -webkit-mask-image: linear-gradient(to bottom,
-        transparent var(--t), rgb(0 0 0 / 0.08) calc(var(--t) + 20%), rgb(0 0 0 / 0.24) calc(var(--t) + 40%), rgb(0 0 0 / 0.55) calc(var(--t) + 60%), #000 calc(var(--t) + 80%),
-        #000 calc(var(--b) - 80%), rgb(0 0 0 / 0.55) calc(var(--b) - 60%), rgb(0 0 0 / 0.24) calc(var(--b) - 40%), rgb(0 0 0 / 0.08) calc(var(--b) - 20%), transparent var(--b));
-    mask-image: linear-gradient(to bottom,
-        transparent var(--t), rgb(0 0 0 / 0.08) calc(var(--t) + 20%), rgb(0 0 0 / 0.24) calc(var(--t) + 40%), rgb(0 0 0 / 0.55) calc(var(--t) + 60%), #000 calc(var(--t) + 80%),
-        #000 calc(var(--b) - 80%), rgb(0 0 0 / 0.55) calc(var(--b) - 60%), rgb(0 0 0 / 0.24) calc(var(--b) - 40%), rgb(0 0 0 / 0.08) calc(var(--b) - 20%), transparent var(--b));
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 340%;
+    will-change: transform;
+    background: linear-gradient(to bottom,
+        color-mix(in srgb, var(--veil) 0%, transparent) 0.000%,
+        color-mix(in srgb, var(--veil) 8%, transparent) 5.882%,
+        color-mix(in srgb, var(--veil) 24%, transparent) 11.765%,
+        color-mix(in srgb, var(--veil) 55%, transparent) 17.647%,
+        var(--veil) 23.529%,
+        var(--veil) 76.471%,
+        color-mix(in srgb, var(--veil) 55%, transparent) 82.353%,
+        color-mix(in srgb, var(--veil) 24%, transparent) 88.235%,
+        color-mix(in srgb, var(--veil) 8%, transparent) 94.118%,
+        color-mix(in srgb, var(--veil) 0%, transparent) 100.000%);
 }
 
 /* ---------- Page transition: one pass of blinds (pageTransition.js) ---------- */
@@ -4390,14 +4376,14 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     display: block;
     pointer-events: none;
 }
-/* The grain the Figma exports carried as an embedded picture, shared by both cards. */
+/* The grain the Figma exports carried as an embedded picture, shared by both cards: white, as strong as it lightens. (Added to what
+   is below by a blend mode it looked the same, and cost shaders and a pass of its own.) */
 .wc-noise {
     position: absolute;
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: url('./assets/card-noise.png') 0 0 / 26.33% auto repeat;
-    mix-blend-mode: plus-lighter;
+    background: url('./assets/card-grain.webp') 0 0 / 26.33% auto repeat;
     opacity: 0.19;
 }
 .work-card-enterprise .wc-noise { opacity: 0.14; }
@@ -4418,7 +4404,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 /* As wide as its title on one line; the paragraph keeps its own measure. */
 .wc-copy--top-right { top: var(--wc-inset-y); right: var(--wc-inset); max-width: calc(100% - 2 * var(--wc-inset)); }
 .wc-copy--bottom-left { left: var(--wc-inset); bottom: var(--wc-inset-y); max-width: calc(100% - 2 * var(--wc-inset)); }
-.work-card-exploratory-projects .wc-copy { filter: drop-shadow(0 2px 22px rgb(0 0 0 / 0.38)); }
+.work-card-exploratory-projects .wc-copy { text-shadow: 0 2px 22px rgb(0 0 0 / 0.38); }
 .wc-copy--top-right .wc-sub { max-width: 30ch; }
 
 .wc-title {
@@ -4933,13 +4919,12 @@ html.theme-light-foot .navbar__link { color: rgb(22 22 24 / 0.52); }
 html.theme-light-foot .navbar__link:hover,
 html.theme-light-foot .navbar__link.is-active { color: #161618; }
 /* The logo's pale parts in ink and the i's dot kept red, as the curtains logo (.curtains-logo-ink). */
-html.theme-light-foot .navbar__logo,
-html.theme-light-foot .navbar__logo-hero { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
-html.theme-light-corners .bottom-bar__icon { filter: brightness(0) opacity(0.78); }
+html.theme-light-foot :is(.navbar__logo, .navbar__logo-hero) { color: rgb(36 10 12 / 0.9); }
+html.theme-light-corners .bottom-bar__icon { color: rgb(0 0 0 / 0.78); }
 html.theme-light-top .home-logo__img { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9); }
 html.theme-light-top .home-logo__img--soft { filter: invert(1) hue-rotate(180deg) saturate(1.3) opacity(0.9) blur(8px); }
 html.theme-light-foot .navbar.navbar--secondary { background: rgb(240 234 226 / 0.55); }
-html.theme-light-foot .navbar::before { background: linear-gradient(180deg, rgb(22 22 24 / 0.12) 0%, rgb(22 22 24 / 0.03) 50%, rgb(22 22 24 / 0.08) 100%); }
+html.theme-light-foot .navbar::before { box-shadow: inset 0 1px 0 rgb(22 22 24 / 0.09), inset 0 -1px 0 rgb(22 22 24 / 0.06), inset 0 0 0 1px rgb(22 22 24 / 0.03); }
 html.theme-light-corners .music-wave__a,
 html.theme-light-corners .music-wave__c { stroke: #161618; }
 html.theme-light-corners .music-toggle:hover { background: rgb(22 22 24 / 0.05); border-color: rgb(22 22 24 / 0.14); }
@@ -4971,21 +4956,14 @@ html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
     color: var(--text-primary);
 }
 html.theme-light-foot .contact-footer__link { color: var(--primary-dark); }
-html.theme-light .veil__dark { background: #EEE7DE; } /* the room's colour (main.js THEME.fadeLight) */
+html.theme-light .veil__dark { --veil: #EEE7DE; } /* the room's colour (main.js THEME.fadeLight) */
 html.theme-light .work-heading { color: rgb(22 22 24 / 0.55); }
 html.theme-light .work-heading__rule { background: rgb(22 22 24 / 0.22); }
 html.theme-light .work-heading__title { color: var(--light-accent); }
 html.theme-light .big-cats-heading { background-image: linear-gradient(135deg, #6E1A12 0%, #D92A1A 55%, #F25A4C 100%); }
 html.theme-light .enterprise-right .body-default .text-reveal-word { text-shadow: none; }
-html.theme-light .btn-link img {
-    /* --light-accent-deep (#6B4E52), as the label (the icons are coral SVGs) */
-    filter: brightness(0) saturate(100%) invert(25%) sepia(12%) saturate(1318%) hue-rotate(302deg) brightness(103%) contrast(71%);
-}
 html.theme-light-foot .contact-return-btn { background: rgb(22 22 24 / 0.07); }
 html.theme-light-foot .contact-return-btn:hover { background: rgb(22 22 24 / 0.12); }
-html.theme-light-foot .contact-return-icon,
-html.theme-light-foot .contact-email-icon,
-html.theme-light-foot .contact-copy-icon { filter: brightness(0); }
 /* The form stands over the head, so its panes are milky enough to be seen against the face (faint tints alone were
    lost there), and the send button is solid: LET'S TALK's brown, a little deeper for its type to read. */
 html.theme-light-foot .contact-form {
@@ -5006,12 +4984,12 @@ html.theme-light-foot .contact-form-submit.button--stroke:after { border-color: 
 /* The buttons' hover fill: a deep slate with ivory type, where the dark page has white with black type. */
 html.theme-light-foot .button__flair:before { background-color: var(--light-slate-deep); }
 html.theme-light-foot .button.is-on-white .button__label { color: #F4EFE8; }
-html.theme-light-foot .button.is-on-white .contact-form-submit-icon { filter: none; }
+html.theme-light-foot .button.is-on-white .contact-form-submit-icon { color: #fff; }
 html.theme-light-foot .form-message--success { color: rgb(21 110 52); background: rgba(34, 197, 94, 0.1); }
 html.theme-light-foot .form-message--error { color: rgb(170 30 30); background: rgba(239, 68, 68, 0.08); }
-/* The logo's pale parts in ink, its red kept red. On a wrapper: the logo's reveal animates its own filter (a blur). */
+/* The logo's pale parts in ink, its red kept red. */
 .curtains-logo-ink { display: inline; }
-html.theme-light-foot .curtains-logo-ink { filter: invert(1) hue-rotate(180deg) saturate(1.3); }
+html.theme-light-foot .curtains-logo { color: #240A0C; }
 /* Phones' scrim behind About and Contact: pale, as the room. */
 html.theme-light #dark-overlay {
     --scrim-0: #EEE7DE; --scrim-1: rgb(238 231 222 / 0.82); --scrim-2: rgb(238 231 222 / 0.45);
@@ -5044,16 +5022,15 @@ html.theme-anim .site-rail__halo {
         background-color var(--theme-dur) var(--theme-ease), border-color var(--theme-dur) var(--theme-ease), stroke var(--theme-dur) var(--theme-ease),
         opacity 0.4s ease !important;
 }
-/* The copy: colours only. Not filter: the reveals (textAnimations.js) write a blur inline every frame, and with a
-   filter transition each write restarted it, so a reveal still running as the page flips (a quick scroll to the
-   footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it.
-   (Not on phones: the copy is off screen as the light changes there, and fading it restyled 240 elements a frame.) */
+/* The copy: colours only. (Not on phones and tablets: the copy is off screen as the light changes there, and fading it restyled 240
+   elements a frame.) */
 html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]),
 html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
 html.theme-anim:not(.is-film) :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
+html.theme-anim:not(.is-film) .veil__dark { transition: --veil var(--theme-dur) var(--theme-ease) !important; }
 /* The form: its fields' sheen, and what covers the browser's own fill. */
 html.theme-anim:not(.is-film) .content-section .contact-form {
     transition: --field-sheen var(--theme-dur) var(--theme-ease), --field-sheen-low var(--theme-dur) var(--theme-ease) !important;
@@ -5062,10 +5039,7 @@ html.theme-anim:not(.is-film) .content-section .contact-form-input {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         box-shadow var(--theme-dur) var(--theme-ease), -webkit-text-fill-color var(--theme-dur) var(--theme-ease) !important;
 }
-/* (Inside the sections with .content-section, to outweigh the rule above.) */
-html.theme-anim:not(.is-film) :is(.home-logo__img, .contact-return-icon),
-html.theme-anim:not(.is-film) .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
-    .curtains-logo-ink) {
+html.theme-anim:not(.is-film) .home-logo__img {
     transition: filter var(--theme-dur) var(--theme-ease) !important;
 }
 /* The screen's edge colours, when the scene isn't drawing (screenEdges.js follows it as it draws). */
@@ -5102,3 +5076,9 @@ html.theme-anim #dark-overlay {
 .scene-still__sky { position: absolute; inset: 0; background: linear-gradient(#F1EBE3, #E7DED3); opacity: 0; }
 .scene-still__sun { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; border-radius: 50%; background: #E8301B; visibility: hidden; }
 .scene-still__head { position: absolute; left: 0; max-width: none; opacity: 0; }
+
+/* A reveal's moving box (workCardsAnimation.js, uncover): as large as what it uncovers. */
+.uncover { width: 100%; height: 100%; overflow: hidden; }
+.uncover > * { transition: none; } /* (held still against its box at every step) */
+.work-cards .uncover { height: auto; }
+.big-cat-reveal-wrapper { overflow: hidden; }

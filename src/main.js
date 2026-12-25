@@ -16,10 +16,10 @@ import { createSceneText } from './sceneText.js';
 import { createEmbers } from './embers.js';
 import { gsap } from 'gsap';
 import { music } from './music.js';
-import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
+import { logoAnimationComplete, logoDrawn, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { compileAhead } from './shaderWarmup.js';
-import { needsWarmPaint, warmPaint } from './warmPaint.js';
+import { warmPaint } from './warmPaint.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { DAWN, dawnFront, dawnCover } from './dawn.js';
 import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_ROOM_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, IRID_BLOOM, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
@@ -31,7 +31,7 @@ import { createEyeLook } from './eyeLook.js';
 import { createIdleLife } from './idleLife.js';
 import { createScreenEdges } from './screenEdges.js';
 import { COVER, WHOLE_GLASS, ONE_COLUMN } from './layout.js';
-import { settleOnFonts } from './settleOnFonts.js';
+import { fetchPictures } from './fetchPictures.js';
 import { pageLayout, smooth as _smooth, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, progressForScroll, newSun, sunForScroll, contactShift, contactShiftUnits } from './scrollScore.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
@@ -88,8 +88,9 @@ const INTRO_EYES_SHUT = 0.8;
 // (DARK_AT, s) to when they come on. Its look, tuned here: the tone-mapping exposure, the grade's saturation (-1
 // grey .. 0 as is), and how much of the environment's reflection the head's metal keeps (the lights are nearly
 // off, but the metal also reflects the HDRI, which they don't dim: it kept the face bright), each eased back to
-// its normal as the lights come on.
-const INTRO_DARK = { at: 0.62, hold: 1.0, exposure: 0.28, saturation: -0.88, env: 0.50 };
+// its normal as the lights come on. It lasts as long as the loading screen takes to fade, so the head comes out of the
+// dark and opens its eyes in one movement; held for a second, it was a second of a nearly black screen.
+const INTRO_DARK = { at: 0.62, hold: 0.25, exposure: 0.28, saturation: -0.88, env: 0.50 };
 const INTRO_EYE_GLOW = 0.45; // under the intro's exposure (0.3), about 14% of the open eyes' glow
 
 // Touch-device detection (phones/tablets)
@@ -199,8 +200,12 @@ const preventKeyboardScroll = (e) => {
   }
 };
 
-// Wait for logo animation to complete
-logoAnimationComplete.then(() => {
+// The logo is drawn, and rests. What holds the graphics chip up is done now, while nothing on the screen moves but the
+// bar: on a first visit the page's own painting is warmed up (warmPaint.js), and the scene's first frame is drawn as
+// soon as its files are in (tryStartStartupSequence).
+let pagePainted = null;
+logoDrawn.then(() => {
+  pagePainted = warmPaint().catch(() => {});
   logoAnimReady = true;
   tryStartStartupSequence();
 });
@@ -239,9 +244,8 @@ const loadingManager = new THREE.LoadingManager();
 let assetsReady = false;
 let modelReady = false;
 let startupTriggered = false;
+let sceneResting = false; // the scene has drawn its first frames, and waits for the bar to fill before it goes on
 let finishShaders = null; // the shaders asked for early (shaderWarmup.js), made ready before the first frame
-let warmFirst = false;   // a first visit: the page's painting is warmed up before the bar's last stretch (warmPaint.js)
-let warming = false;     // ...while it is
 
 loadingManager.onProgress = (_url, itemsLoaded, itemsTotal) => {
   loadBar.set('files', itemsTotal ? itemsLoaded / itemsTotal : 0);
@@ -258,44 +262,29 @@ loadingManager.onError = (url) => {
   tryStartStartupSequence();
 };
 
-/**
- * All the scene needs is in: the pictures further down the page may have the line now, all of them, so that none is still on its
- * way when it scrolls in. Asked for together with the head (5 MB to its 1.4), they held the opening up by seconds.
- */
-function fetchPictures() {
-  document.documentElement.classList.remove('head-first');
-  document.querySelectorAll('#content img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
-  settleOnFonts();
-}
-
 function tryStartStartupSequence() {
   if (startupTriggered) return;
   if (assetsReady && modelReady && !finishShaders) {
     finishShaders = compileShadersAhead();
     fetchPictures();
-    warmFirst = needsWarmPaint();
-    if (!warmFirst) loadBar.set('ready', 1);
   }
   if (!assetsReady || !modelReady || !logoAnimReady) return;
   startupTriggered = true;
   finishShaders();
-  // A first visit: the logo is drawn and resting, and the page's own painting is warmed up behind it (warmPaint.js),
-  // after the scene's first frame. The bar runs its last stretch once only easy steps of it are left.
-  const ready = () => loadBar.set('ready', 1);
-  const warmed = warmFirst && new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
-    warming = true;
-    warmPaint(ready).catch(() => {}).then(() => { warming = false; ready(); done(); });
-  })));
-  // Once the bar is full: the scene starts rendering (see animate). Its first frame compiles the shaders, which
-  // can hold a phone for a moment: let it happen while the logo and the full bar rest, then start the reveal two
-  // frames later, so the reveal's first frames run smooth.
-  // The in-scene words' shader too: compiled on its first use, it held the first scroll from screen 1 to 2.
-  Promise.all([loadBar.whenFull, warmed]).then(() => {
+  // The scene starts rendering (see animate). Its first frame waits for its shaders, and what is first needed on the way
+  // down is drawn once too (the words' shader, compiled on its first use, held the first scroll from screen 1 to 2).
+  // The bar's last stretch comes after all of it, so it runs smoothly into the opening.
+  const frames = (n) => new Promise((done) => { const next = () => (n-- > 0 ? requestAnimationFrame(next) : done()); next(); });
+  frames(2).then(() => {
     sceneText.prewarm();
     embers.prewarm();
     prewarmLooks();
-    requestAnimationFrame(() => requestAnimationFrame(() => startStartupSequence()));
-  });
+    sceneResting = true;
+    return Promise.all([frames(2), pagePainted, logoAnimationComplete]);
+  }).then(() => {
+    loadBar.set('ready', 1);
+    return loadBar.whenFull;
+  }).then(() => { sceneResting = false; startStartupSequence(); });
 }
 
 
@@ -3238,8 +3227,8 @@ function animate() {
   
   // While the loading screen covers the page, the scene isn't drawn: it can't be seen yet, and on phones its
   // frames took the main thread and the GPU from the logo's drawing, which stuttered.
-  // (Nor while the page's painting is warmed up, after the first frame: a weak GPU has enough to do.)
-  if (!startupTriggered || warming) {
+  // (It draws its first frames under it, once the logo is done, then rests until the bar is full.)
+  if (!startupTriggered || sceneResting) {
     clock.getDelta(); // (no time has gone by for the scene)
     requestAnimationFrame(animate);
     return;
@@ -3647,7 +3636,7 @@ async function startStartupSequence(){
     });
   }
 
-  // Phase 3: eyes on after 1s
+  // Phase 3: the lights and the eyes come on, as the loading screen is gone
   const EYES_OPEN_S = 0.35; // how long the eyes take to open
   const EYES_OVERLAP = 0.5; // the head's lift starts this share of the way back from the end of their opening
   tl.add('eyesOn', INTRO_DARK.at + INTRO_DARK.hold);

@@ -297,15 +297,15 @@ async function initBeyondAnimation() {
     const GRADIENT_SHIFT = 0.7;
 
     const tagline = document.querySelector('.content-section[data-section="2"] .section-tagline');
-    if (tagline) gsap.set(tagline, { autoAlpha: 0, y: 24, filter: 'blur(6px)' });
+    if (tagline) gsap.set(tagline, { autoAlpha: 0, y: 24 });
     let taglineShown = false;
     const showTagline = (show) => {
       if (!tagline || show === taglineShown) return;
       taglineShown = show;
-      if (FILMED) { gsap.set(tagline, { autoAlpha: 1, y: 0, filter: 'none' }); return; }
+      if (FILMED) { gsap.set(tagline, { autoAlpha: 1, y: 0 }); return; }
       gsap.to(tagline, show
-        ? { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out', overwrite: 'auto' }
-        : { autoAlpha: 0, y: 24, filter: 'blur(6px)', duration: 0.5, ease: 'power2.in', overwrite: 'auto' });
+        ? { autoAlpha: 1, y: 0, duration: 1.1, ease: 'expo.out', overwrite: 'auto' }
+        : { autoAlpha: 0, y: 24, duration: 0.5, ease: 'power2.in', overwrite: 'auto' });
     };
 
 
