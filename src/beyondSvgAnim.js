@@ -272,7 +272,7 @@ async function initBeyondAnimation() {
     const prettyPaths = collect(prettyMaskElement, ['p_left', 'p_right', 'r_left', 'r_right', 'e_left', 'e_middle', 't_1', 't_2', 'y']);
 
     const strokes = [];
-    const addStrokes = (paths, cfg) => {
+    const addStrokes = (paths, cfg, svg) => {
       Object.entries(paths).forEach(([key, path]) => {
         if (!path || !cfg[key]) return;
         const length = path.getTotalLength();
@@ -281,11 +281,11 @@ async function initBeyondAnimation() {
         path.style.fill = 'none';
         path.style.stroke = 'white';
         path.style.strokeWidth = '30';
-        strokes.push({ path, length, delay: cfg[key].delay, duration: cfg[key].duration });
+        strokes.push({ path, length, svg, delay: cfg[key].delay, duration: cfg[key].duration, shown: -1 });
       });
     };
-    addStrokes(beyondPaths, BEYOND_ANIMATION_CONFIG.paths);
-    addStrokes(prettyPaths, PRETTY_ANIMATION_CONFIG.paths);
+    addStrokes(beyondPaths, BEYOND_ANIMATION_CONFIG.paths, beyondBaseSvg);
+    addStrokes(prettyPaths, PRETTY_ANIMATION_CONFIG.paths, prettyBaseSvg);
 
     const total = Math.max(...strokes.map((t) => t.delay + t.duration));
 
@@ -314,7 +314,10 @@ async function initBeyondAnimation() {
       const t = p * total;
       for (const s of strokes) {
         const local = easeInOut(clamp01((t - s.delay) / s.duration));
+        if (local === s.shown) continue;
+        s.shown = local;
         s.path.style.strokeDashoffset = String(s.length * (1 - local));
+        s.svg.__strokes = (s.svg.__strokes || 0) + 1;
       }
       const k = (1 - p) * GRADIENT_SHIFT;
       for (const { g, v } of gradients) {
@@ -322,7 +325,7 @@ async function initBeyondAnimation() {
         g.setAttribute('x1', v[0] + dx); g.setAttribute('y1', v[1] + dy);
         g.setAttribute('x2', v[2] + dx); g.setAttribute('y2', v[3] + dy);
       }
-      // The 3D scene's copies redraw (sceneText.js).
+      // The 3D scene's copies redraw (sceneText.js): __strokes when a word's own strokes have moved, __drawn with its colours too.
       beyondBaseSvg.__drawn = (beyondBaseSvg.__drawn || 0) + 1;
       prettyBaseSvg.__drawn = (prettyBaseSvg.__drawn || 0) + 1;
       // A light fade at the very start, so the first strokes don't pop.

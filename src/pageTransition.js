@@ -4,6 +4,7 @@
 import gsap from 'gsap';
 
 const ID = 'page-transition-overlay';
+const FAINT = 0.01; // not nothing: what can't be seen at all isn't painted
 
 function slatCount() {
   return window.innerWidth <= 768 ? 8 : 14;
@@ -30,6 +31,19 @@ function ensureLayer() {
 }
 
 const tween = (targets, vars) => new Promise((resolve) => gsap.to(targets, { ...vars, onComplete: resolve }));
+
+/**
+ * The destination, painted once behind the closed blinds (all but see-through, until its fade starts): its first painting can
+ * hold the picture for a quarter of a second, which showed as a jerk when they were on their way open.
+ */
+async function painted(els) {
+  if (!els.length) return;
+  gsap.set(els, { autoAlpha: FAINT });
+  const frame = () => new Promise((next) => requestAnimationFrame(next));
+  const from = performance.now();
+  let last = await frame(), even = 0;
+  while (even < 3 && last - from < 600) { const t = await frame(); even = t - last < 24 ? even + 1 : 0; last = t; }
+}
 
 /**
  * prepare(): starts at once (fetch the page, load the frame) and resolves with whatever swap() needs.
@@ -60,13 +74,14 @@ export async function runPageTransition({ prepare, swap, color }) {
   await tween(slats, { scaleX: 1, duration: dur, ease: 'power2.in', stagger: { each } });
   const payload = await preparing;
   const shown = (await swap(payload)) || {};
+  await painted(Object.values(shown).filter(Boolean));
 
   // Opening: the destination is live, so let scrolls and taps through to it straight away.
   layer.style.pointerEvents = 'none';
   const fades = [];
-  if (shown.hero) fades.push(gsap.fromTo(shown.hero, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out' }));
-  if (shown.main) fades.push(gsap.fromTo(shown.main, { autoAlpha: 0 }, { autoAlpha: 1, duration: 1.2, delay: 0.3, ease: 'power2.out' }));
-  if (shown.frame) fades.push(gsap.fromTo(shown.frame, { autoAlpha: 0, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out', clearProps: 'transform' }));
+  if (shown.hero) fades.push(gsap.fromTo(shown.hero, { autoAlpha: FAINT, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out' }));
+  if (shown.main) fades.push(gsap.fromTo(shown.main, { autoAlpha: FAINT }, { autoAlpha: 1, duration: 1.2, delay: 0.3, ease: 'power2.out' }));
+  if (shown.frame) fades.push(gsap.fromTo(shown.frame, { autoAlpha: FAINT, y: 20 }, { autoAlpha: 1, y: 0, duration: 1.2, delay: 0.15, ease: 'power2.out', clearProps: 'transform' }));
 
   gsap.set(slats, { transformOrigin: '100% 50%' });
   await tween(slats, { scaleX: 0, duration: dur + 0.08, ease: 'power2.out', stagger: { each } });

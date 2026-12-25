@@ -2051,6 +2051,11 @@ function detectDeviceProfile(){
   }
   else if (isTablet){ category='tablet'; baseCapInitial = 1.25; baseCapMax = 1.3; }
   else if (isM1AirLike){ category='fanless'; baseCapInitial = 1.25; baseCapMax = 1.35; }
+  else if (isMac && dpr >= 2 && Math.max(screen.width, screen.height) < 2200){
+    // MacBooks (the 13" ones come under 'tablet' above, by their screens' height): at 1.55 a 15" Air's M1 to M4 took 7 to
+    // 16 ms a frame, and lost some once warm. Faster ones, with a 120 Hz screen, earn it back (raiseCap).
+    baseCapInitial = 1.25; baseCapMax = 1.55;
+  }
   else { // desktop
     if (largeDisplay){
       // Start conservative on large 27" 4K: similar to old logic (~1.16) but allow upgrade if ample headroom

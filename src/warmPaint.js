@@ -58,6 +58,7 @@ const PAINT = `
 <div class="c"><i class="r" style="${LINEAR};margin:8px -20px"></i></div>
 <div style="${LINEAR}"></div>
 <div style="background:linear-gradient(#f00,#c00 10%,#a00 20%,#900 30%,#800 40%,#700 50%,#2000)"></div>
+<div class="r" style="background:linear-gradient(#f00,#c00 10%,#a00 20%,#900 30%,#800 40%,#700 50%,#2000)"></div>
 <div style="background:linear-gradient(#f00,#c00 10%,#a00 20%,#900 30%,#800 40%,#700 50%,#600 60%,#500 70%,#300 80%,#2000)"></div>
 <div style="${RADIAL}"></div>
 <div class="r" style="${RADIAL}"></div>

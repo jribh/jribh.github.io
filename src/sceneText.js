@@ -13,9 +13,10 @@
 // the page's own text stays visible.
 //
 // A copy is redrawn only when its drawing changes: the animations count their renders on the SVG element
-// (svg.__drawn, bumped by eyeCandyAnim.js and beyondSvgAnim.js), and the tagline is compared by its inline
-// style. Scrolling alone only moves the planes. (Redrawing and re-uploading all three on every scroll frame
-// cost phones frames in section 2.)
+// (svg.__drawn, bumped by eyeCandyAnim.js and beyondSvgAnim.js; svg.__strokes, where the words are white and
+// their own colours aren't seen), and the tagline is compared by its inline style. Scrolling alone only moves
+// the planes. While BEYOND PRETTY writes itself, its two words take turns, a frame each: copying a canvas to the
+// graphics chip costs Safari 3 ms a word, and with both at every frame it lost a fifth of them there.
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR, REED_BEND_GLSL, glassReeds } from './effects/OverlayEffects.js';
@@ -106,13 +107,14 @@ const frag = /* glsl */`
     vec3 edge = vec3(0.0);
     return iridCoverOf(vec2(x + 0.5, vScreen.y) * uIridRes, 0.0, 1.0 - smoothstep(-0.004, 0.004, d), edge);
   }
+  vec4 texel(vec4 c) { return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); } // (the texture's colours are multiplied by their alpha)
   float inside(vec2 p) { return step(0.0, p.x) * step(p.x, 1.0) * step(0.0, p.y) * step(p.y, 1.0); }
   vec4 textSample(vec2 tuv, out float rPx) {
     float t = 1.0 - smoothstep(uBlurTo, uBlurFrom, vYTop);
     rPx = uBlurMaxPx * pow(t, 1.6);
     // Level 0, never the mips: they lag the drawing while the words build (see update()), and the half-size layer the glass
     // hair sees would read level 1, so the words were missing in the hair until the page had all but come to rest.
-    vec4 sharp = TEXT_TEX_LOD(map, tuv, 0.0) * inside(tuv);
+    vec4 sharp = texel(TEXT_TEX_LOD(map, tuv, 0.0)) * inside(tuv);
     vec4 result = sharp;
     // Below a pixel or so of blur the sharp image is used, handing over to the blurred one smoothly: a hard
     // switch from one to the other showed as a thin line across the words.
@@ -127,8 +129,7 @@ const frag = /* glsl */`
         float a = fi * 2.39996323 + rot;
         vec2 q = tuv + vec2(cos(a), sin(a)) * r / uTexSize;
         // Explicit level: implicit derivatives aren't reliable inside a branch.
-        vec4 c = TEXT_TEX_LOD(map, q, lod) * inside(q);
-        acc += vec4(c.rgb * c.a, c.a);
+        acc += TEXT_TEX_LOD(map, q, lod) * inside(q);
       }
       acc /= 20.0;
       vec4 blurred = acc.a > 0.0001 ? vec4(acc.rgb / acc.a, acc.a) : vec4(0.0);
@@ -258,6 +259,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = 2;
     const tex = new THREE.CanvasTexture(canvas);
+    tex.premultiplyAlpha = true; // as the canvas has it: undoing it costs a quarter of the copy (the shader does, texel())
     tex.minFilter = THREE.LinearMipmapLinearFilter; // mips: the blur samples a smoother level
     tex.generateMipmaps = true;
     const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 }, uSmall: { value: it.kind === 'text' ? 1 : 0 } };
@@ -267,10 +269,10 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     mesh.frustumCulled = false;
     mesh.visible = false;
     textScene.add(mesh);
-    return { ...it, el: null, canvas, tex, own, mesh, sig: '', size: '', color: '', mipsStale: false };
+    return { ...it, el: null, canvas, tex, own, mesh, sig: '', size: '', color: '', mipsStale: false, due: false };
   });
 
-  let enabled = false;
+  let enabled = false, lastDrew = null;
   const v = new THREE.Vector3();
 
   /**
@@ -373,6 +375,8 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     if (shared.uInk.value > 0 && iridUniforms.uIridOn.value === 1) glassReeds(getGlass(), shared.uReed.value, shared.uReedClear.value);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false, room = Infinity;
+    const coloured = shared.uWhite.value < 1 || shared.uInk.value > 0;
+    let drew = null; // the big word drawn this frame
     for (const it of items) {
       if (!it.el || !it.el.isConnected) it.el = it.find();
       const el = it.el;
@@ -384,7 +388,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
       // them doesn't also pay for drawing their canvases and uploading them to the GPU.
       const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
       room = Math.min(room, r.width > 0 ? Math.max(-H - r.bottom, r.top - H * 2.5) : 0);
-      if (!onScreen && !near) continue;
+      if (!onScreen && !near) { it.due = false; continue; }
       if (onScreen) any = true;
       place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR), box);
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
@@ -394,17 +398,24 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
       // Redraw only when what it shows has changed: its size, or its drawing (the SVGs' render count, the
       // tagline's inline style). A change made after this frame's update is picked up on the next.
       const cw = Math.max(2, Math.round(r.width * pr)), ch = Math.max(2, Math.round(r.height * pr));
-      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : el.__drawn;
+      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : coloured || el.__strokes === undefined ? el.__drawn : `s${el.__strokes}`;
       const sig = `${cw}x${ch}|${drawn}`;
       // Mipmaps (which the blur reads) are only rebuilt where the blur can reach: near the top band. While the
       // words build lower down, each redraw uploads the picture alone; the mips catch up, once, as they near it.
       const nearBand = r.top < (shared.uBlurFrom.value + 0.15) * H;
       if (sig === it.sig) {
         if (it.mipsStale && nearBand) { it.tex.generateMipmaps = true; it.tex.needsUpdate = true; it.mipsStale = false; }
+        it.due = false;
         continue;
       }
-      it.sig = sig;
       const size = `${cw}x${ch}`;
+      if (it.bevel && size === it.size) {
+        const other = items.find((o) => o.bevel && o !== it);
+        if (drew || (lastDrew === it && other.due)) { it.due = true; continue; } // (the other's turn)
+        drew = lastDrew = it;
+      }
+      it.due = false;
+      it.sig = sig;
       let fresh = false;
       if (size !== it.size) {
         it.size = size;
