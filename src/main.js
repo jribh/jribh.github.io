@@ -2890,6 +2890,14 @@ function prepareIridescence() {
   drawOnce(hair.mesh);
   return (_iridPrepared = prepareHairGlass(hair.mesh, face.mesh).then(() => { sceneTheme.ready(); return true; }));
 }
+/** The hair as its depth is drawn while it is glass (HeadFirstRenderPass), whether it is by now or not: that starts with the
+ *  first pixels of the scroll, and its shader, made there, held it up. */
+let _solidHairPart = null;
+function solidHairPart() {
+  if (!_solidHairPart) _solidHairPart = partOf(() => [_hairTheme.mesh]);
+  _solidHairPart.overrideMaterial = renderScene.hair.overrideMaterial;
+  return _solidHairPart;
+}
 /** Every shader the scene draws with, asked for at once (shaderWarmup.js). Only in the live build: in development each
  *  is checked for errors as it is made, so asking early would only hold the logo's drawing up. */
 function compileShadersAhead() {
@@ -2902,6 +2910,7 @@ function compileShadersAhead() {
   // Drawn apart from the scene: its depth, the head's depth before the picture, and what passes with a scene of their own draw
   // (the bottom blur's band, section 2's words, the nearer embers).
   const parts = [[animate._depthScene.collect(), animate._depthScene.overrideMaterial], [renderScene.head.collect(), renderScene.head.overrideMaterial]];
+  if (_hairTheme) parts.push([solidHairPart().collect(), renderScene.hair.overrideMaterial]);
   for (const pass of [_bottomBandPass, sceneText.pass, embers.pass]) if (pass?.scene) parts.push([pass.scene]);
   return compileAhead(renderer, scene, camera, composer, [() => wear('irid'), () => wear('baked'), () => wear()], parts);
 }
@@ -2911,6 +2920,18 @@ function prewarmLooks() {
   prepareBaked();
   prewarmHead('irid', 2);
   prewarmHead('baked', 0);
+  if (_hairTheme) drawTiny(solidHairPart().collect());
+}
+/** Draws something once, out of sight. */
+function drawTiny(part) {
+  const target = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4);
+  try {
+    renderer.setRenderTarget(rt);
+    renderer.render(part, camera);
+  } catch {} finally {
+    renderer.setRenderTarget(target);
+    rt.dispose();
+  }
 }
 const sceneTheme = createSceneTheme({
   prepare: { light: loadLightMaps },

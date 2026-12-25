@@ -95,7 +95,7 @@ function serve(dir) {
 function watch(noWarm) {
   if (noWarm) try {
     const v = navigator.userAgentData.brands.find((b) => b.brand === 'Chromium').version;
-    for (const k of ['paint-warmed', 'paint-warmed-2']) localStorage.setItem(k, `${v}@${Date.now()}`);
+    for (const k of ['paint-warmed', 'paint-warmed-2', 'paint-warmed-3']) localStorage.setItem(k, `${v}@${Date.now()}`);
   } catch {}
   const M = {}, V = window.__visit = { M, frames: [], on: false, long: [] }, set = (k) => { if (!(k in M)) M[k] = Math.round(performance.now()); };
   const t = setInterval(() => {
@@ -127,7 +127,11 @@ async function traced(b, work) {
   console.log(`    held in the graphics process during the scroll: ${inner.length} slices over 12 ms`);
   for (const e of inner.slice(0, 60)) console.log(`    ${at(e.ts).padEnd(7)} ${(e.dur / 1000).toFixed(0).padStart(4)} ms  ${e.name}  ${JSON.stringify(e.args || {}).slice(0, 220)}`);
   const file = path.join(os.tmpdir(), `visit-trace-${Date.now()}.json`);
-  fs.writeFileSync(file, JSON.stringify({ traceEvents: events }));
+  // A part at a time: at 240 Hz the whole is longer than a string can be.
+  const out = fs.openSync(file, 'w');
+  for (let i = 0; i < events.length; i += 5000) fs.writeSync(out, (i ? ',\n' : '{"traceEvents":[\n') + events.slice(i, i + 5000).map((e) => JSON.stringify(e)).join(',\n'));
+  fs.writeSync(out, events.length ? '\n]}' : '{"traceEvents":[]}');
+  fs.closeSync(out);
   console.log(`    whole trace (for ui.perfetto.dev): ${file}`);
 }
 

@@ -74,4 +74,53 @@ After any change: `npm run build`, `node tools/quality-test.mjs`, and in `case-s
 
 ## Results
 
-(To be filled in on the PC: the numbers for new and live, what was changed, what is left, and whether it is fit to merge.)
+Measured on 2026-12-26: Windows 11, RX 9070 XT, 5120x1440 at 240 Hz (window 5120x1351, 100% scaling), Chrome 159, scene at Ultra.
+"Live" is `origin/main` at b05702b. The driver's shader folders were not emptied. It hardly matters: the freezes were Chrome's own
+compiler (FXC), which ran again with every new profile, on both builds.
+
+**Fit to merge as far as Windows goes.** As it came, the branch already beat the live site, but it still had one freeze over 100 ms.
+That is fixed: the first scroll now holds nothing, the same as a second visit. Firefox is still to be tried (not installed on this PC).
+
+| | live | `performance` as it came | `performance` now |
+| --- | --- | --- | --- |
+| Visits measured, first / second | 3 / 2 | 1 / 1 | 3 / 3 |
+| Opens, first visit | 5.8 to 7.4 s | 3.6 s | 3.6 to 3.7 s |
+| First scroll, frames lost | 4.5 to 5.8% | 3.4% | 1.7 to 1.8% |
+| First scroll, held in all | 395 to 566 ms | 229 ms | 0 |
+| First scroll, worst frame | 92 to 158 ms | 121 ms | 17 to 21 ms |
+| Opens, second visit | 3.1 s | 3.2 s | 3.2 s |
+| Second scroll, frames lost | 1.6% | 1.9% | 1.7% |
+| Second scroll, worst frame | 17 to 37 ms | 17 ms | 13 to 17 ms |
+| Opens, 10 Mbit/s (one visit) | 8.5 s | | 4.4 s |
+
+The 1.7% left are single frames of 4 ms, the same on a second visit and on the live site: the processor's share at 240 Hz.
+
+One first visit each of the final build elsewhere:
+
+- Edge 159: opens after 4.0 s, 1.8% lost, nothing held.
+- This PC's integrated graphics (`--force_low_power_gpu`, window 1440x900): opens after 4.2 s (live 6.0 s), worst frame 25 ms (live
+  137 ms). It can't draw the scene at 240 Hz, so 37% of those frames are lost (live 45%).
+- 150% scaling, window 1920x1080: nothing held, worst frame 13 ms. 125%, 1536x864: 46 ms held in all, worst 29 ms. (With light
+  tracing on.)
+
+### What was changed
+
+- `src/warmPaint.js`: samples for the kinds Chrome on Windows still built during the scroll. At 100%: Work's veil (a gradient of
+  `color-mix` colours, 121 ms at 2600 px), and a faint layer in a rounded clip and a faint tilted one (71 ms at 4170 px, 25 ms at 4360).
+  At 125 and 150%: the smaller blurs the nav's glass passes through as it fades in (54 ms at 500 px), and tilted layers in a rounded
+  clip. The Mac's samples are all still there. `SEEN_KEY` is `paint-warmed-3`, so everyone is warmed up once more.
+- `src/main.js`: the shader for the glass hair's depth is built with the others and drawn once under the loading screen (it held the
+  scroll 29 ms at 130 px; probably the 50 to 70 ms seen there on the Mac, not measured again).
+- `tools/perf/visit.mjs`: `--trace` crashed when saving its file at 240 Hz (longer than a string can be); `--no-warm` knows the new key.
+
+`npm run build`, `quality-test.mjs` and `test:portfolio` (desktop and `--mobile`) pass. Pictures of the sun's edge and the red room
+look the same as the live site's.
+
+### What is left
+
+- Firefox by hand: opens, scrolls smoothly, looks right.
+- At 125% scaling one shader is still built at about 3950 px (29 ms, a faint tilted layer in a rounded clip): its sample brings it up on
+  a bare page, but not on this one.
+- The Mac hasn't seen the new samples: one first visit there, to check that the warm-up takes no longer.
+- `visit.mjs` lost its connection to the browser in several runs here too. Those were run again and are not in the table, but for one live
+  second visit, which is why there are two.
