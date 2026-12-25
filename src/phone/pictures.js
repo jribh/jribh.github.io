@@ -1,3 +1,4 @@
+import { settleOnFonts } from '../settleOnFonts.js';
 // Phones: the large pictures, at a phone's size (tools/phone/pictures.mjs makes them; the cards' backgrounds are in phone.css).
 import nexus from '../assets/phone/nexus-card-demo.webp';
 import cat1 from '../assets/phone/big-cat-1.webp';
@@ -18,4 +19,5 @@ document.querySelectorAll('.big-cat-image').forEach((i, n) => { i.src = [cat1, c
 export function fetchPictures() {
   document.documentElement.classList.remove('head-first');
   document.querySelectorAll('#content img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
+  settleOnFonts();
 }

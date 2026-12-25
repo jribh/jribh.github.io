@@ -1,3 +1,4 @@
+@import './fonts.css';
 @import "./cursor.css";
 /*
   Design Tokens: Colors
@@ -45,7 +46,8 @@
 
     /* Typography families */
     --font-heading-serif: 'Fraunces', serif;  /* for H1, H3 variants */
-    --font-heading-sans: 'Anton', 'Archivo', sans-serif; /* caps headings, as in the Nexus case study */
+    --font-heading-sans: 'Anton', var(--font-caps), sans-serif; /* caps headings, as in the Nexus case study */
+    --font-caps: 'Archivo'; /* small capitals: the side strips, the cards' captions */
     --font-body: 'Outfit', system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
 
     /* Line-height tokens */
@@ -976,7 +978,9 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 /* While the head is on its way it has the line to itself: these are 1.7 MB (fetchPictures in main.js). */
-html.head-first .work-card-background { background: none !important; }
+html.head-first .work-card-background, html.head-first .wc-noise { background: none !important; }
+/* (So do two of the fonts, 240 kB, that nothing shows before the page opens.) */
+html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
 
 #work-card-tata-neu .work-card-background {
     background: url('./assets/tata_neu_image.jpg') center / cover no-repeat;
@@ -1511,15 +1515,40 @@ html.head-first .work-card-background { background: none !important; }
     flex-direction: column;
     align-items: center;
     gap: 2em;
-    opacity: 0;
-    transform: translateY(16px);
+    animation: loading-content-in 0.2s cubic-bezier(0.33, 1, 0.68, 1) 0.1s both;
+}
+@keyframes loading-content-in {
+    from { opacity: 0; transform: translateY(16px); }
 }
 
 .loading-overlay__logo {
+    display: block;
     width: 10em;
     height: auto;
     filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.08));
 }
+/* (Redrawn at every frame of the drawing, and barely visible on black: phones go without.) */
+@media (pointer: coarse) {
+    .loading-overlay__logo { filter: none; }
+}
+
+/* The logo draws itself, stroke by stroke, once: 2.2 s in all (logoTestAnim.js waits for the last stroke, the H's). Each path is
+   one long dash (pathLength 1) that slides in. */
+.loading-overlay__logo g path {
+    stroke-dasharray: 1;
+    animation: loading-logo-draw var(--draw) cubic-bezier(0.65, 0, 0.35, 1) var(--from, 0s) both;
+}
+@keyframes loading-logo-draw {
+    from { stroke-dashoffset: 1; }
+    to { stroke-dashoffset: 0; }
+}
+.loading-logo__j { --draw: 1.2s; }
+.loading-logo__r { --draw: 1.6s; --from: 0.2s; }
+.loading-logo__b1 { --draw: 1.2s; --from: 0.4s; }
+.loading-logo__b2 { --draw: 1.2s; --from: 0.6s; }
+.loading-logo__i { --draw: 1.6s; --from: 0.6s; }
+.loading-logo__h { --draw: 1.4s; --from: 0.8s; }
+.loading-overlay__logo g .loading-logo__dot { --draw: 0.6s; --from: 1s; animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1); }
 
 /* The loading bar (loadProgress.js): a faint track, narrower than the logo, and a thin white bar that fills it.
    The fill only scales, so it stays on the compositor while the page loads underneath. */
@@ -1544,6 +1573,10 @@ html.head-first .work-card-background { background: none !important; }
     transform: scaleX(0);
     transform-origin: left center;
     will-change: transform;
+    animation: loading-bar-first 2.5s cubic-bezier(0.33, 1, 0.68, 1) 0.3s forwards; /* (until the scripts take it over) */
+}
+@keyframes loading-bar-first {
+    to { transform: scaleX(0.06); }
 }
 
 /* Startup blinds overlay (curtain/blinds transition) */
@@ -2631,6 +2664,8 @@ body.standalone-open .custom-cursor {
     .loading-overlay__content {
         transition-duration: 0.01ms;
         transition-delay: 0s;
+        animation-duration: 0.01ms;
+        animation-delay: 0s;
     }
 }
 
@@ -3641,7 +3676,7 @@ body.standalone-open .custom-cursor {
     width: 100%;
     color: rgb(255 235 230 / 0.55);
 }
-.work-heading__plus { font: 300 22px/1 'Archivo', var(--font-body); }
+.work-heading__plus { font: 300 22px/1 var(--font-caps), var(--font-body); }
 .work-heading__rule { flex: 1; height: 1px; background: rgb(255 235 230 / 0.32); }
 .work-heading__title {
     margin: 0 0.35em;
@@ -3821,7 +3856,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     left: calc(var(--frame-x) - 4.5px);
     writing-mode: vertical-rl;
     transform: rotate(180deg);
-    font: 600 10px/1 'Archivo', var(--font-body);
+    font: 600 10px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.26em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -3876,7 +3911,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     transform: translateY(-50%);
     white-space: nowrap;
     pointer-events: none;
-    font: 600 10px/1 'Archivo', var(--font-body);
+    font: 600 10px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.22em;
     text-transform: uppercase;
     color: #fff;
@@ -3904,7 +3939,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     color: #fff;
-    font: 600 11px/1 'Archivo', var(--font-body);
+    font: 600 11px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.2em;
     text-transform: uppercase;
     white-space: nowrap;
@@ -4003,7 +4038,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     align-items: center;
     gap: 10px;
     padding: 11px 16px 11px 14px;
-    font: 600 12px/1 'Archivo', var(--font-body);
+    font: 600 12px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.22em;
     text-transform: uppercase;
     text-decoration: none;
@@ -4042,7 +4077,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 }
 .pj-nav__link--next { grid-column: 2; align-items: flex-end; text-align: right; }
 .pj-nav__kicker {
-    font: 600 12px/1 'Archivo', var(--font-body);
+    font: 600 12px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.22em;
     text-transform: uppercase;
     color: rgb(255 255 255 / 0.6);
@@ -4138,7 +4173,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     gap: 10px;
     padding: 11px 16px;
     border: 1px solid rgb(255 255 255 / 0.32);
-    font: 600 12px/1 'Archivo', var(--font-body);
+    font: 600 12px/1 var(--font-caps), var(--font-body);
     letter-spacing: 0.22em;
     text-transform: uppercase;
     transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease;
@@ -4427,7 +4462,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 }
 .wc-meta {
     margin: 0;
-    font: 600 var(--wc-meta)/1.2 'Archivo', var(--font-body);
+    font: 600 var(--wc-meta)/1.2 var(--font-caps), var(--font-body);
     letter-spacing: 0.22em;
     text-transform: uppercase;
 }

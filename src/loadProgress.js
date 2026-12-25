@@ -35,17 +35,24 @@ const TICK_MS = 90;
  * @param {() => number} [o.gate]  the logo's drawing, 0..1 (1 once drawn)
  */
 export function createLoadBar(parent, { reducedMotion = false, gate = () => 1 } = {}) {
-  const track = document.createElement('div');
-  track.className = 'loading-overlay__bar';
-  const fill = document.createElement('div');
-  fill.className = 'loading-overlay__progress';
-  track.appendChild(fill);
-  parent.appendChild(track);
+  let track = parent.querySelector('.loading-overlay__bar');
+  if (!track) {
+    track = document.createElement('div');
+    track.className = 'loading-overlay__bar';
+    track.innerHTML = '<div class="loading-overlay__progress"></div>';
+    parent.appendChild(track);
+  }
+  const fill = track.firstElementChild;
+  // It is in the page and has crept a little by itself (styles.css): on from there.
+  const crept = new DOMMatrixReadOnly(getComputedStyle(fill).transform).a || 0;
+  fill.style.animation = 'none';
+  fill.style.transform = `scaleX(${crept.toFixed(4)})`;
+  void fill.offsetWidth;
   const chase = reducedMotion ? 'none' : `transform ${CHASE_S}s linear`;
   fill.style.transition = chase;
 
   const parts = { model: 0, hdri: 0, files: 0, ready: 0 };
-  let shown = 0, creep = 0, full = false, timer = 0;
+  let shown = crept, creep = 0, full = false, timer = 0;
   let resolveFull;
   const whenFull = new Promise((r) => { resolveFull = r; });
 

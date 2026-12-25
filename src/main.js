@@ -30,6 +30,7 @@ import { createEyeLook } from './eyeLook.js';
 import { createIdleLife } from './idleLife.js';
 import { createScreenEdges } from './screenEdges.js';
 import { COVER, WHOLE_GLASS, ONE_COLUMN } from './layout.js';
+import { settleOnFonts } from './settleOnFonts.js';
 import { pageLayout, smooth as _smooth, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, progressForScroll, newSun, sunForScroll } from './scrollScore.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
@@ -154,28 +155,14 @@ const theCanvas = document.querySelector("#artboard");
 const g2xEl = document.getElementById('g2x'); // optional red radial gradient overlay
 // Ensure initial blackout
 if (theCanvas) theCanvas.style.opacity = '0';
-// Create a fullscreen loading overlay that fades in on startup
-
-// Loading overlay fade durations (in milliseconds)
-const LOADING_FADE_IN_MS = 200;
-const LOADING_FADE_OUT_MS = 250;
-// Helper to convert ms -> seconds for GSAP
-const ms = (v) => Math.max(0, Number(v) || 0) / 1000;
 // index.htm has it in the page from the first paint (black, --boot); made here only if it's missing.
 const bootOverlay = document.querySelector('.loading-overlay--boot');
 let blackoutEl = bootOverlay || document.createElement('div');
 blackoutEl.className = 'loading-overlay';
-const loadingContent = document.createElement('div');
-loadingContent.className = 'loading-overlay__content';
-
-loadingContent.appendChild(document.createElement('div')); // Placeholder that will be replaced by animated logo
-// The bar under the logo, filled as the scene loads (loadProgress.js).
-const loadBar = createLoadBar(loadingContent, { reducedMotion: PREFERS_REDUCED_MOTION, gate: logoProgress });
-blackoutEl.appendChild(loadingContent);
 if (!bootOverlay) document.body.appendChild(blackoutEl);
-// Already covering the page: stays black, and only the logo fades in.
-gsap.set(blackoutEl, { opacity: bootOverlay ? 1 : 0 });
-gsap.set(loadingContent, { opacity: 0, y: 16 });
+// The logo is in there, drawing itself since the first paint (index.htm); the bar under it is filled as the scene loads (loadProgress.js).
+const loadBar = createLoadBar(blackoutEl.querySelector('.loading-overlay__content') || blackoutEl, { reducedMotion: PREFERS_REDUCED_MOTION, gate: logoProgress });
+gsap.set(blackoutEl, { opacity: 1 }); // (already covering the page: stays black)
 
 // Helper: build a fullscreen "vertical blinds" overlay for curtain-style transitions
 function createBlindsOverlay(stripeCount) {
@@ -246,15 +233,6 @@ const activateLoadingOverlay = () => {
   window.addEventListener('touchmove', preventScroll, { passive: false, capture: true });
   window.addEventListener('keydown', preventKeyboardScroll, { passive: false, capture: true });
   document.addEventListener('scroll', preventScroll, { passive: false, capture: true });
-  
-  if (PREFERS_REDUCED_MOTION) {
-    gsap.set(blackoutEl, { opacity: 1 });
-    gsap.set(loadingContent, { opacity: 1, y: 0 });
-    return;
-  }
-  const fadeInTl = gsap.timeline();
-  fadeInTl.to(blackoutEl, { opacity: 1, duration: ms(LOADING_FADE_IN_MS), ease: 'power2.out' }, 0);
-  fadeInTl.to(loadingContent, { opacity: 1, duration: ms(LOADING_FADE_IN_MS), ease: 'power2.out' }, 0.1);
 };
 
 if (document.readyState === 'complete') {
@@ -288,18 +266,20 @@ loadingManager.onError = (url) => {
 };
 
 /**
- * The head is in: the pictures further down the page may have the line now, all of them, so that none is still on its
+ * All the scene needs is in: the pictures further down the page may have the line now, all of them, so that none is still on its
  * way when it scrolls in. Asked for together with the head (5 MB to its 1.4), they held the opening up by seconds.
  */
 function fetchPictures() {
   document.documentElement.classList.remove('head-first');
   document.querySelectorAll('#content img[loading="lazy"]').forEach((img) => { img.loading = 'eager'; });
+  settleOnFonts();
 }
 
 function tryStartStartupSequence() {
   if (startupTriggered) return;
   if (assetsReady && modelReady && !finishShaders) {
     finishShaders = compileShadersAhead();
+    fetchPictures();
     warmFirst = needsWarmPaint();
     if (!warmFirst) loadBar.set('ready', 1);
   }
@@ -1151,8 +1131,7 @@ new RGBELoader(loadingManager)
         lightRoom = () => {
           const pmremGenerator = new THREE.PMREMGenerator(renderer);
           const envMap = pmremGenerator.fromScene(hdrScene).texture;
-          scene.environment = envMap;
-          scene.background = envMap;
+          scene.environment = envMap; // (not the background too: the room, _bgGrad, covers the whole picture)
           pmremGenerator.dispose();
         };
         lightRoom();
@@ -1186,18 +1165,21 @@ function loadGLTFHead(GLTFName) {
         initializeScrollEffectsFromCurrentPosition();
         
     modelReady = true;
-    fetchPictures();
     tryStartStartupSequence();
 
     }, loadBar.bytes('model'), function (error) {
         console.error(error);
     modelReady = true;
-    fetchPictures();
     tryStartStartupSequence();
     });
 }
 
 loadGLTFHead(IS_TOUCH_DEVICE ? touchModelUrl : modelUrl);
+// (Asked for with the head: asked for by it, once it was in, these 20 kB came behind the page's 5 MB of pictures, 2 s later at
+// 10 Mbit/s and 12 s at 1.6, and the page waited for them.)
+const shadowMaskTexture = new THREE.TextureLoader(loadingManager).load(shadowMaskUrl);
+shadowMaskTexture.flipY = false;
+shadowMaskTexture.anisotropy = MAX_ANISOTROPY;
 
 let chin, neck, head, leftShoulder, rightShoulder;
 let headExpressions = null;
@@ -1224,10 +1206,6 @@ function manipulateModel(model, animations) {
             roughness: 0.7
         }
     };
-
-  const shadowMaskTexture = new THREE.TextureLoader(loadingManager).load(shadowMaskUrl);
-    shadowMaskTexture.flipY = false;
-    if (shadowMaskTexture) shadowMaskTexture.anisotropy = MAX_ANISOTROPY;
 
     // Helper: set max anisotropy on all textures a material may use
     function setMaterialMaxAnisotropy(mat){
@@ -2973,7 +2951,12 @@ function compileShadersAhead() {
   prepareBaked();
   placeLightFog(); _lightFog.visible = false; // (its shader too: made on arrival, it stopped the scroll at Contact)
   const wear = (which) => { for (const h of headThemeMeshes) h.mesh.material = (which && h[which]) || h.lit; };
-  return compileAhead(renderer, scene, camera, composer, [() => wear('irid'), () => wear('baked'), () => wear()]);
+  prepareDepthPass();
+  // Drawn apart from the scene: its depth, the head's depth before the picture, and what passes with a scene of their own draw
+  // (the bottom blur's band, section 2's words, the nearer embers).
+  const parts = [[animate._depthScene.collect(), animate._depthScene.overrideMaterial], [renderScene.head.collect(), renderScene.head.overrideMaterial]];
+  for (const pass of [_bottomBandPass, sceneText.pass, embers.pass]) if (pass?.scene) parts.push([pass.scene]);
+  return compileAhead(renderer, scene, camera, composer, [() => wear('irid'), () => wear('baked'), () => wear()], parts);
 }
 /** Both looks' own materials, compiled and drawn once under the loading screen. */
 function prewarmLooks() {
@@ -3278,6 +3261,23 @@ function windStep(delta) {
 }
 
 const _rtSize = new THREE.Vector2();
+/** What the depth pass draws, with what, and into what: made once, with the shaders (compileShadersAhead). */
+function prepareDepthPass() {
+  if (animate._depthRT) return;
+  const size = renderer.getSize(_rtSize);
+  animate._depthRT = new THREE.WebGLRenderTarget(size.x, size.y, {
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    format: THREE.RGBAFormat,
+    type: THREE.UnsignedByteType,
+    depthBuffer: true,
+    stencilBuffer: false
+  });
+  // The head's depth (and the phones' bottom cover's): surfaces only. Light mode's floor is a veil of colour and the
+  // embers are sparks: in here the glass and the scene's type would stop at their edges. The room is just "far".
+  animate._depthScene = partOf(() => [GLTFHead, _bottomCover]);
+  animate._depthScene.overrideMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+}
 function animate() {
     // Skip rendering if paused for performance
     if (isAnimationPaused) {
@@ -3414,20 +3414,7 @@ function animate() {
   }
 
   // --- Depth pass for reeded effect ---
-  // Create depth RT lazily (once)
-  if (!animate._depthRT) {
-    const size = renderer.getSize(_rtSize);
-    animate._depthRT = new THREE.WebGLRenderTarget(size.x, size.y, {
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      format: THREE.RGBAFormat,
-      type: THREE.UnsignedByteType,
-      depthBuffer: true,
-      stencilBuffer: false
-    });
-    animate._depthMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    animate._depthOverrideOld = null;
-  }
+  prepareDepthPass();
   // Keep depth RT in sync with size
   {
     const size = renderer.getSize(_rtSize);
@@ -3440,14 +3427,10 @@ function animate() {
   scene.updateMatrixWorld();
   scene.autoUpdate = false;
 
-  // The head's depth (and the phones' bottom cover's): surfaces only. Light mode's floor is a veil of colour and the
-  // embers are sparks: in here the glass and the scene's type would stop at their edges. The room is just "far".
-  if (!animate._depthScene) animate._depthScene = partOf(() => [GLTFHead, _bottomCover]);
   animate._depthScene.collect();
   const oldTarget = renderer.getRenderTarget();
   const oldAutoClear = renderer.autoClear;
   renderer.autoClear = false;
-  animate._depthScene.overrideMaterial = animate._depthMat;
   renderer.setRenderTarget(animate._depthRT);
   clearToFar(renderer);
   renderer.render(animate._depthScene, camera);

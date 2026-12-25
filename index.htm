@@ -28,10 +28,6 @@
     <meta name="twitter:image" content="https://jribh.com/og-image.jpg">
     <meta name="twitter:site" content="@jribh">
     
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Typography families used for design tokens -->
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT,WONK@1,9..144,100..900,0..100,0..1&family=Outfit:wght@400;500;600&family=Anton&family=Antonio:wght@100..700&family=Archivo:wdth,wght@62..125,500..700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="src/styles.css">
     <link rel="stylesheet" href="src/phone/phone.css">
     <!-- Phones (a small touch screen, either way up) get the same page with the head as footage in place of the 3D scene
@@ -49,9 +45,34 @@
 <!-- The head, asked for at once: its request came from the scene's script, after five megabytes of pictures from further down. -->
 <link rel="preload" as="fetch" crossorigin="anonymous" href="src/assets/head_packed.glb" media="(hover: hover) and (pointer: fine)" fetchpriority="high">
 <link rel="preload" as="fetch" crossorigin="anonymous" href="src/assets/head_packed_touch.glb" media="(pointer: coarse) and (min-width: 501px) and (min-height: 501px), (hover: none) and (min-width: 501px) and (min-height: 501px)" fetchpriority="high">
-<!-- The loading screen, black from the first paint: main.js takes it over and adds the logo. Without it, the page
-     showed for a moment (EYE CANDY at the bottom of a phone's screen) before the scripts had loaded. -->
-<div class="loading-overlay loading-overlay--boot" aria-hidden="true"></div>
+<!-- The loading screen, black from the first paint: main.js takes it over. Without it, the page showed for a moment (EYE CANDY
+     at the bottom of a phone's screen) before the scripts had loaded. The logo is in the page and draws itself in CSS (styles.css),
+     so it starts with the first paint; it used to wait for the scripts, two seconds on a 10 Mbit/s line. logoTestAnim.js follows it. -->
+<div class="loading-overlay loading-overlay--boot" aria-hidden="true">
+    <div class="loading-overlay__content">
+        <svg class="loading-overlay__logo" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+                <mask id="loading-logo-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48" style="mask-type:luminance">
+                    <rect width="48" height="48" fill="white"/>
+                    <path d="M12.1797 23.1602H2.67969L3.66999 24.6769H10.17L12.1797 23.1602Z" fill="black"/>
+                    <path d="M23.1797 26.1973L18.1797 22.6973V26.1973H23.1797Z" fill="black"/>
+                    <path d="M25.2656 22.7987V22.3457H28.7617L30.2315 23.3495H38.4443V29.242L38.1761 35.1345L31.5731 30.4914V27.1463L25.2656 22.7987Z" fill="black"/>
+                    <rect x="23.0234" y="28.3672" width="2.25" height="13.8906" fill="black"/>
+                </mask>
+            </defs>
+            <g mask="url(#loading-logo-mask)" stroke="white" stroke-width="4.5">
+                <path class="loading-logo__j" pathLength="1" d="M3.17969 8.16016H13.1797V19.1602L4.17969 25.1602"/>
+                <path class="loading-logo__r" pathLength="1" d="M35.1797 17.1602V12.1602C35.1797 9.95102 33.3888 8.16016 31.1797 8.16016H20.6797V14.1602M20.6797 26.043V14.1602M20.6797 14.1602L37.0523 25.2756"/>
+                <path class="loading-logo__h" pathLength="1" d="M27.5339 22.4258L27.5312 32.81M27.5312 41.909V32.81M27.5312 32.81H38.1407"/>
+                <path class="loading-logo__i" pathLength="1" d="M42.1797 42.1602V17.1602"/>
+                <path class="loading-logo__dot" pathLength="1" d="M42.1797 15.1602V6.16016" stroke="#FA5242"/>
+                <path class="loading-logo__b1" pathLength="1" d="M3.17969 26.9258H15.1797L24.4421 33.2294"/>
+                <path class="loading-logo__b2" pathLength="1" d="M3.17969 32.9219H12.6797L22.6444 39.6597L3.18118 39.6595"/>
+            </g>
+        </svg>
+        <div class="loading-overlay__bar"><div class="loading-overlay__progress"></div></div>
+    </div>
+</div>
 
 <!-- Grid Guides Overlay (for development - remove or hide in production) -->
 <!-- <div class="grid-guides">
@@ -416,7 +437,7 @@
                             </div>
                             <img src="src/assets/rocket.svg" alt="" class="spacetime-rocket" />
                             <img src="src/assets/planets.svg" alt="" class="spacetime-planets" />
-                            <img src="src/assets/work-cards-noise.png" alt="" class="spacetime-noise" />
+                            <img loading="lazy" src="src/assets/work-cards-noise.png" alt="" class="spacetime-noise" />
                         </div>
                         <div class="wc-copy wc-copy--top-right">
                             <h3 class="wc-title"><span class="wc-title__lead">Visualising</span> Space and Time</h3>
@@ -471,7 +492,7 @@
                                 </div>
                                 <img src="src/assets/rocket-mobile.svg" alt="" class="spacetime-rocket" />
                                 <img src="src/assets/planets-mobile.svg" alt="" class="spacetime-planets" />
-                                <img src="src/assets/work-cards-noise.png" alt="" class="spacetime-noise" />
+                                <img loading="lazy" src="src/assets/work-cards-noise.png" alt="" class="spacetime-noise" />
                             </div>
                             <div class="work-card-mobile-footer">
                                 <div class="work-card-mobile-title"><span class="wc-title__lead">Visualising</span> Space and Time</div>

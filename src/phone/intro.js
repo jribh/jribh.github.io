@@ -16,12 +16,8 @@ export function createIntro({ reduced }) {
   // (Without --boot the overlay is see-through, and lets taps through: styles.css.)
   screen.style.opacity = '1';
   screen.style.pointerEvents = 'auto';
-  const content = document.createElement('div');
-  content.className = 'loading-overlay__content';
-  content.append(document.createElement('div')); // (the logo's place: logoTestAnim.js)
-  const bar = createLoadBar(content, { reducedMotion: reduced, gate: logoProgress });
-  screen.append(content);
-  gsap.fromTo(content, { opacity: 0, y: 16 }, { opacity: 1, duration: reduced ? 0 : 0.2, delay: 0.1, ease: 'power2.out' });
+  // (The logo is in there, drawing itself since the first paint: index.htm.)
+  const bar = createLoadBar(screen.querySelector('.loading-overlay__content') || screen, { reducedMotion: reduced, gate: logoProgress });
 
   const root = document.documentElement;
   root.classList.add('is-loading'); // (the page can't be scrolled: phone.css)

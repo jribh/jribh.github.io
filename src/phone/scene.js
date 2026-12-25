@@ -75,7 +75,7 @@ function sunrise(dark, light, t) {
 const picture = (url) => new Promise((done, fail) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => done(i)); i.onerror = () => fail(new Error('no ' + url)); i.src = url; });
 const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
 
-export function createScene({ canvas, reduced = false }) {
+export function createScene({ canvas, reduced = false, until = Promise.resolve() }) {
   const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const track = canvas.parentElement;
@@ -183,9 +183,10 @@ export function createScene({ canvas, reduced = false }) {
   // (tools/phone/film.mjs RISE). It has the loop's own sheet, so it is simply shown in the loop's place, which starts beside
   // it, from the second it leads into, and takes over at its end. (On its side: the still picture does.)
   let rise = null; // { v, fresh, running, over }
+  let coming = null; // its film while it is on its way
   async function findRise() {
-    const v = reel();
-    const go = (url) => { v.src = url; return prime(v); };
+    const v = coming = reel();
+    const go = (url) => { if (coming !== v) throw new Error('given up'); v.src = url; return prime(v); };
     document.body.append(v);
     try {
       if (hevc) await go(S.upright ? riseUrl : riseWideUrl).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(S.upright ? rise264Url : riseWide264Url); });
@@ -193,6 +194,8 @@ export function createScene({ canvas, reduced = false }) {
       return v;
     } catch { v.remove(); return null; }
   }
+  /** Too late: it stops coming, so what is needed next has the line. */
+  function giveUpRise() { const v = coming; coming = null; if (v) { v.removeAttribute('src'); v.load(); v.remove(); } }
   /** Whether its frame really reaches the picture: the middle of its depth, which is the face. */
   function reaches(v) {
     if (v.videoWidth < META.w) return false; // (WebKit on Windows: see draw)
@@ -491,20 +494,25 @@ export function createScene({ canvas, reduced = false }) {
 
   measure(true);
   ask();
+  // In the order they are needed, so that on a slow line nothing small waits behind something large: the pictures, then the film of
+  // the head coming up, last the loop (3 MB), which the still picture stands in for until it is there. All asked for at once, and
+  // the level head only once the film was late, the last 26 kB came behind the loop: half a minute of loading screen at 1 Mbit/s.
   const ready = (async () => {
-    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitDownUrl : unlitDownWideUrl };
-    load();
-    const upright = S.upright, found = reduced ? Promise.resolve(null) : findRise();
-    await Promise.all(Object.entries(names).filter(([k]) => k !== 'wide' || !S.upright).map(async ([k, url]) => { pictures[k] = await picture(url); }));
-    if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
+    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitDownUrl : unlitDownWideUrl, level: S.upright ? unlitUrl : unlitWideUrl };
+    const upright = S.upright;
+    await Promise.all(Object.entries(names).filter(([k]) => (k !== 'wide' || !S.upright) && (k !== 'level' || !reduced)).map(async ([k, url]) => { pictures[k] = await picture(url); }));
+    const found = reduced ? Promise.resolve(null) : findRise();
     readRooms(pictures.rooms);
     build();
-    // Without the film (it may not play, or is slow to come), the head is level from the start.
+    // Without the film (it may not play, or is slow to come), the head is level from the start. It has as long as the loading screen
+    // is up anyway (until: the logo's drawing), and RISE_WAIT at least.
     let late = false;
-    const v = await Promise.race([found, new Promise((r) => setTimeout(() => { late = true; r(null); }, RISE_WAIT))]);
-    if (late) found.then((it) => { it?.pause(); it?.remove(); });
+    const v = await Promise.race([found, Promise.all([until, new Promise((r) => setTimeout(r, RISE_WAIT))]).then(() => { late = true; return null; })]);
+    if (late) giveUpRise();
+    load();
+    if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
-    if (!rise && !reduced) { pictures.unlit = await picture(S.upright ? unlitUrl : unlitWideUrl); upload(gl, tex.unlit, pictures.unlit); }
+    if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(S.upright ? unlitUrl : unlitWideUrl); upload(gl, tex.unlit, pictures.unlit); }
     theme.ready();
   })();
 

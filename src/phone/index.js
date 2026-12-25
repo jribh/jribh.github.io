@@ -11,13 +11,13 @@ import '../workCardTitles.js';
 import '../contactCopy.js';
 import '../contactForm.js';
 import '../gsapButtonFlair.js';
-import '../logoTestAnim.js';
 import '../beyondSvgAnim.js';
 import '../eyeCandyAnim.js';
 import '../contactArrowAnimation.js';
 import { fetchPictures } from './pictures.js';
 import { createScene } from './scene.js';
 import { createIntro } from './intro.js';
+import { logoAnimationComplete } from '../logoTestAnim.js';
 import '../index.js';
 import '../projectRouter.js';
 
@@ -29,14 +29,14 @@ for (const sel of ['#dark-overlay', '#blinds-overlay', '.screen-edge', '.home-lo
 
 const intro = createIntro({ reduced });
 const canvas = document.getElementById('artboard');
-const scene = createScene({ canvas, reduced }) || stillPicture();
+const scene = createScene({ canvas, reduced, until: logoAnimationComplete }) || stillPicture();
 window.__phoneScene = scene; // (console: .status)
 
 // The fonts too: the words behind the head are drawn from them once.
 const fonts = Promise.race([Promise.all(['400 40px Anton', '400 40px Antonio'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
 const loaded = Promise.all([scene.ready, fonts]);
 loaded.catch(() => {}).then(fetchPictures);
-intro.run({ loaded, scene, open: () => { scene.start(); canvas.style.opacity = '1'; if (scene.status !== 'still') root.classList.add('scene-text'); } });
+intro.run({ loaded, scene, open: () => { scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
 
 /** No WebGL 2 (a phone from before 2021): a picture of the head on the first screen, the rest of the page on black, its words
  *  its own (phone.css, html.no-scene). */
@@ -47,7 +47,7 @@ function stillPicture() {
   const ready = import('./still.js').then((m) => new Promise((r) => { img.onload = img.onerror = r; img.src = m.default; }));
   canvas.replaceWith(img);
   root.classList.add('no-scene');
-  return { ready, state, start() {}, play() {}, kick() {}, status: 'still' };
+  return { ready, state, start() {}, play() {}, kick() {}, still: true, status: 'still' };
 }
 
 // The logo above the head goes as the first screen does.
