@@ -1,0 +1,111 @@
+/* Tablets (html.is-tablet, index.htm). Their two layouts are styles.css's: side by side in landscape, one column in portrait; the
+   small ones (an iPad mini, the older iPads) are given the same two, a few percent smaller, by index.htm. Here is what differs with
+   the head as footage (kit.js), and Contact in portrait.
+
+   In landscape Contact is as on a computer: the copy and a narrow form at the left, and the head slides over to the right of them.
+   In portrait it was one column of fields as wide as the page, over the face. There LET'S TALK and the head have a screen of their
+   own (as on phones, phone.css), and below it, on the light room's plain ivory, the form stands beside everything else. */
+
+/* (What runs past the screen's sides would widen the page, and take the fixed navigation with it.) */
+html.is-tablet #content { overflow-x: clip; }
+
+/* The way down into About's copy: a finger's scroll is native here, so the column can simply stick (stickyColumn.js leaves touch
+   screens alone). */
+@media (width > 1024px) {
+    html.is-tablet .content-section[data-section="3"] .enterprise-left { position: sticky; top: 9vh; padding-bottom: 0; }
+}
+
+/* The arrow back to About belongs beside a heading at the left. */
+@media (orientation: portrait), (width <= 1024px) {
+    html.is-tablet .contact-heading-wrapper .contact-return-btn { display: none; }
+
+    html.is-tablet .content-section[data-section="6"] {
+        --side: clamp(3em, 8.6vw, 7em);                                  /* the margins, as About's copy has them */
+        --talk: calc((100vw - 2 * var(--side)) / 4.02);                  /* LET'S TALK, margin to margin (4.02em wide) */
+        --hair: calc(var(--scene-h, 100vh) * 0.346);                     /* the hair's top on the canvas (kit.js: 44.8 units, crown at 30.3) */
+        display: block;
+        min-height: 0;
+    }
+    html.is-tablet .content-section[data-section="6"] .section-content {
+        display: grid;
+        grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+        grid-template-rows: auto auto 1fr auto;
+        column-gap: clamp(2.5em, 7vw, 6em);
+        row-gap: 0;
+        padding: 0 var(--side);
+    }
+
+    /* The screen of its own. The scene draws the words, behind the hair; the heading keeps their place, and is what a screen reader reads. */
+    html.is-tablet .contact-heading-wrapper {
+        grid-column: 1 / -1;
+        display: block;
+        box-sizing: border-box;
+        height: var(--scene-h, 100vh);
+        margin: 0 calc(-1 * var(--side));
+        padding-top: calc(var(--hair) + var(--talk) * (0.16 - 0.93));    /* its capitals' feet 0.16em below the hair's top */
+    }
+    html.is-tablet .content-section[data-section="6"] .heading-h2--primary {
+        display: block;
+        width: 100%;
+        padding: 0;
+        font-family: 'Anton', sans-serif;
+        font-weight: 400;
+        font-size: var(--talk);
+        line-height: 1;
+        letter-spacing: 0;
+        white-space: nowrap;
+        text-align: center;
+    }
+    html.is-tablet.scene-text .contact-heading-wrapper .heading-h2--primary { opacity: 0 !important; }
+
+    /* Over the canvas's foot, which has faded into the same ivory by there. */
+    html.is-tablet .contact-heading-wrapper ~ * { position: relative; z-index: 1; }
+    html.is-tablet .content-section[data-section="6"]::before {
+        content: '';
+        position: absolute;
+        inset: calc(var(--scene-h, 100vh) - 1px) 0 0;
+        background: #EEE7DE;
+    }
+
+    /* The form at the left, no wider than a line one writes in; beside it the address and what there is to say about the page. */
+    html.is-tablet .contact-form {
+        grid-column: 1;
+        grid-row: 2 / span 2;
+        align-self: start;
+        margin-top: 0;
+        max-width: 34em;
+    }
+    html.is-tablet .contact-form-textarea { min-height: 11em; }
+    html.is-tablet .contact-email-wrapper {
+        grid-column: 2;
+        grid-row: 2;
+        margin-top: 1.6em;                                               /* level with the first field, under its label */
+        min-height: 3.2em;
+    }
+    html.is-tablet .contact-footer {
+        grid-column: 2;
+        grid-row: 3;
+        margin-top: 2.4em;
+        gap: 1.4em;
+    }
+    html.is-tablet .contact-footer .body-default { font-size: 1.35em; line-height: 1.5; }
+    html.is-tablet .contact-footer__link { display: inline; }            /* (its full stop stays with it) */
+    html.is-tablet .curtains-block {
+        grid-column: 1 / -1;
+        margin-top: 8em;
+        padding-bottom: 24vh;                                            /* (it comes in three quarters of the way down the screen: the page has to get there) */
+    }
+}
+/* On its side but too narrow for two columns (a window beside another app): the words stand either side of the head. */
+@media (orientation: landscape) and (width <= 1024px) {
+    html.is-tablet .content-section[data-section="6"] { --gap: calc(var(--scene-h, 100vh) * 0.36); --talk: calc((50vw - var(--gap) - 1.5em) / 2.12); }
+    html.is-tablet .contact-heading-wrapper { padding-top: calc(var(--scene-h, 100vh) * 0.44 - var(--talk) * 0.5); }
+    html.is-tablet .content-section[data-section="6"] .heading-h2--primary { word-spacing: calc(2 * var(--gap)); }
+}
+/* A narrow window: one column after all. */
+@media (width <= 640px) {
+    html.is-tablet .content-section[data-section="6"] .section-content { display: block; }
+    html.is-tablet .contact-email-wrapper { margin: 0 0 1em; }
+    html.is-tablet .contact-form { max-width: none; }
+    html.is-tablet .contact-footer { margin-top: 6em; }
+}

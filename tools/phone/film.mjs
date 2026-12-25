@@ -7,7 +7,10 @@
 // each light) and head.json (what the page needs to know about them: phone/scene.js).
 //
 //   1. a dev server of the site:  npm run start:fast
-//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,unlit,rise,rooms,stills] [--out dir] [--size 768]
+//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,unlit,rise,rooms,stills] [--kit tablet] [--out dir] [--size 768]
+//
+// --kit tablet: the tablets' (src/assets/tablet): one wide frame for both ways they are held, in the computer's room, which is framed
+// for each (rooms.webp upright, rooms-wide.webp on its side); no wide stills.
 //
 // It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
 // metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
@@ -24,15 +27,16 @@ const { chromium } = createRequire(path.join(root, 'case-studies/nexus/package.j
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf('--' + name); return i < 0 ? null : args[i + 1]; };
 const site = args[0] && !args[0].startsWith('--') ? args[0] : 'http://localhost:1234';
-const out = opt('out') || path.join(root, 'src/assets/phone');
+const tablet = opt('kit') === 'tablet';
+const out = opt('out') || path.join(root, tablet ? 'src/assets/tablet' : 'src/assets/phone');
 const only = opt('only')?.split(',');
 const wants = (name) => !only || only.includes(name);
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
 
 // ---- the loop: as long as the hair's Wind clip, so it has no seam. The head always faces us.
 const SECONDS = 9, FPS = 30;
-const W = +(opt('size') || 768), H = Math.round(W * 32 / 26 / 8) * 8; // one light's picture
-const FRAME = [0, 1, 26];      // its middle, its foot and its width, in the scene's units
+const FRAME = [0, 1, tablet ? 36 : 26]; // its middle, its foot and its width, in the scene's units
+const W = +(opt('size') || (tablet ? 1152 : 768)), H = Math.round(W * 32 / FRAME[2] / 8) * 8; // one light's picture
 const NEAR = [150, 240];       // the depths from the camera that its depth picture spans, white to black
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -58,7 +62,8 @@ const LIGHTS = {
   light: { mood: 'warm', dawn: 1.55 },
 };
 const BLINK = [0.35, 0.85, 1, 0.9, 0.62, 0.34, 0.12]; // how far shut, over the loop's first frames
-const LIDS = [0.27, 0.335, 0.73, 0.465];               // where the eyes are in the frame: left, top, right, bottom
+const EYES = 0.23 * 26 / FRAME[2];
+const LIDS = [0.5 - EYES, 0.335, 0.5 + EYES, 0.465].map((v) => +v.toFixed(4)); // where the eyes are in the frame: left, top, right, bottom
 // The intro's rise, as desktop has it (main.js startStartupSequence, initialChinLiftRad): from the lights on, the eyes open and
 // the head comes up from looking down. It runs on in the loop, from this second of it, which is well clear of the look aside.
 const RISE = { from: 4.5, lead: 0.25, wait: 0.175, takes: 1.2, tail: 0.3, down: 0.25 * 180 / Math.PI, shut: 0.8, opens: 0.35, fps: 60 };
@@ -66,10 +71,11 @@ RISE.lasts = RISE.wait + RISE.takes; // (lead: still frames first, for the page 
 const inOut = (t) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2);
 const rising = (pose, t) => ({ ...pose, up: pose.up - RISE.down * (1 - inOut(clamp01((t - RISE.wait) / RISE.takes))), blink: RISE.shut * (1 - smooth(0, RISE.opens, t)) });
 const RISES = {
-  'head-rise': { frame: [0, 1, 26], tail: RISE.tail, pose: (t) => rising(LOOP(RISE.from + Math.max(0, t)), t) },
+  'head-rise': { frame: FRAME, tail: RISE.tail, pose: (t) => rising(LOOP(RISE.from + Math.max(0, t)), t) },
   // (On its side there is no loop: the hair comes to rest as the still picture has it, WIDE_POSE.)
   'head-rise-wide': { frame: [0, 1, 36], tail: 0, pose: (t) => rising({ ...WIDE_POSE, wind: (SECONDS - (RISE.lasts - clamp01(t / RISE.lasts) * RISE.lasts) ** 2 / (2 * RISE.lasts)) % SECONDS }, t) },
 };
+if (tablet) delete RISES['head-rise-wide'];
 const WIDE_POSE = { ...LOOP(6.2), wind: 0 };
 const WIDE = [0, 1, 36];                               // the wide frame: its middle, its foot, its width
 
@@ -79,9 +85,9 @@ const STILLS = { dark: { wind: 0 }, red: { wind: 3.4, ...LIGHTS.red }, light: { 
 
 // (The room, and what the page adds to the look for its width, are a phone's.)
 const browser = await chromium.launch({ args: ['--use-angle=' + ({ win32: 'd3d11', darwin: 'metal' }[process.platform] || 'swiftshader'), '--enable-gpu', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'], executablePath: process.env.CHROMIUM });
-const p = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+const p = await (await browser.newContext({ viewport: tablet ? { width: 1366, height: 940 } : { width: 390, height: 844 } })).newPage();
 p.on('pageerror', (e) => console.error('page:', e.message));
-await p.goto(site + '/?film&scene=live');
+await p.goto(site + `/?film${tablet ? '=tablet' : ''}&scene=live`);
 await p.waitForFunction(() => window.__headFilm, null, { timeout: 180000 });
 fs.mkdirSync(out, { recursive: true });
 const bytes = (url) => Buffer.from(url.split(',')[1], 'base64');
@@ -127,13 +133,13 @@ try {
     const files = await films(raw, 'head', opt('crf') || '27', opt('crf264') || '26', 90);
     await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
     for (const f of files) keep(f);
-    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, wide: WIDE, eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
+    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
   }
   if (wants('lids')) await webp('head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
-  if (wants('wide')) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [WIDE_POSE, { ...shot, frame: WIDE }])), 72);
+  if (wants('wide') && !tablet) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [WIDE_POSE, { ...shot, frame: WIDE }])), 72);
   if (wants('unlit')) {
     // (Level: for a page that may not play the rise.)
-    for (const [name, s, frame] of [['head-unlit', LOOP(0), FRAME], ['head-unlit-wide', WIDE_POSE, WIDE], ['head-unlit-down', RISES['head-rise'].pose(0), FRAME], ['head-unlit-down-wide', RISES['head-rise-wide'].pose(0), WIDE]]) {
+    for (const [name, s, frame] of tablet ? [['head-unlit', LOOP(0), FRAME], ['head-unlit-down', RISES['head-rise'].pose(0), FRAME]] : [['head-unlit', LOOP(0), FRAME], ['head-unlit-wide', WIDE_POSE, WIDE], ['head-unlit-down', RISES['head-rise'].pose(0), FRAME], ['head-unlit-down-wide', RISES['head-rise-wide'].pose(0), WIDE]]) {
       const png = bytes(await p.evaluate(([s, o]) => window.__headFilm.unlit(s, o), [s, { ...shot, frame }]));
       await webp(name, png, 84, ['-vf', 'format=gbrp,lutrgb=r=val*2:g=val*2:b=val*2']);
     }
@@ -157,15 +163,17 @@ try {
   }
   if (wants('rooms')) {
     // Side by side: dark (three times as bright, to keep its few steps), red, light.
-    const size = { w: 48, h: 120 };
-    const list = [];
-    for (const name of ['dark', 'red', 'light']) { const f = path.join(tmp, name + '.png'); fs.writeFileSync(f, bytes(await p.evaluate(([s, o]) => window.__headFilm.room(s, o), [LIGHTS[name], size]))); list.push(f); }
-    const file = path.join(tmp, 'rooms.webp');
-    await run([...list.flatMap((f) => ['-i', f]), '-filter_complex', '[0]format=gbrp,lutrgb=r=val*3:g=val*3:b=val*3[a];[1]format=gbrp[b];[2]format=gbrp[c];[a][b][c]hstack=3,format=bgra', '-c:v', 'libwebp', '-lossless', '1', file]);
-    made.push([path.join(out, 'rooms.webp'), fs.readFileSync(file)]);
-    console.log(`rooms: ${kb(file)}`);
+    for (const [file, size, view] of tablet ? [['rooms', { w: 72, h: 90 }, { width: 1024, height: 1280 }], ['rooms-wide', { w: 120, h: 82 }, { width: 1366, height: 940 }]] : [['rooms', { w: 48, h: 120 }]]) {
+      if (view) { await p.setViewportSize(view); await p.waitForTimeout(600); }
+      const list = [];
+      for (const name of ['dark', 'red', 'light']) { const f = path.join(tmp, name + '.png'); fs.writeFileSync(f, bytes(await p.evaluate(([s, o]) => window.__headFilm.room(s, o), [LIGHTS[name], size]))); list.push(f); }
+      const webp = path.join(tmp, file + '.webp');
+      await run([...list.flatMap((f) => ['-i', f]), '-filter_complex', '[0]format=gbrp,lutrgb=r=val*3:g=val*3:b=val*3[a];[1]format=gbrp[b];[2]format=gbrp[c];[a][b][c]hstack=3,format=bgra', '-c:v', 'libwebp', '-lossless', '1', webp]);
+      made.push([path.join(out, file + '.webp'), fs.readFileSync(webp)]);
+      console.log(`${file}: ${kb(webp)}`);
+    }
   }
-  if (wants('stills')) {
+  if (wants('stills') && !tablet) {
     const dir = opt('out') ? path.join(out, 'still') : path.join(root, 'src/assets/still');
     fs.mkdirSync(dir, { recursive: true });
     for (const [name, spec] of Object.entries(STILLS)) {

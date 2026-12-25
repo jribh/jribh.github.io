@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { uncover } from './workCardsAnimation.js';
-import { IS_PHONE } from './layout.js';
+import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -56,7 +56,7 @@ function initBigCatsReveal() {
 
         // Initial states: hide via vertical clip-path and slight scale
         gsap.set(wrapper, { autoAlpha: 1 });
-        if (IS_PHONE) return;
+        if (FILMED) return;
         gsap.set(img, {
             clipPath: 'inset(100% 0% 0% 0%)', // hidden from bottom
             // webkitClipPath for Safari fallback
@@ -69,8 +69,9 @@ function initBigCatsReveal() {
     // Build separate scrubbed timelines for each row
     const imagesArray = Array.from(document.querySelectorAll('.big-cats-grid .big-cat-image'));
 
-    if (IS_PHONE) { // two to a row, each uncovered by movement alone (workCardsAnimation.js)
-        imagesArray.forEach((img, i) => uncover(img, { trigger: imagesArray[i - i % 2].closest('.big-cat-reveal-wrapper'), start: 'top 85%', end: 'top 35%', scrub: 0.8, scale: 1.12, stagger: 0.08 * (i % 2) }));
+    if (FILMED) { // each uncovered by movement alone (workCardsAnimation.js), row by row: two to a row, four on tablets
+        const row = window.matchMedia('(max-width: 768px)').matches ? 2 : 4;
+        imagesArray.forEach((img, i) => uncover(img, { trigger: imagesArray[i - i % row].closest('.big-cat-reveal-wrapper'), start: 'top 85%', end: 'top 35%', scrub: 0.8, scale: 1.12, stagger: 0.08 * (i % row) }));
         ScrollTrigger.refresh();
         return;
     }

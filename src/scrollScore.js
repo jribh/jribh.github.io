@@ -243,3 +243,16 @@ export function sunForScroll(Z, y, L, { vw, vh, canvasH = vh }) {
   Z.half = half; Z.mid = cy; Z.reach = r; // (covers: on the screen, where the page's pieces are, not the canvas)
   return Z;
 }
+
+// Contact beside its form (two columns): the scene slides right, from just before LET'S TALK comes into view (its top
+// SHIFT_FROM screens down the screen) to contact's top reaching the top of the screen, where the nav's jump to it lands.
+const SHIFT_FROM = 1.05;
+/** How far of the way, 0..1. */
+export function contactShift(y, L, vh) {
+  const contactTop = L.top[L.n - 1];
+  const from = (Number.isFinite(L.talkTop) ? L.talkTop : contactTop) - SHIFT_FROM * vh;
+  return smooth(from, Math.max(from + 0.5 * vh, contactTop), y);
+}
+/** All the way, in the scene's units, on a picture this many wide: 10 on 16:10 and wider, into the middle of the space beside the
+ *  form; on narrower screens (4:3 tablets) the same share of the width, or the head ran off the right edge. */
+export const contactShiftUnits = (wide) => Math.min(10, 0.195 * wide);

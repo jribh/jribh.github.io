@@ -30,13 +30,26 @@
     
     <link rel="stylesheet" href="src/styles.css">
     <link rel="stylesheet" href="src/phone/phone.css">
-    <!-- Phones (a small touch screen, either way up) get the same page with the head as footage in place of the 3D scene
-         (src/phone/). Everything else draws it live. -->
+    <link rel="stylesheet" href="src/tablet/tablet.css">
+    <!-- Phones and tablets (touch screens, either way up; a phone's shorter side is 500px at most) get the page with the head as
+         footage in place of the 3D scene (src/phone/, src/tablet/). Everything else draws it live. -->
     <script>
         (function (root) {
-            var phone = matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500;
-            root.classList.add(phone ? 'is-phone' : 'is-desktop');
+            var touch = matchMedia('(hover: none) and (pointer: coarse)').matches, small = Math.min(screen.width, screen.height) <= 500;
+            root.classList.add(!touch ? 'is-desktop' : small ? 'is-phone' : 'is-tablet');
+            if (touch) root.classList.add('is-film');
             root.classList.add('head-first'); // the page's large pictures wait for the head (main.js, fetchPictures; phone/index.js)
+            if (!touch || small) return;
+            // Tablets have two layouts, landscape and portrait. One a little too small for them (an iPad mini, the older iPads) gets the
+            // same page a few percent smaller, rather than a phone's. (A window narrower than that beside another app is left as it is.)
+            var tag = document.querySelector('meta[name=viewport]'), plain = tag.content;
+            function fit() {
+                var v = window.visualViewport, w = v ? v.width * v.scale : window.innerWidth, h = v ? v.height * v.scale : window.innerHeight;
+                var need = h >= w ? 820 : 1112, to = w < need && w > 0.88 * need ? 'width=' + need : plain;
+                if (tag.content !== to) tag.content = to;
+            }
+            fit();
+            addEventListener('resize', fit);
         })(document.documentElement);
     </script>
 </head>
@@ -44,7 +57,6 @@
 
 <!-- The head, asked for at once: its request came from the scene's script, after five megabytes of pictures from further down. -->
 <link rel="preload" as="fetch" crossorigin="anonymous" href="src/assets/head_packed.glb" media="(hover: hover) and (pointer: fine)" fetchpriority="high">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="src/assets/head_packed_touch.glb" media="(pointer: coarse) and (min-width: 501px) and (min-height: 501px), (hover: none) and (min-width: 501px) and (min-height: 501px)" fetchpriority="high">
 <!-- The loading screen, black from the first paint: main.js takes it over. Without it, the page showed for a moment (EYE CANDY
      at the bottom of a phone's screen) before the scripts had loaded. The logo is in the page and draws itself in CSS (styles.css),
      so it starts with the first paint; it used to wait for the scripts, two seconds on a 10 Mbit/s line. logoTestAnim.js follows it. -->

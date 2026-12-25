@@ -41,7 +41,7 @@ export function sectionWords(dpr) {
   const canvas = surface(W * dpr, (y1 - y0) * dpr), x = canvas.getContext('2d'), scratch = [surface(2, 2), surface(2, 2)];
   found.forEach(({ el, lit }, i) => {
     const b = boxes[i], c = surface(b.width * dpr, b.height * dpr);
-    if (el.tagName === 'P') drawText(el, c, dpr); else drawSvg(el, c, scratch, '#fff', 1);
+    if (el.tagName === 'P') drawText(el, c, dpr, '#fff'); else drawSvg(el, c, scratch, '#fff', 1);
     const g = c.getContext('2d').createLinearGradient(0, 0, 0, c.height);
     g.addColorStop(0, '#FFF2E6'); g.addColorStop(1, '#F5D6C2');
     const flat = surface(c.width, c.height);

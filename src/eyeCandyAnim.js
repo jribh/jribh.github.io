@@ -7,7 +7,7 @@
 // The heading leads: it starts as it enters the screen and is complete by the time it reaches the middle.
 // The real text stays in the heading for screen readers and as the fallback if this doesn't run.
 import { EYE_CANDY } from './eyeCandyPaths.js';
-import { IS_PHONE } from './layout.js';
+import { FILMED } from './layout.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // Room around the cap height in the viewBox, for C's overshoot above and below.
@@ -22,7 +22,7 @@ const LETTER_DURATION = 0.34;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 // The phone layout shows the heading already built (the page's own copy is what's seen there; side by side the
 // 3D scene's copy, sceneText.js, follows the build).
-const STATIC = IS_PHONE ? { matches: true } : matchMedia('(width <= 768px)');
+const STATIC = FILMED ? { matches: true } : matchMedia('(width <= 768px)');
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -174,7 +174,7 @@ function init() {
     render(p);
   };
   if (STATIC.matches) { lastP = 1; render(1); } else render(0);
-  if (!IS_PHONE) requestAnimationFrame(tick);
+  if (!FILMED) requestAnimationFrame(tick);
 
   window.eyeCandyAnimationControls = { render, wipes };
 }

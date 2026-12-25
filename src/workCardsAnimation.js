@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
-import { IS_PHONE } from './layout.js';
+import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -41,8 +41,13 @@ export function uncover(el, { trigger, start, end, scrub, scale, stagger = 0 }) 
 
 function revealCards() {
   const cards = gsap.utils.toArray('.work-cards .work-card');
-  if (IS_PHONE) {
-    cards.forEach((card) => uncover(card, { trigger: card.parentElement, start: 'top 94%', end: 'top 46%', scrub: 0.8, scale: 1.08 }));
+  if (FILMED) {
+    // (Side by side, on tablets, the second of a pair follows the first a little behind.)
+    const paired = !window.matchMedia(STACKED).matches;
+    cards.forEach((card) => {
+      const row = paired && card.closest('.work-card-row'), second = !!row && row.lastElementChild.contains(card);
+      uncover(card, { trigger: row || card.parentElement, start: 'top 94%', end: 'top 46%', scrub: 0.8, scale: 1.08, stagger: second ? 0.12 : 0 });
+    });
     return;
   }
   const mm = gsap.matchMedia();

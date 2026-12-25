@@ -15,6 +15,7 @@ import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
 import { createEmbers } from './embers.js';
 import { gsap } from 'gsap';
+import { music } from './music.js';
 import { logoAnimationComplete, logoProgress } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { compileAhead } from './shaderWarmup.js';
@@ -31,7 +32,7 @@ import { createIdleLife } from './idleLife.js';
 import { createScreenEdges } from './screenEdges.js';
 import { COVER, WHOLE_GLASS, ONE_COLUMN } from './layout.js';
 import { settleOnFonts } from './settleOnFonts.js';
-import { pageLayout, smooth as _smooth, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, progressForScroll, newSun, sunForScroll } from './scrollScore.js';
+import { pageLayout, smooth as _smooth, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, progressForScroll, newSun, sunForScroll, contactShift, contactShiftUnits } from './scrollScore.js';
 
 import hdriUrl from './assets/hdri_bg.hdr';
 // Touch devices load the head without the data for its rounded edges (edgeFillet.js): lighter, and as sharp as it's modelled.
@@ -41,19 +42,11 @@ import shadowMaskUrl from './assets/Head_Shadowmask.png';
 // Baked themes (light and iridescent modes, loaded on first use, sceneTheme.js): made in Blender by npm run
 // head:build (tools/head/themes.py).
 import headThemes from './assets/head-themes/index.js';
-import bgAudioUrl from './assets/bg_audio.mp3';
 
 let headContainer = document.querySelector("#head-container");
 headContainer.style.overflow = "default";
 let currentTime;
 
-// Audio visualizer globals (declared early to avoid TDZ in animate)
-let bgAudio = null;
-let isAudioPlaying = false;
-let audioContext = null;
-let analyser = null;
-let gainNode = null;
-let dataArray = null;
 
 // Startup sequence state
 let startupActive = true;
@@ -1041,7 +1034,8 @@ function _getFlashLevel(nowMs) {
 }
 
 function updateReactiveLighting() {
-  if (!isAudioPlaying || !analyser || !dataArray) return;
+  const { playing, analyser, data: dataArray } = music;
+  if (!playing || !dataArray) return;
 
   analyser.getByteFrequencyData(dataArray);
 
@@ -1725,7 +1719,8 @@ function updateIdle(dt, resting) {
 const headGroove = createHeadGroove();
 let _grooveSurge = false;
 function updateGroove(dt) {
-  const on = isAudioPlaying && analyser && dataArray && !_reduceMotionMQ?.matches && !window.__projectOverlayOpen && !faceRig.on;
+  const { playing, analyser, data: dataArray, context: audioContext, gain: gainNode } = music;
+  const on = playing && dataArray && !_reduceMotionMQ?.matches && !window.__projectOverlayOpen && !faceRig.on;
   if (on) analyser.getByteFrequencyData(dataArray); // (the frame's data, if the lights or the button already read it)
   // The analyser runs ahead of the speakers by the output's latency; the frame shows about one frame late.
   const latency = audioContext ? (audioContext.outputLatency || 0) + (audioContext.baseLatency || 0) - 0.016 : 0;
@@ -2383,46 +2378,13 @@ let scrollRefractionMultiplier = 3.0; // Configurable refraction multiplier
 let headMovementRestriction = 0.16; // 10% of normal movement when scrolling
 let baseEyeIntensity = 6.0; // Store the base eye emissive intensity
 let baseSaturation = -0.25; // Store the base saturation value
-let targetMusicVolume = 0.25; // Target music volume based on scroll section
-let currentMusicVolume = 0.25; // Current smoothly-interpolated music volume
-let targetVisualizerRange = 1.0; // Target visualizer range multiplier (1.0 = full range, 0.6 = 60% range)
-let currentVisualizerRange = 1.0; // Current smoothly-interpolated visualizer range
 let targetSpotlightIntensity = 1.0; // Spotlight intensity multiplier (1.0 = full, 0.4 = reduced)
 let currentSpotlightIntensity = 1.0; // Current smoothly-interpolated spotlight intensity
 
-// Update music volume based on current section
+// The music's volume by section, and the spotlights: down to 40% behind copy.
 function updateMusicVolumeForSection(section) {
-  // Sections 0-1 and section 6: normal volume (0.45), full visualizer range (1.0), and full spotlight intensity
-  // Sections 2-5: reduced volume (0.12), reduced visualizer range (0.6), and reduced spotlight intensity to 40%
-  if (section <= 1 || section === 5) { // section 5 is section 6 (0-indexed)
-    targetMusicVolume = 0.45; // Normal volume
-    targetVisualizerRange = 1.0;
-    targetSpotlightIntensity = 1.0; // Full spotlight intensity
-  } else {
-    targetMusicVolume = 0.4 * 0.3; // 0.12 total
-    targetVisualizerRange = 0.6; // 60% of normal range
-    targetSpotlightIntensity = 0.4; // Reduce spotlight intensity to 40%
-  }
-}
-
-// Smoothly interpolate and apply music volume
-function applyMusicVolumeSmoothing() {
-  if (!audioContext || !gainNode) return;
-  
-  // Effective target respects play/pause override
-  const desired = Math.max(0, Math.min(1, (volumeOverride ?? targetMusicVolume)));
-  const now = audioContext.currentTime;
-  try {
-    // Use exponential smoothing toward the target; calling each frame is fine.
-    gainNode.gain.setTargetAtTime(desired, now, VOLUME_SMOOTH_TC);
-  } catch {}
-}
-
-// Smoothly interpolate and apply visualizer range
-function applyVisualizerRangeSmoothing() {
-  // Smooth interpolation: lerp current toward target with a time constant
-  const lerpFactor = 0.08; // Smooth transition over ~1 second
-  currentVisualizerRange += (targetVisualizerRange - currentVisualizerRange) * lerpFactor;
+  music.section(section);
+  targetSpotlightIntensity = section <= 1 || section === 5 ? 1.0 : 0.4;
 }
 
 // Smoothly interpolate and apply spotlight intensity
@@ -2691,31 +2653,22 @@ function handleScroll() {
   }
 }
 
-// Section 6 (LET'S TALK): the scene slides right and the head turns a little, as if the camera orbits.
-// It follows the scroll: from just before LET'S TALK comes into view (its top S6_FROM_VH screens down the screen)
-// to contact's top reaching the top of the screen, where the nav's jump to contact lands, eased at both ends.
-// A light smoothing, by time, rounds off wheel steps and jumps.
-const S6_FROM_VH = 1.05;
+// Section 6 (LET'S TALK): the scene slides right (scrollScore.js contactShift) and the head turns a little, as if the camera
+// orbits. A light smoothing, by time, rounds off wheel steps and jumps.
 const S6_SMOOTH = 0.09;    // s, time constant of the smoothing
 let s6Value = 0;           // eased and smoothed: what's applied
 let s6LastMs = 0;
 
 function updateSection6Effects(scrollY, L, vh) {
-  // Right by 10 units on 16:10 and wider, into the middle of the space beside the form; on narrower screens
-  // (4:3 tablets) the same share of the frame's width, or the head ran off the right edge.
-  const maxSceneDelta = Math.min(10.0, 0.195 * (camera.right - camera.left));
+  const maxSceneDelta = contactShiftUnits(camera.right - camera.left);
   const maxModelRotY  = -0.315;    // ~-18° at 100% (negative = rotate to the right)
 
   const now = performance.now();
   const dt = s6LastMs ? Math.min(0.05, (now - s6LastMs) / 1000) : 1 / 60;
   s6LastMs = now;
 
-  // Where contact is one column (phones, portrait tablets, ≤1024px), the head stays where it is: the copy lies
-  // over it and the scene steps back (index.js).
-  const singleColumn = ONE_COLUMN.matches;
-  const contactTop = L.top[L.n - 1];
-  const from = (Number.isFinite(L.talkTop) ? L.talkTop : contactTop) - S6_FROM_VH * vh;
-  const target = singleColumn ? 0 : _smooth(from, Math.max(from + 0.5 * vh, contactTop), scrollY);
+  // Where contact is one column (≤1024px), the head stays where it is: the copy lies over it and the scene steps back (index.js).
+  const target = ONE_COLUMN.matches ? 0 : contactShift(scrollY, L, vh);
   s6Value += (target - s6Value) * (1 - Math.exp(-dt / S6_SMOOTH));
 
   scene.position.x = SCENE_BASE_X + maxSceneDelta * s6Value;
@@ -3240,8 +3193,7 @@ function _monitorRenderOcclusion() {
   // Keep non-render smoothing responsive while paused.
   if (isAnimationPaused) {
     sceneTheme.rest(passed);
-    applyMusicVolumeSmoothing();
-    applyVisualizerRangeSmoothing();
+    music.step();
     applySpotlightIntensitySmoothing();
   }
 
@@ -3360,15 +3312,12 @@ function animate() {
   if (_reedEffect) tickReededTime(_reedEffect, delta);
 
   // Update music-reactive lighting (only if audio system initialized)
-  if (typeof isAudioPlaying !== 'undefined' && isAudioPlaying && analyser && dataArray) {
+  if (music.playing) {
     updateReactiveLighting();
   }
 
-  // Apply smooth music volume transitions based on scroll section
-  applyMusicVolumeSmoothing();
-
-  // Apply smooth visualizer range transitions based on scroll section
-  applyVisualizerRangeSmoothing();
+  // The music's volume and the button's strands, by section
+  music.step();
 
   // Apply smooth spotlight intensity transitions based on scroll section
   applySpotlightIntensitySmoothing();
@@ -3493,7 +3442,9 @@ animate();
 if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film')) {
   // The brushed metal (brushedMetal.js) is as fine as a desktop's pixels; a phone's head is smaller, and there it blurred
   // into plain metal. Wider streaks for the film, their sides as steep. (The materials are made later, from these numbers.)
-  const wider = 0.55;
+  // A tablet's head is nearly as large as a computer's (?film=tablet), and stands in the computer's brighter room.
+  const tablet = new URLSearchParams(window.location.search).get('film') === 'tablet';
+  const wider = tablet ? 0.75 : 0.55;
   const _filmShoulders = [];
   for (const b of Object.values(BRUSH)) { b.rows *= wider; b.depth /= wider; }
   window.addEventListener('portfolio:startup-done', async () => {
@@ -3506,7 +3457,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
       allowBreathing = allowHeadLook = false;
       brushLevel.value = 1;
       placeLightFog();
-      _filmingPhones = true;
+      _filmingPhones = !tablet;
       _bgGrad.material.uniforms.uTopColor.value.set(bgTopColors()[0]);
       createHeadFilm({
         renderer, scene, camera, composer, model: GLTFHead, mixer, chin, expressions: headExpressions, eyeLook, iridUniforms, eyes: () => _expr.bones,
@@ -3917,197 +3868,3 @@ window.pauseAnimation = pauseAnimation;
 window.resumeAnimation = resumeAnimation;
 window.animationPauseTimeout = null;
 window.animationResumeTimeout = null;
-
-// ---------- Music ----------
-// A play/pause button (bottom left). Paused it shows a play triangle and "Play music"; playing, four level
-// bars follow the music. Volume follows the scroll (quieter while reading), music pauses while a project is
-// open or the tab is hidden, and resumes afterwards if it was playing.
-bgAudio = null;
-isAudioPlaying = false;
-audioContext = null;
-analyser = null;
-gainNode = null;
-dataArray = null;
-let audioLoaded = false;
-let volumeOverride = null; // When set (0..1), overrides scroll-based target during fades
-let musicButton = null;
-let musicWaves = [];
-let musicWaveRaf = 0;
-let musicPauseTimer = 0;
-let pausedForProject = false;
-let pausedForHidden = false;
-const AUDIO_FADE_MS = 1200; // Smooth fade duration for play/pause
-const VOLUME_SMOOTH_TC = AUDIO_FADE_MS / 1000 / 3; // ~3 time constants ~= fade duration
-
-function setMusicState(state) {
-  if (!musicButton) return;
-  musicButton.dataset.state = state;
-  const playing = state === 'playing';
-  musicButton.setAttribute('aria-pressed', String(playing));
-  musicButton.setAttribute('aria-label', playing ? 'Pause music' : 'Play music');
-  musicButton.title = playing ? 'Pause music' : 'Play music';
-}
-
-function initMusic() {
-  musicButton = document.getElementById('music-toggle');
-  if (!musicButton) return;
-  musicWaves = ['a', 'b', 'c'].map((k) => musicButton.querySelector(`.music-wave__${k}`));
-  startMusicWave();
-
-  bgAudio = new Audio(bgAudioUrl);
-  bgAudio.loop = true;
-  bgAudio.preload = 'metadata'; // the full file loads on first play
-  bgAudio.crossOrigin = 'anonymous';
-  bgAudio.addEventListener('canplay', () => { audioLoaded = true; }, { once: true });
-
-  musicButton.addEventListener('click', () => {
-    if (isAudioPlaying) { pausedForProject = false; pausedForHidden = false; pauseMusic(); }
-    else startMusic();
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && isAudioPlaying) { pausedForHidden = true; pauseMusic(); }
-    else if (!document.hidden && pausedForHidden && !window.__projectOverlayOpen) { pausedForHidden = false; startMusic(); }
-  });
-
-  // The router pauses the music while a project is open and resumes it on the way back.
-  window.__music = {
-    pauseForProject() { if (isAudioPlaying) { pausedForProject = true; pauseMusic(); } },
-    resumeAfterProject() { if (pausedForProject) { pausedForProject = false; startMusic(); } },
-  };
-  setMusicState('idle');
-}
-
-function setupAudioContext() {
-  if (audioContext) return;
-  try {
-    audioContext = new (window.AudioContext || window.webkitAudioContext)();
-    analyser = audioContext.createAnalyser();
-    analyser.fftSize = musicReactiveConfig.fftSize || 256;
-    gainNode = audioContext.createGain();
-    gainNode.gain.value = 0.0; // start muted; fade in on play
-    const source = audioContext.createMediaElementSource(bgAudio);
-    // source -> gain -> analyser -> destination
-    source.connect(gainNode);
-    gainNode.connect(analyser);
-    analyser.connect(audioContext.destination);
-    dataArray = new Uint8Array(analyser.frequencyBinCount);
-  } catch (e) {
-    console.warn('Web Audio API not supported:', e);
-  }
-}
-
-function startMusic() {
-  if (!bgAudio) return;
-  clearTimeout(musicPauseTimer);
-  if (!audioContext) setupAudioContext();
-  if (!audioLoaded) setMusicState('loading');
-  // play() first, inside the click, so mobile browsers allow it; it buffers and starts when it can.
-  const playing = bgAudio.play();
-  try { audioContext && audioContext.resume(); } catch {}
-  Promise.resolve(playing)
-    .then(() => {
-      audioLoaded = true;
-      isAudioPlaying = true;
-      volumeOverride = null;
-      if (audioContext && gainNode) {
-        try { gainNode.gain.setTargetAtTime(Math.max(0, Math.min(1, targetMusicVolume)), audioContext.currentTime, VOLUME_SMOOTH_TC); } catch {}
-      }
-      setMusicState('playing');
-    })
-    .catch((e) => {
-      console.warn('Background audio failed to play:', e);
-      setMusicState('paused');
-    });
-}
-
-function pauseMusic() {
-  isAudioPlaying = false;
-  setMusicState('paused');
-  if (!audioContext || !gainNode) { try { bgAudio.pause(); } catch {} return; }
-  try {
-    volumeOverride = 0.0;
-    gainNode.gain.setTargetAtTime(0.0, audioContext.currentTime, VOLUME_SMOOTH_TC);
-  } catch {}
-  clearTimeout(musicPauseTimer);
-  musicPauseTimer = setTimeout(() => {
-    if (isAudioPlaying) return;
-    try {
-      bgAudio.pause();
-      gainNode.gain.setValueAtTime(0.0, audioContext.currentTime);
-    } catch {}
-  }, AUDIO_FADE_MS + 30);
-}
-
-// Four bars from four frequency bands, eased, scaled by the scroll-based range (quieter sections move less).
-// The button's waveform: three soft sine strands in a 56×28 box, tapering to the ends.
-// Not playing: low and slowly drifting, so it reads as sound waiting to be switched on.
-// Playing: each strand's height follows a band of the music (bass, mids, highs) and it flows faster.
-const WAVE_W = 56, WAVE_H = 28, WAVE_POINTS = 29;
-const WAVE_STRANDS = [
-  { band: [1, 5], k: 0.30, speed: 2.4, gain: 11, rest: 1.8 },   // white, bass
-  { band: [5, 16], k: 0.44, speed: 3.4, gain: 8, rest: 1.2 },   // red, mids
-  { band: [16, 48], k: 0.22, speed: 1.6, gain: 6, rest: 2.4 },  // faint, highs
-];
-const waveAmp = WAVE_STRANDS.map((w) => w.rest);
-const wavePhase = [0, 1.7, 3.3];
-let waveLastT = 0;
-// How often the strands are drawn (ms): at most 60 times a second with music, and 20 at rest, where they drift about a
-// pixel a second. Each drawing has the browser lay out, paint and upload the button again, so at every frame of a fast
-// screen it was work without end, scrolling or not.
-const WAVE_EVERY = { playing: 14, rest: 45 };
-
-function waveLevel(band) {
-  if (!isAudioPlaying || !analyser || !dataArray) return 0;
-  let sum = 0;
-  for (let k = band[0]; k < band[1] && k < dataArray.length; k++) sum += dataArray[k];
-  return sum / ((band[1] - band[0]) * 255);
-}
-
-function drawMusicWave(t) {
-  musicWaveRaf = requestAnimationFrame(drawMusicWave);
-  if (document.hidden || window.__projectOverlayOpen || !musicWaves.length) { waveLastT = t; return; }
-  if (waveLastT && t - waveLastT < (isAudioPlaying ? WAVE_EVERY.playing : WAVE_EVERY.rest)) return;
-  const dt = Math.min(0.05, (t - (waveLastT || t)) / 1000);
-  waveLastT = t;
-  if (isAudioPlaying && analyser && dataArray) analyser.getByteFrequencyData(dataArray);
-  const loading = musicButton && musicButton.dataset.state === 'loading';
-  WAVE_STRANDS.forEach((w, i) => {
-    const playing = isAudioPlaying;
-    // Quieter sections move the strands less, as the volume drops.
-    const target = playing
-      ? w.rest + Math.min(1, waveLevel(w.band) * 1.3) * w.gain * (0.55 + 0.45 * currentVisualizerRange)
-      : (loading ? w.rest * 1.6 : w.rest) * (1 + 0.25 * Math.sin(t / 900 + i));
-    waveAmp[i] += (target - waveAmp[i]) * Math.min(1, dt * (playing ? 14 : 4));
-    wavePhase[i] += dt * (playing ? w.speed : w.speed * 0.18);
-    let d = '';
-    for (let n = 0; n < WAVE_POINTS; n++) {
-      const u = n / (WAVE_POINTS - 1);
-      const x = u * WAVE_W;
-      const env = Math.pow(Math.sin(Math.PI * u), 1.4);
-      const y = WAVE_H / 2 + waveAmp[i] * env * Math.sin(x * w.k + wavePhase[i]);
-      d += (n ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(2);
-    }
-    if (musicWaves[i]) musicWaves[i].setAttribute('d', d);
-  });
-}
-
-function startMusicWave() {
-  if (!musicWaveRaf) musicWaveRaf = requestAnimationFrame(drawMusicWave);
-}
-
-setTimeout(initMusic, 100);
-
-// Debug: expose audio loading state
-window.__audioDebug = {
-  get state() {
-    return {
-      audioLoaded,
-      isPlaying: isAudioPlaying,
-      canPlayThrough: bgAudio ? bgAudio.readyState >= 3 : false,
-      downloadProgress: bgAudio ? `${Math.round((bgAudio.buffered.length > 0 ? bgAudio.buffered.end(bgAudio.buffered.length - 1) / bgAudio.duration : 0) * 100)}%` : 'N/A'
-    };
-  },
-  get duration() { return bgAudio ? bgAudio.duration : 'N/A'; },
-  get currentTime() { return bgAudio ? bgAudio.currentTime : 'N/A'; }
-};

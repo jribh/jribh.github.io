@@ -122,8 +122,8 @@ export function drawSvg(svg, canvas, scratch, color, reveal = null) {
   }
 }
 
-/** Draws a block of plain text (the tagline) as the page lays it out. */
-export function drawText(el, canvas, scale) {
+/** Draws a block of plain text (the tagline) as the page lays it out (color: instead of its own). */
+export function drawText(el, canvas, scale, color = null) {
   const ctx = canvas.getContext('2d');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -140,7 +140,7 @@ export function drawText(el, canvas, scale) {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
   if ('letterSpacing' in ctx) ctx.letterSpacing = cs.letterSpacing === 'normal' ? '0px' : cs.letterSpacing;
-  ctx.fillStyle = cs.color;
+  ctx.fillStyle = color || cs.color;
   ctx.textBaseline = 'alphabetic';
   const blur = /blur\(([\d.]+)px\)/.exec(cs.filter || '')?.[1];
   if (blur && 'filter' in ctx) ctx.filter = `blur(${blur}px)`;

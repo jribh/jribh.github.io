@@ -1,11 +1,11 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
-import { IS_PHONE } from './layout.js';
+import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
 // The reveals come into focus as they arrive. Not on phones: an animated blur is redrawn from scratch at every step.
-const soft = (px) => (IS_PHONE ? 'none' : `blur(${px}px)`);
+const soft = (px) => (FILMED ? 'none' : `blur(${px}px)`);
 
 /**
  * Text Reveal Animations

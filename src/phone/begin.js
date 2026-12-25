@@ -1,0 +1,55 @@
+// Phones' and tablets' page from here on: the footage scene, the opening and what waits for them.
+import { createScene } from './scene.js';
+import { createIntro } from './intro.js';
+import { logoAnimationComplete } from '../logoTestAnim.js';
+import { settleOnFonts } from '../settleOnFonts.js';
+
+/** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
+export function begin(kit) {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const root = document.documentElement;
+
+  // (What lies over the live scene as layers of the page is drawn in the phones' one.)
+  for (const sel of ['#dark-overlay', '#blinds-overlay', '.screen-edge', '.home-logo__img--soft', '.performance-hud', '.custom-cursor']) document.querySelectorAll(sel).forEach((el) => el.remove());
+
+  const intro = createIntro({ reduced });
+  const canvas = document.getElementById('artboard');
+  const scene = createScene({ canvas, kit, reduced, until: logoAnimationComplete }) || stillPicture(canvas, root);
+  window.__phoneScene = scene; // (console: .status)
+
+  // The fonts too: the words behind the head are drawn from them once.
+  const fonts = Promise.race([Promise.all(['400 40px Anton', '400 40px Antonio'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+  const loaded = Promise.all([scene.ready, fonts]);
+  loaded.catch(() => {}).then(fetchPictures);
+  intro.run({ loaded, scene, open: () => { scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
+
+  // The logo above the head goes as the first screen does.
+  const logo = document.querySelector('.home-logo');
+  if (logo) {
+    let shown = 1;
+    window.addEventListener('scroll', () => {
+      const o = Math.max(0, Math.min(1, 1.15 - window.scrollY / Math.max(60, logo.offsetTop)));
+      if (Math.abs(o - shown) < 0.01 && o !== 0 && o !== 1) return;
+      if (o !== shown) { shown = o; logo.style.opacity = o; logo.style.visibility = o ? '' : 'hidden'; }
+    }, { passive: true });
+  }
+}
+
+/** The head is in: the rest may have the line now (main.js fetchPictures). */
+function fetchPictures() {
+  document.documentElement.classList.remove('head-first');
+  document.querySelectorAll('#content img[loading="lazy"]').forEach((i) => { i.loading = 'eager'; });
+  settleOnFonts();
+}
+
+/** No WebGL 2 (a device from before 2021): a picture of the head on the first screen, the rest of the page on black, its words
+ *  its own (phone.css, html.no-scene). */
+function stillPicture(canvas, root) {
+  const state = {}, img = new Image();
+  img.className = 'phone-still';
+  img.alt = '';
+  const ready = import('./still.js').then((m) => new Promise((r) => { img.onload = img.onerror = r; img.src = m.default; }));
+  canvas.replaceWith(img);
+  root.classList.add('no-scene');
+  return { ready, state, start() {}, play() {}, kick() {}, still: true, status: 'still' };
+}

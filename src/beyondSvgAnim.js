@@ -3,7 +3,7 @@ import beyondSvgUrl from 'url:./assets/beyond_svg.svg';
 import prettySvgUrl from 'url:./assets/pretty_svg.svg';
 import beyondBaseUrl from 'url:./assets/beyond_base.svg';
 import prettyBaseUrl from 'url:./assets/pretty_base.svg';
-import { COVER, IS_PHONE } from './layout.js';
+import { COVER, FILMED } from './layout.js';
 
 
 // ============================================================================
@@ -113,7 +113,7 @@ window.PRETTY_ANIMATION_CONFIG = PRETTY_ANIMATION_CONFIG;
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
 // On phones and portrait tablets the words are already drawn: they come up from behind the head, which would hide the
 // drawing. On wider screens they draw themselves as they scroll in.
-const STATIC = IS_PHONE ? { matches: true } : COVER;
+const STATIC = FILMED ? { matches: true } : COVER;
 const easeInOut = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -302,7 +302,7 @@ async function initBeyondAnimation() {
     const showTagline = (show) => {
       if (!tagline || show === taglineShown) return;
       taglineShown = show;
-      if (IS_PHONE) { gsap.set(tagline, { autoAlpha: 1, y: 0, filter: 'none' }); return; }
+      if (FILMED) { gsap.set(tagline, { autoAlpha: 1, y: 0, filter: 'none' }); return; }
       gsap.to(tagline, show
         ? { autoAlpha: 1, y: 0, filter: 'blur(0px)', duration: 1.1, ease: 'expo.out', overwrite: 'auto' }
         : { autoAlpha: 0, y: 24, filter: 'blur(6px)', duration: 0.5, ease: 'power2.in', overwrite: 'auto' });
@@ -375,7 +375,7 @@ async function initBeyondAnimation() {
       render(p, reveal);
     };
     if (STATIC.matches) { lastP = 1; lastReveal = true; render(1, 1); } else render(0);
-    if (!IS_PHONE) requestAnimationFrame(tick);
+    if (!FILMED) requestAnimationFrame(tick);
 
     window.beyondAnimationControls = { render };
 

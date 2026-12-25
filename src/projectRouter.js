@@ -10,7 +10,7 @@ import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
 import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
-import { IS_PHONE } from './layout.js';
+import { FILMED } from './layout.js';
 import { smoothWheel } from './scrollFeel.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
@@ -383,7 +383,7 @@ function init() {
     const a = e.target && e.target.closest && e.target.closest('a[href]');
     if (a && a.target !== '_blank') fetchAhead(a.getAttribute('href'));
   };
-  if (IS_PHONE) {
+  if (FILMED) {
     // (The cards are links as wide as the screen: most touches on them are the page being scrolled. A finger that stays put is a tap.)
     let tap = 0;
     document.addEventListener('pointerdown', (e) => { clearTimeout(tap); tap = setTimeout(() => onIntent(e), 80); }, { passive: true });

@@ -1,4 +1,4 @@
-// The home page's scene on phones: footage of the real head (tools/phone/film.mjs) in place of the 3D one, in the same rooms,
+// The home page's scene on phones and tablets: footage of the real head (tools/phone/film.mjs) in place of the 3D one, in the same rooms,
 // behind the same glass, timed by the same scroll (scrollScore.js, dawn.js, sceneTheme.js). No 3D library: three small WebGL
 // passes over one video (shaders.js), drawn only when the video or the page has moved.
 //
@@ -13,23 +13,8 @@
 //
 // The canvas is a little taller than the screen, so the bars of Safari sliding away uncover more of it, and it is stuck to the
 // screen by CSS (position: sticky) until LET'S TALK is in place. From there it leaves with the page, by itself.
-import filmUrl from '../assets/phone/head.mp4';
-import film264Url from '../assets/phone/head-h264.mp4';
-import firstUrl from '../assets/phone/head-first.webp';
-import lidsUrl from '../assets/phone/head-lids.webp';
-import wideUrl from '../assets/phone/head-wide.webp';
-import unlitUrl from '../assets/phone/head-unlit.webp';
-import unlitWideUrl from '../assets/phone/head-unlit-wide.webp';
-import unlitDownUrl from '../assets/phone/head-unlit-down.webp';
-import unlitDownWideUrl from '../assets/phone/head-unlit-down-wide.webp';
-import riseUrl from '../assets/phone/head-rise.mp4';
-import rise264Url from '../assets/phone/head-rise-h264.mp4';
-import riseWideUrl from '../assets/phone/head-rise-wide.mp4';
-import riseWide264Url from '../assets/phone/head-rise-wide-h264.mp4';
-import roomsUrl from '../assets/phone/rooms.webp';
-import META from '../assets/phone/head.json';
 import { reededParams as GLASS, computeFluteWidthPx, pebblePixels } from '../effects/glassGLSL.js';
-import { smooth, clamp01, pageLayout, progressForScroll, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, newSun, sunForScroll } from '../scrollScore.js';
+import { smooth, clamp01, pageLayout, progressForScroll, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, newSun, sunForScroll, contactShift, contactShiftUnits } from '../scrollScore.js';
 import { DAWN, dawnFront, dawnCover } from '../dawn.js';
 import { createSceneTheme } from '../sceneTheme.js';
 import { stepSceneCalm } from '../sceneCalm.js';
@@ -40,8 +25,6 @@ import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js
 import { createSparks } from './sparks.js';
 import { sectionWords, talkWords } from './words.js';
 
-// The scene's units the screen shows (main.js updateOrthoFrustum): upright, on a canvas 1.15 screens tall; and on its side.
-const TALL = 1.15, SPAN = 48, LOW = -5.5, SPAN_WIDE = 32, LOW_WIDE = 1;
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
 const TALK = { from: 0.34, to: 0.08, rise: 0.05, blur: 9 }; // LET'S TALK comes in above the head: screens before it is in place, its rise (screens), its blur (px)
@@ -53,8 +36,8 @@ const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
 const EASE = 0.06, BEHIND = 0.3;
 const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up
-// Pixels per CSS pixel. The first that keeps up is kept: a phone that can't hold SLOW ms a frame while scrolling takes the next.
-const DENSITIES = [2, 1.6, 1.25], SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
+// A device that can't hold SLOW ms a frame while scrolling takes the next of its densities (pixels per CSS pixel, kit.js).
+const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 
 // Between dark and light, as the room goes there (COMPOSE in shaders.js): by way of ember and peach. (0..255; t: how far.)
 const toLab = (c) => {
@@ -75,7 +58,9 @@ function sunrise(dark, light, t) {
 const picture = (url) => new Promise((done, fail) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => done(i)); i.onerror = () => fail(new Error('no ' + url)); i.src = url; });
 const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
 
-export function createScene({ canvas, reduced = false, until = Promise.resolve() }) {
+/** kit: the device's footage and how it frames it (kit.js, tablet/kit.js). */
+export function createScene({ canvas, kit, reduced = false, until = Promise.resolve() }) {
+  const META = kit.meta;
   const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const track = canvas.parentElement;
@@ -100,14 +85,16 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     const { data, size } = pebblePixels();
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-    if (pictures.rooms) { upload(gl, tex.rooms, pictures.rooms); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
+    if (pictures.rooms) { upload(gl, tex.rooms, roomsNow()); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
     words = talk = null;
   }
 
   // ---- the screen
   const S = { w: 0, h: 0, vh: 0, big: 0, upright: true, dpr: 0, stuckTo: Infinity };
   let density = 0;
-  const frameOf = () => (S.upright ? META.frame : META.wide);
+  const moves = () => kit.moves(S.upright), stage = () => kit.stage(S.upright), view = () => kit.view(S.upright);
+  const frameOf = () => (moves() ? META.frame : META.wide);
+  const roomsNow = () => pictures[S.upright ? 'rooms' : 'roomsWide'] || pictures.rooms;
   const tall = (f) => f[2] * META.h / META.w;
   function measure(force) {
     const w = document.documentElement.clientWidth, upright = window.innerHeight >= window.innerWidth;
@@ -115,25 +102,25 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     const turned = upright !== S.upright;
     S.w = w; S.upright = upright;
     S.vh = probe('100svh') || window.innerHeight; S.big = Math.max(probe('100lvh'), S.vh);
-    S.h = Math.ceil(upright ? Math.max(TALL * S.vh, S.big) : S.big);
+    S.h = Math.ceil(Math.max(view().tall * S.vh, S.big));
     canvas.style.height = `${S.h}px`;
     document.documentElement.style.setProperty('--scene-h', `${S.h}px`);
-    if (turned && pictures.rooms) showStill();
+    if (turned && pictures.rooms) { upload(gl, tex.rooms, roomsNow()); readRooms(roomsNow()); if (!kit.moves(!upright) || !moves()) showStill(); }
     words = talk = null; wordsAt = -1e9;
     resize();
     return true;
   }
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, DENSITIES[density]);
+    const dpr = Math.min(window.devicePixelRatio || 1, kit.densities[density]);
     S.dpr = dpr;
     canvas.width = Math.round(S.w * dpr); canvas.height = Math.round(S.h * dpr);
   }
-  // Where the canvas lets go of the screen: with LET'S TALK in place (#contact's top at the top of the screen).
+  // Where the canvas lets go of the screen: with LET'S TALK in place (#contact's top at the top of the screen); or at the page's end.
   let trackH = 0;
   // (The heading's box here is the head's whole stage, the heading some way down it.)
-  const talkTop = (L) => L.talkTop + (talk ? talk.inset : 0.2 * S.vh);
+  const talkTop = (L) => L.talkTop + (talk ? talk.inset : stage() ? 0.2 * S.vh : 0);
   function layTrack(L) {
-    const end = L.pageTop[L.n - 1] || 0;
+    const last = L.pageTop[L.n - 1] || 0, end = stage() ? last : Math.max(0, last + (L.height[L.n - 1] || 0) - S.h);
     S.stuckTo = end;
     if (Math.abs(end + S.h - trackH) > 0.5) { trackH = end + S.h; track.style.height = `${trackH}px`; }
   }
@@ -151,8 +138,9 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
   const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
   let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
   function load() {
-    video.src = hevc ? filmUrl : film264Url;
-    if (hevc) video.addEventListener('error', () => { video.src = film264Url; if (wanted) play(); }, { once: true });
+    const [film, film264] = kit.film;
+    video.src = hevc ? film : film264;
+    if (hevc) video.addEventListener('error', () => { video.src = film264; if (wanted) play(); }, { once: true });
     document.body.append(video);
   }
   function onFrame(_, meta) {
@@ -169,7 +157,7 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
   };
   function play() {
     wanted = true;
-    if (reduced || !S.upright || !video.paused) return;
+    if (reduced || !moves() || !video.paused) return;
     video.play().then(() => { playing = true; nextFrame(); }, () => {}); // (Low Power Mode refuses: the still picture stays, until a tap)
   }
   /** Has a film ready to go at once: plays it up to its first frame and holds it there. Fails where it may not play by itself (Low Power Mode). */
@@ -189,8 +177,9 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     const go = (url) => { if (coming !== v) throw new Error('given up'); v.src = url; return prime(v); };
     document.body.append(v);
     try {
-      if (hevc) await go(S.upright ? riseUrl : riseWideUrl).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(S.upright ? rise264Url : riseWide264Url); });
-      else await go(S.upright ? rise264Url : riseWide264Url);
+      const [film, film264] = kit.rise(S.upright);
+      if (hevc) await go(film).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(film264); });
+      else await go(film264);
       return v;
     } catch { v.remove(); return null; }
   }
@@ -211,7 +200,7 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
   function takeRise(v) {
     if (!reaches(v)) { v.remove(); showStill(); return; }
     rise = { v, fresh: false, running: false, over: false };
-    if (!S.upright) return;
+    if (!moves()) return;
     // (The loop waits at the place where it takes over; a tap may not have come yet, and then it does without.)
     const wait = () => { video.currentTime = META.rise.from; prime(video).then(() => { if (wanted) play(); }, () => {}); };
     if (video.readyState) wait(); else video.addEventListener('loadedmetadata', wait, { once: true });
@@ -228,8 +217,8 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
       if (rise !== r) return;
       const t = (meta ? meta.mediaTime : r.v.currentTime) - lead;
       r.fresh = true;
-      if (S.upright && t >= Math.min(0.5, video.currentTime - from) - 0.02) play();
-      if (t >= lasts - 0.01) { r.over = true; if (!S.upright) showStill(); }
+      if (moves() && t >= Math.min(0.5, video.currentTime - from) - 0.02) play();
+      if (t >= lasts - 0.01) { r.over = true; if (!moves()) showStill(); }
       kick();
       next();
     };
@@ -239,17 +228,17 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
 
   const rest = () => { wanted = false; if (!video.paused) video.pause(); };
   for (const type of ['touchend', 'click']) window.addEventListener(type, () => { if (wanted && video.paused) play(); }, { passive: true });
-  function showStill() { endRise(); upload(gl, tex.film, S.upright ? pictures.first : pictures.wide); playing = false; }
+  function showStill() { endRise(); upload(gl, tex.film, moves() ? pictures.first : pictures.wide); playing = false; }
 
   // ---- the words
   let words = null, talk = null, wordsAt = -1e9;
   function setWords() {
     const now = performance.now();
-    if ((words && talk) || now - wordsAt < 300) return;
+    if ((words && (talk || !stage())) || now - wordsAt < 300) return;
     wordsAt = now;
     const put = (t, w) => { if (w) { upload(gl, t, w.canvas, { premultiply: true, mips: true }); w.canvas.width = w.canvas.height = 1; } return w; };
     if (!words) words = put(tex.words, sectionWords(Math.min(window.devicePixelRatio || 1, 2)));
-    if (!talk) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
+    if (!talk && stage()) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
   }
 
   // ---- a frame
@@ -308,8 +297,9 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     const p = progressForScroll(y, L, vh);
     const end1 = L.top[0] + L.height[0], end2 = L.top[1] + L.height[1];
     const zoom = state.zoom * (y <= end1 ? 1 - 0.05 * y / end1 : y <= end2 ? 0.95 + 0.05 * (y - end1) / (end2 - end1) : 1);
-    const span = S.upright ? SPAN : SPAN_WIDE, low = S.upright ? LOW : LOW_WIDE;
-    const view = { h: span / zoom, w: span / zoom * S.w / S.h, cx: 0, cy: low + span / 2 };
+    const { span, low } = kit.view(S.upright), wide = span / zoom * S.w / S.h;
+    const aside = stage() ? 0 : contactShift(y, L, vh) * contactShiftUnits(wide); // (the head makes room for the form beside it)
+    const view = { h: span / zoom, w: wide, cx: -aside, cy: low + span / 2 };
     const f = frameOf(), fh = tall(f);
     const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (view.cy - view.h / 2 - f[1]) / fh];
 
@@ -364,7 +354,7 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
       fluteWidthPx: flute, lens: GLASS.lens, soft: GLASS.soft, shade: GLASS.shade, spec: GLASS.spec * (1 - 0.5 * bright), valley: GLASS.valley, groove: GLASS.groove,
       frost: frostForScroll(p), pebblePx: GLASS.pebblePx, uCalm: calm, uWhole: WHOLE_GLASS.matches ? 1 : 0, uFluteScale: fluteScaleForScroll(y, L, vh, T), uPaneBehind: behind,
       uSun: [sun.x, sun.y, sun.none ? 0 : sun.r, sun.none || dawning ? 0 : 1], uSunAll: 0,
-      uFoot: [FOOT.height, foot, 0.72, dawning ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0],
+      uFoot: [FOOT.height, foot, 0.72, dawning && stage() ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0],
       uFlat: 0, uAll: through >= 1 && behind <= 0 && sun.none && calm >= 0.999 ? 1 : 0, uTone: 0.3 * calm * (1 - bright),
       uWords: isTalk ? tex.talk : tex.words,
       uWordsAt: shown ? [u(wordsTop), u(shown.height), shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
@@ -407,7 +397,7 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
 
   /** The lids' picture for this frame: the intro's, or a blink as the footage starts over, if the page is at rest. */
   function lidNow(now) {
-    if (!S.upright) return -1;
+    if (!moves()) return -1;
     if (state.lid >= 0) return state.lid;
     if (wrapped) { wrapped = false; blink = playing && now - movedAt > STILL_FOR * 1000 && !sun.between ? 0 : -1; }
     if (blink < 0 || !playing) return -1;
@@ -479,7 +469,7 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     if (now - movedAt > 40 || gap > 120 || state.lit < 1) return;
     count++; slow += gap > SLOW ? 1 : 0;
     if (count < 90) return;
-    if (slow / count > 0.4 && density < DENSITIES.length - 1) thinner = true;
+    if (slow / count > 0.4 && density < kit.densities.length - 1) thinner = true;
     count = slow = 0;
   }
   window.addEventListener('scroll', kick, { passive: true });
@@ -498,11 +488,11 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
   // the head coming up, last the loop (3 MB), which the still picture stands in for until it is there. All asked for at once, and
   // the level head only once the film was late, the last 26 kB came behind the loop: half a minute of loading screen at 1 Mbit/s.
   const ready = (async () => {
-    const names = { rooms: roomsUrl, lids: lidsUrl, first: firstUrl, wide: wideUrl, unlit: S.upright ? unlitDownUrl : unlitDownWideUrl, level: S.upright ? unlitUrl : unlitWideUrl };
-    const upright = S.upright;
-    await Promise.all(Object.entries(names).filter(([k]) => (k !== 'wide' || !S.upright) && (k !== 'level' || !reduced)).map(async ([k, url]) => { pictures[k] = await picture(url); }));
+    const upright = S.upright, rooms = kit.rooms(true), roomsWide = kit.rooms(false);
+    const names = { rooms, roomsWide: roomsWide !== rooms && roomsWide, lids: kit.lids, first: kit.first, wide: !moves() && kit.still, unlit: kit.down(upright), level: !reduced && kit.level(upright) };
+    await Promise.all(Object.entries(names).filter(([, url]) => url).map(async ([k, url]) => { pictures[k] = await picture(url); }));
     const found = reduced ? Promise.resolve(null) : findRise();
-    readRooms(pictures.rooms);
+    readRooms(roomsNow());
     build();
     // Without the film (it may not play, or is slow to come), the head is level from the start. It has as long as the loading screen
     // is up anyway (until: the logo's drawing), and RISE_WAIT at least.
@@ -510,9 +500,9 @@ export function createScene({ canvas, reduced = false, until = Promise.resolve()
     const v = await Promise.race([found, Promise.all([until, new Promise((r) => setTimeout(r, RISE_WAIT))]).then(() => { late = true; return null; })]);
     if (late) giveUpRise();
     load();
-    if (!pictures.wide) picture(wideUrl).then((i) => { pictures.wide = i; }, () => {});
+    if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
-    if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(S.upright ? unlitUrl : unlitWideUrl); upload(gl, tex.unlit, pictures.unlit); }
+    if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(kit.level(S.upright)); upload(gl, tex.unlit, pictures.unlit); }
     theme.ready();
   })();
 

@@ -5048,23 +5048,23 @@ html.theme-anim .site-rail__halo {
    filter transition each write restarted it, so a reveal still running as the page flips (a quick scroll to the
    footer) blurred over and cleared slowly. Only the icons light mode recolours with a filter transition it.
    (Not on phones: the copy is off screen as the light changes there, and fading it restyled 240 elements a frame.) */
-html.theme-anim:not(.is-phone) .content-section:is([data-section="3"], [data-section="6"]),
-html.theme-anim:not(.is-phone) .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
-html.theme-anim:not(.is-phone) :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
+html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]),
+html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
+html.theme-anim:not(.is-film) :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
 /* The form: its fields' sheen, and what covers the browser's own fill. */
-html.theme-anim:not(.is-phone) .content-section .contact-form {
+html.theme-anim:not(.is-film) .content-section .contact-form {
     transition: --field-sheen var(--theme-dur) var(--theme-ease), --field-sheen-low var(--theme-dur) var(--theme-ease) !important;
 }
-html.theme-anim:not(.is-phone) .content-section .contact-form-input {
+html.theme-anim:not(.is-film) .content-section .contact-form-input {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         box-shadow var(--theme-dur) var(--theme-ease), -webkit-text-fill-color var(--theme-dur) var(--theme-ease) !important;
 }
 /* (Inside the sections with .content-section, to outweigh the rule above.) */
-html.theme-anim:not(.is-phone) :is(.home-logo__img, .contact-return-icon),
-html.theme-anim:not(.is-phone) .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
+html.theme-anim:not(.is-film) :is(.home-logo__img, .contact-return-icon),
+html.theme-anim:not(.is-film) .content-section :is(.btn-link img, .contact-return-icon, .contact-email-icon, .contact-copy-icon,
     .curtains-logo-ink) {
     transition: filter var(--theme-dur) var(--theme-ease) !important;
 }

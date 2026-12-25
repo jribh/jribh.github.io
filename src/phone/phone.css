@@ -1,22 +1,23 @@
-/* Phones (html.is-phone, set in index.htm): the page is the desktop's, in styles.css's phone layout. Here is only what goes
-   with the head being footage instead of the live 3D scene (scene.js), what is lighter for a phone to draw, and Contact, where
-   the head stands large and clear under LET'S TALK and the form comes below it. */
+/* Phones (html.is-phone) and tablets (html.is-tablet), both html.is-film (index.htm): the page is the desktop's, in styles.css's
+   layouts. Here is only what goes with the head being footage instead of the live 3D scene (scene.js) and what is lighter for them to
+   draw, for both; and phones' Contact, where the head stands large and clear under LET'S TALK and the form comes below it
+   (tablets': ../tablet/tablet.css). */
 
 /* The page scrolls by itself, in the window: the canvas can stick to the screen only if nothing between them scrolls. */
-html.is-phone { overflow-x: clip; }
-html.is-phone body { overflow: visible !important; }
-html.is-phone.is-loading { overflow: hidden; }
-html.is-phone.home-locked,
-html.is-phone.home-locked body { overflow: hidden !important; }
+html.is-film { overflow-x: clip; }
+html.is-film body { overflow: visible !important; }
+html.is-film.is-loading { overflow: hidden; }
+html.is-film.home-locked,
+html.is-film.home-locked body { overflow: hidden !important; }
 
 /* The canvas: on the screen from the top of the page until Contact is in place, then it leaves with it (scene.js sets both
    heights). clip-path rather than overflow, which would hold the canvas in place. */
-html.is-phone #head-container {
+html.is-film #head-container {
     position: absolute;
     width: 100%;
     height: 100vh;
 }
-html.is-phone #artboard {
+html.is-film #artboard {
     position: -webkit-sticky;
     position: sticky;
     top: 0;
@@ -27,15 +28,15 @@ html.is-phone #artboard {
     will-change: auto;
 }
 .phone-film { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: 0; }
-html.is-phone .theme-switch { display: none; }
+html.is-film .theme-switch { display: none; }
 
 /* The scene sets the edges' colours itself, frame by frame (scene.js, tints): a fade on top began again with each, and
    trailed the light by more than half a second. */
-html.is-phone .screen-edge__tint { transition: none !important; }
+html.is-film .screen-edge__tint { transition: none !important; }
 
 /* About's words light up with the scroll, each its own opacity at every step (textReveal.js): a fade on top began again each
    time, and their soft shadows were drawn anew. The scene behind them is out of focus and shaded already. */
-html.is-phone .enterprise-right .body-default .text-reveal-word { transition: none; text-shadow: none; }
+html.is-film .enterprise-right .body-default .text-reveal-word { transition: none; text-shadow: none; }
 
 /* Section 2, upright: its words stand high enough that the head has only the feet of BEYOND PRETTY behind it, and needn't
    move for them. The hair's top is 30.6% down the screen (scene.js: SPAN, LOW, TALL) and the words are 50vw tall, their feet
@@ -45,19 +46,19 @@ html.is-phone .enterprise-right .body-default .text-reveal-word { transition: no
 }
 
 /* The nav's glass is a deeper tint: a phone needn't blur the moving picture behind it at every frame. */
-html.is-phone .navbar.navbar--secondary {
+html.is-film .navbar.navbar--secondary {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgb(16 15 20 / 0.86);
 }
-html.is-phone.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.94); }
+html.is-film.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.94); }
 
 /* A reveal's moving box (workCardsAnimation.js): as large as what it uncovers. */
-html.is-phone .uncover { width: 100%; height: 100%; overflow: hidden; will-change: transform; }
-html.is-phone .uncover > * { will-change: transform; transition: none; } /* (held still against its box at every step) */
-html.is-phone .work-cards .uncover { height: auto; }
-html.is-phone .work-card-link,
-html.is-phone .big-cat-reveal-wrapper { overflow: hidden; }
+html.is-film .uncover { width: 100%; height: 100%; overflow: hidden; will-change: transform; }
+html.is-film .uncover > * { will-change: transform; transition: none; } /* (held still against its box at every step) */
+html.is-film .work-cards .uncover { height: auto; }
+html.is-film .work-card-link,
+html.is-film .big-cat-reveal-wrapper { overflow: hidden; }
 
 /* Pictures at a phone's size (tools/phone/pictures.mjs). They wait for the head (html.head-first). */
 @media (width <= 768px) {
