@@ -27,6 +27,9 @@ type Effect = {
 const effects: Effect[] = [];
 let vw = window.innerWidth;
 let vh = window.innerHeight;
+// What of the screen Safari's bars cover on an iPhone, in the home page's frame (index.html): elsewhere nothing.
+let edgeTop = 0;
+let seen = vh;
 
 function add(e: Omit<Effect, "active" | "settle">) {
   effects.push({ ...e, active: false, settle: false });
@@ -266,7 +269,7 @@ function scene(root: HTMLElement) {
   const small = matchMedia("(max-width: 900px)");
   let tops: number[] = [];
   let subTops: (number | null)[] = [];
-  const line = () => vh * (small.matches ? 0.72 : 0.5);
+  const line = () => (small.matches ? edgeTop + seen * 0.72 : vh * 0.5);
   add({
     el: root,
     measure() {
@@ -442,6 +445,9 @@ function idleFarAnimations() {
 function measureAll() {
   vw = document.documentElement.clientWidth;
   vh = window.innerHeight;
+  const own = document.documentElement.style;
+  edgeTop = parseFloat(own.getPropertyValue("--edge-top")) || 0;
+  seen = vh - edgeTop - (parseFloat(own.getPropertyValue("--edge-bottom")) || 0);
   document.documentElement.style.setProperty("--vw", `${vw}px`);
   // Strips first: they set their own heights, which moves everything after them.
   for (const e of effects) if (e.el.matches("[data-strip]")) e.measure();

@@ -46,6 +46,12 @@
                 ['mousemove', 'mouseover', 'mouseout'].forEach(function (type) { addEventListener(type, at, { capture: true, passive: true }); });
             }
             root.classList.add('head-first'); // the page's large pictures wait for the head (main.js, fetchPictures; phone/index.js)
+            // iPhones from iOS 26 on show the page behind Safari's bars: how far a box that fills the screen runs on (src/underBars.js).
+            if (touch && small && CSS.supports('-webkit-touch-callout', 'none') && CSS.supports('animation-timeline', 'scroll()')) {
+                root.classList.add('under-bars');
+                root.style.setProperty('--up', '72px'); // (the tallest status bar, the iPhone Air's, is 68; the lowest 20)
+                root.style.setProperty('--screen', 72 + Math.max(screen.width, screen.height) - 20 + 'px');
+            }
             if (!touch || small) return;
             // Tablets have two layouts, landscape and portrait. One a little too small for them (an iPad mini, the older iPads) gets the
             // same page a few percent smaller, rather than a phone's. (A window narrower than that beside another app is left as it is.)

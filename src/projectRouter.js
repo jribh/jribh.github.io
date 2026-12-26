@@ -19,6 +19,7 @@ import { FILMED } from './layout.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { picturesWanted } from './fetchPictures.js';
+import { holdAt } from './underBars.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
@@ -98,6 +99,7 @@ function lockHome() {
   if (ss && !ss.isTouchDevice) ss.stop();
   // Touch: the window scrolls the home page; stop it (and the browser bars moving) under the overlay.
   if (isTouch()) document.documentElement.classList.add('home-locked');
+  holdAt();
 }
 
 function unlockHome(y) {
@@ -110,6 +112,7 @@ function unlockHome(y) {
     ss.start();
   }
   document.documentElement.classList.remove('home-locked');
+  holdAt(y);
   if (isTouch() && Math.abs((window.scrollY || 0) - y) > 1) window.scrollTo(0, y);
 }
 

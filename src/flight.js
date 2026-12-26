@@ -9,6 +9,7 @@ import { gsap } from 'gsap';
 import { artOf, covering } from './projectArt.js';
 import { SCENES } from './flightScenes.js';
 import { pressOf } from './cardPress.js';
+import { screenBox } from './underBars.js';
 
 export const TAKES = 0.5; // s
 /** The curve: a spring let go, without a swing. Its speed rises once, at once, and falls away once. (Two curves mixed, as it was,
@@ -57,15 +58,16 @@ function readCard(link, art) {
  * go(): the card opens into the banner, or, back, the banner closes into the card. covered(): called once the page behind can't be seen (then it may be changed).
  */
 export function createFlight({ link, hero, key, back = false, place = 0 }) {
-  const W = document.documentElement.clientWidth, H = window.innerHeight, art = artOf(key), scene = SCENES[key] || {};
+  const W = document.documentElement.clientWidth, whole = screenBox(), art = artOf(key), scene = SCENES[key] || {};
   const plain = !link || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = element('flight', document.body);
   const dark = element('flight__dark', stage), outer = element('flight__clip', stage), inner = element('flight__clip', outer), hold = element('flight__hold', inner);
   outer.setAttribute('aria-hidden', 'true');
+  const H = outer.offsetHeight; // (the frame's lower edge is measured from the box that clips it)
 
   // ---- where from and where to
   const next = !!link?.matches('.pj-next'); // (a banner already: the next project's, at the end of a page)
-  const heroBox = hero ? box(hero.getBoundingClientRect()) : { left: 0, top: 0, width: W, height: H };
+  const heroBox = hero ? box(hero.getBoundingClientRect()) : { left: 0, top: whole.top, width: W, height: whole.height };
   const to = { left: heroBox.left, top: Math.max(-heroBox.height, heroBox.top), width: heroBox.width, height: heroBox.height };
   const card = link && !next ? readCard(link, art) : null;
   const from = card ? card.frame : next ? box(link.getBoundingClientRect()) : { ...to };

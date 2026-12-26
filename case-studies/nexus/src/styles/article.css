@@ -149,30 +149,23 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .back-link:hover .back-link__arrow { transform: translateX(-4px); }
 .back-link.on-red { color: var(--paper); }
 .back-link.on-red:hover { color: #fff; }
-@media (max-width: 900px) { .back-link { top: 12px; left: 12px; } }
-/* Phones: the text scrolls up under "All projects", so a band behind it blurs and fades the page out
-   (::after the stronger blur at the very top, ::before a lighter one with the tint). It stays fixed to the
-   screen while the link is fixed too. The tint is paper, or red while a red band is behind the link. */
+/* Phones: once the page has scrolled (portfolio.ts) the link stands on a small pill, paper, or red while a red band is behind it, as on the
+   other project pages (src/styles.css .pj-btn). A band across the top, blurred, took a tenth of the screen. */
 @media (max-width: 900px) {
-  .back-link::before,
-  .back-link::after {
-    content: ""; position: fixed; top: 0; left: 0; right: 0; height: 84px; z-index: -1; pointer-events: none;
+  .back-link { left: 8px; margin-left: 0; }
+  .back-link::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 1.2em; pointer-events: none;
+    background-color: rgb(236 230 219 / .92); box-shadow: inset 0 0 0 1px rgb(216 19 42 / .16);
     opacity: 0; transition: opacity .3s ease, background-color .3s ease;
   }
-  /* Only once the page has scrolled (portfolio.ts), so the top of the page stays as designed. */
-  .back-link.is-scrolled::before, .back-link.is-scrolled::after { opacity: 1; }
-  .back-link::before {
-    background-color: rgb(236 230 219 / .82);
-    -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
-    mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / .5) 72%, transparent 100%);
-  }
-  .back-link.on-red::before { background-color: rgb(216 19 42 / .82); }
-  .back-link::after {
-    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
-    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
-    mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
-  }
+  .back-link.is-scrolled::before { opacity: 1; }
+  .back-link.on-red::before { background-color: rgb(216 19 42 / .92); box-shadow: inset 0 0 0 1px rgb(236 230 219 / .22); }
+}
+
+/* iPhones, in the home page's frame: it runs on behind Safari's bars (index.html sets how far). What is pinned a screen tall keeps to
+   the middle of what is between them, and the first and last lines stay clear of them. */
+@media (max-width: 900px) {
+  .back-link { top: calc(12px + var(--edge-top, 0px)); }
 }
 
 /* Next project (portfolio addition): the same button as "All projects", in the end panel's paper on red. */
@@ -190,7 +183,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   position: absolute; left: 0; right: 0; top: 0; z-index: -1; background: var(--red);
   bottom: calc(min(1120px, 100vw - 2 * var(--gutter)) * .27 + 10px);
 }
-.hero-inner { display: flex; flex-direction: column; align-items: center; text-align: center; padding: clamp(40px, 7vh, 88px) var(--gutter) 0; }
+.hero-inner { display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(clamp(40px, 7vh, 88px) + var(--edge-top, 0px)) var(--gutter) 0; }
 .hero .kicker { color: var(--paper); margin-top: 20px; }
 .hero-title { font: 400 clamp(48px, min(8.4vw, 14vh), 150px)/1 var(--anton); color: var(--paper); text-transform: uppercase; letter-spacing: .004em; margin-top: 22px; }
 .hero-title > span { display: block; white-space: nowrap; }
@@ -247,7 +240,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 
 /* 01 Pivot (words) */
 .pivot { position: relative; height: 280vh; }
-.pivot-stage { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--gutter); }
+.pivot-stage { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: var(--edge-top, 0px) var(--gutter) var(--edge-bottom, 0px); }
 .pivot-title { font: 400 clamp(64px, min(13.4vw, 21vh), 300px)/1 var(--anton); text-transform: uppercase; letter-spacing: .002em; color: var(--red); }
 .pivot-title > span { display: block; }
 .pivot-title > .pivot-words { display: grid; overflow: clip; overflow-clip-margin: .2em; }
@@ -345,7 +338,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 
 /* Horizontal strips (06, 18) */
 .strip { position: relative; }
-.strip-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; align-items: center; }
+.strip-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; display: flex; align-items: center; padding: var(--edge-top, 0px) 0 var(--edge-bottom, 0px); }
 .strip-track { display: flex; align-items: center; width: max-content; will-change: transform; }
 .research-track { padding: 0 calc(max((100vw - 1240px) / 2, 0px) + var(--gutter)); gap: clamp(48px, 6vw, 110px); }
 .strip-intro { width: min(600px, 80vw); flex: none; display: flex; flex-direction: column; gap: 26px; }
@@ -381,7 +374,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 
 /* 06 Pivot (dock) */
 .dock { position: relative; height: 250vh; background: var(--red); z-index: 30; color: var(--paper); }
-.dock-stage { position: sticky; top: 0; height: 100vh; max-width: 1240px; margin: 0 auto; padding: 0 var(--gutter); display: flex; flex-direction: column; justify-content: center; gap: clamp(24px, 4vh, 44px); }
+.dock-stage { position: sticky; top: 0; height: 100vh; max-width: 1240px; margin: 0 auto; padding: var(--edge-top, 0px) var(--gutter) var(--edge-bottom, 0px); display: flex; flex-direction: column; justify-content: center; gap: clamp(24px, 4vh, 44px); }
 .dock-title { font: 400 clamp(44px, min(7vw, 15vh), 120px)/1 var(--anton); text-transform: uppercase; letter-spacing: .002em; color: var(--paper); }
 .dock-title > span { display: block; }
 @media (max-width: 600px) { .dock-title { font-size: min(44px, calc((100vw - 48px) / 8.2)); } }
@@ -475,7 +468,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 /* 18 Learnings / 19 End */
 .learn-stage { pointer-events: none; }
 .learn-stage .panel { pointer-events: auto; }
-.panel { width: var(--vw, 100vw); height: 100vh; flex: none; position: relative; display: flex; flex-direction: column; justify-content: center; padding: 0 var(--gutter); }
+.panel { width: var(--vw, 100vw); height: 100vh; flex: none; position: relative; display: flex; flex-direction: column; justify-content: center; padding: var(--edge-top, 0px) var(--gutter) var(--edge-bottom, 0px); }
 .learn-intro { gap: 28px; }
 .learn-title { font: 400 clamp(88px, min(19vw, 38vh), 420px)/1 var(--anton); text-transform: uppercase; letter-spacing: .004em; color: var(--red); }
 .learn-title > span { display: block; }
@@ -486,7 +479,7 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
 .learn-text { display: flex; flex-direction: column; gap: 22px; }
 .learn-h3 { font: 400 clamp(38px, min(5.6vw, 10vh), 104px)/1 var(--anton); text-transform: uppercase; letter-spacing: .004em; color: var(--red); }
 .learn-text p { max-width: 44ch; }
-.end { background: var(--red); color: var(--paper); justify-content: space-between; align-items: center; padding-top: clamp(40px, 8vh, 80px); padding-bottom: clamp(28px, 5vh, 52px); text-align: center; }
+.end { background: var(--red); color: var(--paper); justify-content: space-between; align-items: center; padding-top: calc(clamp(40px, 8vh, 80px) + var(--edge-top, 0px)); padding-bottom: calc(clamp(28px, 5vh, 52px) + var(--edge-bottom, 0px)); text-align: center; }
 .end-title { font: 400 clamp(64px, min(16vw, 26vh), 380px)/1 var(--anton); text-transform: uppercase; letter-spacing: .004em; color: var(--paper); }
 .end-title > span { display: block; }
 .end-foot { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; }
@@ -517,11 +510,12 @@ html[data-motion="reduced"] .demo-slot::before, html[data-motion="reduced"] .dem
 @media (max-width: 900px) {
   .two, .rcard, .learning { grid-template-columns: minmax(0, 1fr); }
   .scene { grid-template-columns: minmax(0, 1fr); }
-  .scene-visual { grid-column: 1; height: 44vh; z-index: 3; padding: 12px 0; }
+  .scene { --seen: calc(100vh - var(--edge-top, 0px) - var(--edge-bottom, 0px)); } /* (the screen between Safari's bars: all of it elsewhere) */
+  .scene-visual { grid-column: 1; height: calc(0.44 * var(--seen) + var(--edge-top, 0px)); z-index: 3; padding: calc(12px + var(--edge-top, 0px)) 0 12px; }
   .scene-visual::before { content: ""; position: absolute; inset: 0 calc(-1 * var(--scene-gutter)); z-index: -1;
     background: radial-gradient(120% 100% at 50% 30%, #F3EFE7 0%, #ECE6DB 55%, #E2DBCE 100%) fixed; }
   /* The picture stays pinned; the text below it scrolls freely (no held steps, no fades). */
-  .scene-text { padding: 46vh 0 16vh; }
+  .scene-text { padding: calc(0.46 * var(--seen) + var(--edge-top, 0px)) 0 16vh; }
   .sstep, .sstep--tall { height: auto; min-height: 0; animation: none !important; }
   .sstep-sub { display: none; }
   .sstep-text, .sstep--tall .sstep-text { position: static; top: auto; height: auto; min-height: 0; padding: 6vh 0; gap: 20px; }

@@ -7,13 +7,14 @@
 // own with its own scroll, over a page held still. At the very top of the page the status bar shows the body's background, flat, whatever
 // lies above the page's start. The navigation, 6 px clear of the edge, leaves the toolbar see-through.
 
-/** Whether the browser shows the page behind its bars: Safari's version isn't in its name, so by what came with it. */
-export const UNDER_BARS = CSS.supports('-webkit-touch-callout', 'none') && CSS.supports('animation-timeline', 'scroll()');
+import { screenBox } from '../underBars.js';
 
-const TOP = 72;        // px: the tallest status bar (iPhone Air: 68) and a little
-const LEAST_TOP = 20;  // px: the lowest
+/** Whether the browser shows the page behind its bars (index.htm). */
+export const UNDER_BARS = document.documentElement.classList.contains('under-bars');
+
 /** How far the scene runs on above and below the page's own area, where it is h px tall there. (On its side: not at all.) */
 export function overhang(upright, h) {
   if (!UNDER_BARS || !upright) return { up: 0, down: 0 };
-  return { up: TOP, down: Math.max(0, Math.ceil(Math.max(screen.width, screen.height) - LEAST_TOP - h)) };
+  const box = screenBox();
+  return { up: -box.top, down: Math.max(0, box.height + box.top - h) };
 }

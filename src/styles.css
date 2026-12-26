@@ -4221,38 +4221,23 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
    .pj-btn's own z-index, so sections later in the page painted over the button and took its clicks once
    scrolled under it ("All projects" sometimes did nothing). */
 .project-details-content > a.pj-btn.pd-back-button { z-index: 11002; }
-/* Phones: the page scrolls up under "All projects", so a band behind it blurs and fades the page out into
-   the page colour (::after the stronger blur at the very top, ::before a lighter one with the tint). */
+/* Phones: once the page has scrolled (backButtonScroll.js) "All projects" stands on a small dark pill, as the home page's navigation
+   does. A band across the top, blurred and dark, took a tenth of the screen, and filled Safari's status bar with a flat colour. */
 @media (max-width: 900px) {
-    .project-details-content .pj-btn::before,
-    .project-details-content .pj-btn::after {
+    .project-details-content .pj-btn,
+    .project-details-content .pj-btn:hover { left: 8px; margin-left: 0; }
+    .project-details-content .pj-btn::before {
         content: "";
-        position: fixed;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 84px;
+        position: absolute;
+        inset: 0;
         z-index: -1;
-        pointer-events: none;
+        border-radius: 1.2em;
+        background: rgb(16 15 20 / 0.86);
+        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.04);
         opacity: 0;
         transition: opacity 0.3s ease;
     }
-    /* Only once the page has scrolled (backButtonScroll.js), so the hero image at the top stays clear. */
-    .project-details-content .pj-btn.pj-btn--scrolled::before,
-    .project-details-content .pj-btn.pj-btn--scrolled::after { opacity: 1; }
-    .project-details-content .pj-btn::before {
-        background-color: rgb(12 12 12 / 0.8);
-        -webkit-backdrop-filter: blur(3px);
-        backdrop-filter: blur(3px);
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / 0.5) 72%, transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 45%, rgb(0 0 0 / 0.5) 72%, transparent 100%);
-    }
-    .project-details-content .pj-btn::after {
-        -webkit-backdrop-filter: blur(10px);
-        backdrop-filter: blur(10px);
-        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
-        mask-image: linear-gradient(to bottom, #000 0%, #000 30%, transparent 62%);
-    }
+    .project-details-content .pj-btn.pj-btn--scrolled::before { opacity: 1; }
 }
 
 /* ---------- A card opening into its project's banner (flight.js, flightScenes.js) ---------- */
@@ -5152,4 +5137,30 @@ html.theme-anim #dark-overlay {
         #work-card-tata-neu .work-card-mobile-banner { background-image: image-set(url('./assets/tata_neu_image_mobile.avif') type('image/avif'), url('./assets/tata_neu_image_mobile.png') type('image/png')); }
         #work-card-guardian .work-card-mobile-banner { background-image: image-set(url('./assets/guardian-image-mobile.avif') type('image/avif'), url('./assets/guardian-image-mobile.jpg') type('image/jpeg')); }
     }
+}
+
+/* ---------- iPhones, upright: behind Safari's bars (underBars.js) ----------
+   What fills the screen is a box of the page, laid where the page is held: pinned to the screen, Safari cuts it off at its bars and fills
+   them with a flat colour. */
+@media (orientation: portrait) {
+    html.under-bars.home-locked body { overflow: visible !important; } /* (html holds the page still) */
+    html.under-bars :is(.project-overlay, .flight) {
+        position: absolute;
+        inset: auto;
+        left: 0;
+        top: calc(var(--at, 0px) - var(--up));
+        width: 100%;
+        height: var(--screen);
+    }
+    /* The stage counts from the page's area, as everything it is given does. (The border: what is held there is coloured above it too.) */
+    html.under-bars .flight > .flight__clip { top: var(--up); height: var(--screen); }
+    html.under-bars .flight__hold { box-sizing: content-box; margin-top: calc(-1 * var(--up)); border-top: var(--up) solid transparent; }
+    /* The banner runs up behind the clock; the next project's runs down behind the toolbar, its words clear of it. */
+    html.under-bars .project-overlay > .project-details-hero { height: calc(var(--hero-h) + var(--up)); }
+    html.under-bars .project-overlay > .pj-next { height: calc(0.8 * var(--hero-h) + var(--below, 0px)); }
+    html.under-bars .project-overlay > .pj-next .pj-next__art { height: calc(var(--hero-h) + var(--below, 0px)); }
+    html.under-bars .project-overlay > .pj-next .pj-next__copy { bottom: calc(clamp(22px, 3vw, 52px) + var(--below, 0px)); }
+    /* The loading screen; and at the very top of the page the status bar takes the body's colour: black, until the scene sets it. */
+    html.under-bars .loading-overlay { position: absolute; inset: auto; left: 0; top: calc(-1 * var(--up)); width: 100%; height: var(--screen); box-sizing: border-box; padding: var(--up) 0 calc(var(--screen) - var(--up) - 100svh); }
+    html.under-bars body { background-color: #000; }
 }

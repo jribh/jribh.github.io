@@ -20,6 +20,17 @@
   <script>
     // ?motion=reduced (animations.md §2); set before first paint.
     if (new URLSearchParams(location.search).get("motion") === "reduced") document.documentElement.dataset.motion = "reduced";
+    // On iPhones the home page lays the article's frame behind Safari's bars too (src/underBars.js there): how much of it is under them,
+    // above and below, from the first paint on. What stands in the middle of the screen keeps to what is between (article.css, --edge-top).
+    if (window.parent !== window) try {
+      var edges = function () {
+        var e = parent.__screenEdges && parent.__screenEdges(), s = document.documentElement.style;
+        if (e && (e.top || e.bottom || s.getPropertyValue("--edge-top"))) { s.setProperty("--edge-top", e.top + "px"); s.setProperty("--edge-bottom", e.bottom + "px"); }
+      };
+      edges();
+      parent.addEventListener("resize", edges);
+      addEventListener("pagehide", function () { parent.removeEventListener("resize", edges); });
+    } catch (e) {}
   </script>
 </head>
 <body>
