@@ -4228,24 +4228,27 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
    .pj-btn's own z-index, so sections later in the page painted over the button and took its clicks once
    scrolled under it ("All projects" sometimes did nothing). */
 .project-details-content > a.pj-btn.pd-back-button { z-index: 11002; }
-/* Phones: once the page has scrolled (backButtonScroll.js) "All projects" stands on a small dark pill, as the home page's navigation
-   does. A band across the top, blurred and dark, took a tenth of the screen, and filled Safari's status bar with a flat colour. */
+/* Phones: "All projects" lines up with the page's text, and what is behind the words is softly out of focus, a little darker once the page
+   has scrolled (backButtonScroll.js) and there is text there. The blur runs out on every side, so it has no shape of its own: a pill with
+   an edge, and a band across the top before it, were turned down. (This selector: a later rule moves the words 14px to the left.) */
 @media (max-width: 900px) {
-    .project-details-content .pj-btn,
-    .project-details-content .pj-btn:hover { left: 8px; margin-left: 0; }
+    .project-details-content > a.pj-btn.pd-back-button { left: 22px; }
     .project-details-content .pj-btn::before {
         content: "";
         position: absolute;
-        inset: 0;
+        inset: -10px -30px;
         z-index: -1;
-        border-radius: 1.2em;
-        background: rgb(16 15 20 / 0.86);
-        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(255 255 255 / 0.04);
-        opacity: 0;
-        transition: opacity 0.3s ease;
+        pointer-events: none;
+        background-color: rgb(12 12 12 / 0.24);
+        -webkit-backdrop-filter: blur(9px);
+        backdrop-filter: blur(9px);
+        -webkit-mask-image: radial-gradient(closest-side, #000 48%, transparent);
+        mask-image: radial-gradient(closest-side, #000 48%, transparent);
+        transition: background-color 0.3s ease;
     }
-    .project-details-content .pj-btn.pj-btn--scrolled::before { opacity: 1; }
+    .project-details-content .pj-btn.pj-btn--scrolled::before { background-color: rgb(12 12 12 / 0.62); }
 }
+@media (width <= 768px) { .project-details-content > a.pj-btn.pd-back-button { left: 14px; } }
 
 /* ---------- A card opening into its project's banner (flight.js, flightScenes.js) ---------- */
 .flight { position: fixed; inset: 0; z-index: 20000; overflow: hidden; visibility: hidden; contain: strict; }
