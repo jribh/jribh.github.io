@@ -405,7 +405,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // Nothing of it in sight: under Work's veil, or the page has gone on past it.
     const veil = veilEdges();
-    const gone = page > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(-100 * S.up / vh) > 0.996 && veilDarkAt(100 * Math.max(S.big, S.h + S.down) / vh) > 0.996;
+    const gone = page > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(0) > 0.996 && veilDarkAt(100) > 0.996; // (what lies behind Safari's bars goes by the page's area beside it: FINISH, uVeilIn)
     if (gone || hidden) {
       if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
       covered = true;
@@ -485,7 +485,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       uWordsAt: shown ? [at(wordsTop), shown.height / S.all, shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
       uWordsBlur: shown && !isTalk ? [at(Math.max(leaves[0], Math.min(shown.rest - 2, leaves[1]))), at(-S.up), 12] : [3, 2, TALK.blur * (1 - talking)],
       uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
-      uVeil: veil.visible ? [at(veil.t * vh / 100), at(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
+      uVeilIn: [at(0), at(vh)], uVeil: veil.visible ? [at(veil.t * vh / 100), at(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
       uScrim: [0.15 * calm, at(0.48 * vh), k], uGrain: grainStrength(bright),
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);

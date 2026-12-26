@@ -172,6 +172,7 @@ uniform vec4 uWordsAt;    // the words: their top and height on the canvas (shar
 uniform vec3 uWordsBlur;  // they blur toward the top of the screen: from, to (as above), css px at most
 uniform vec2 uWordsSeen;  // the hair's glass ends show them where the sun has reached the head: how much, its lag (IRID_COVER_GLSL)
 uniform vec4 uVeil;       // Work's veil: its top and bottom edge, a fifth of the screen (as above), whether it is there
+uniform vec2 uVeilIn;     // the page's area on the canvas: above and below it, behind Safari's bars, the veil is as dark as at its edge
 uniform vec3 uScrim;      // the light shade behind copy: how much, the middle's height, the screen's (as above)
 uniform vec2 uGrain;    // on black, in the midtones (grainStrength)
 
@@ -202,7 +203,7 @@ float ramp(float x) { // the veil's black, every 20% of the screen in from its e
 
 void main() {
   float yTop = 1.0 - vUv.y;
-  float veil = uVeil.w > 0.5 ? ramp(min(yTop - uVeil.x, uVeil.y - yTop) / uVeil.z) : 0.0;
+  float yVeil = clamp(yTop, uVeilIn.x, uVeilIn.y), veil = uVeil.w > 0.5 ? ramp(min(yVeil - uVeil.x, uVeil.y - yVeil) / uVeil.z) : 0.0;
   if (veil > 0.996) { fragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
   float depth = texture(inputBuffer, vUv).a;
