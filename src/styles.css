@@ -4329,8 +4329,13 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .pj-next:hover .pj-next__arrow { transform: translateX(4px); }
 }
 @media (width <= 768px) { .pj-next .project-details-hero--spacetime .spacetime-rocket { top: calc(0.31 * var(--hero-h)); } } /* (in the sky above the words, not behind them) */
+/* (Enterprise's chart stands above the words too: the picture a little higher, its foot still under the card's, and no larger where the card runs on
+   behind an iPhone's toolbar. The flight starts from wherever it is: flight.js, lies().) */
+@media (width <= 768px) { .pj-next .project-details-hero--enterprise img { height: var(--hero-h); transform: translateY(calc(-0.17 * var(--hero-h))); } }
 /* (The shade goes by what shows of the banner: on iPhones it runs on below that, behind the toolbar. Two lines reach higher.) */
 @media (width <= 768px) { .pj-next::after { --seen: calc(0.8 * var(--hero-h)); background: linear-gradient(to bottom, transparent calc(0.45 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next--two::after { background: linear-gradient(to bottom, transparent calc(0.2 * var(--seen)), rgb(0 0 0 / 0.5) calc(0.6 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next .pj-next__copy { left: 20px; right: 20px; } }
+/* (Enterprise's has the chart's buttons behind its title: deeper there.) */
+@media (width <= 768px) { .pj-next--enterprise::after { background: linear-gradient(to bottom, transparent calc(0.42 * var(--seen)), rgb(0 0 0 / 0.9) calc(0.82 * var(--seen)), rgb(0 0 0 / 0.94) var(--seen)); } }
 
 /* Side strips draw in, once for each page (sideRail.js): the hairlines come down from the top, and the label and the dots, one after
    another, with them. On the way between two pages it is over as the picture lands. The line's box comes down while the line in it is
