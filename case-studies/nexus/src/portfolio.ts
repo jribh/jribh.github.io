@@ -2,6 +2,7 @@
 // and telling it that the first screen is ready, can't wait for the scripts: index.html.)
 import "../../../src/cursor.js";
 import { smoothWheel } from "../../../src/scrollFeel.js";
+import { furthest, scrollTurn } from "../../../src/scrollTurn.js";
 
 declare global {
   interface Window { __refreshCursorTargets?: (root?: ParentNode) => void }
@@ -32,11 +33,12 @@ export function startPortfolioShell() {
     requestAnimationFrame(() => { queued = false; window.__refreshCursorTargets?.(app); });
   }).observe(app, { childList: true, subtree: true });
 
-  // Phones: the blur band behind "All projects" (article.css) shows only once the page has scrolled.
+  // Phones: "All projects" steps aside as the article is read downwards and comes back on the way up (article.css); at the top it is always there.
   const back = document.querySelector<HTMLElement>("[data-back]");
   if (back) {
-    const sync = () => back.classList.toggle("is-scrolled", window.scrollY > 8);
-    sync();
-    window.addEventListener("scroll", sync, { passive: true });
+    const down = scrollTurn(window.scrollY);
+    const most = furthest(() => document.documentElement.scrollHeight - window.innerHeight);
+    window.addEventListener("scroll", () => back.classList.toggle("is-away", down(window.scrollY, most()) && window.scrollY > 8), { passive: true });
+    back.addEventListener("focusin", () => back.classList.remove("is-away"));
   }
 }

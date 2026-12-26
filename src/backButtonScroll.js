@@ -1,7 +1,10 @@
-// Phones: the blur band behind "All projects" (styles.css, .pj-btn::before/::after) shows only once the page
-// has scrolled, so it never darkens a project's hero image at the top.
+// "All projects" on phones (styles.css, .pj-btn): it steps aside as the page is read downwards and comes back on the way up; at the very top it is
+// always there. Only opacity and a small move, by classes; out of sight it stays in the page for the keyboard and for VoiceOver.
 // A project scrolls the window when opened directly, or the overlay when opened from the home page.
-const THRESHOLD = 8;
+import { scrollTurn, furthest } from './scrollTurn.js';
+
+const TOP = 8; // px: the page's top
+const pages = new WeakMap(); // what scrolls -> { down, most }
 
 function onScroll(e) {
   const t = e.target;
@@ -13,13 +16,19 @@ function onScroll(e) {
     : document.querySelectorAll('.project-details-content .pj-btn');
   // Read only for a button that needs it: it makes the browser lay the page out.
   if (!buttons.length) return;
-  const y = inOverlay ? t.scrollTop : window.scrollY;
+  const y = inOverlay ? t.scrollTop : window.scrollY, el = inOverlay ? t : document.documentElement;
+  let page = pages.get(el);
+  if (!page) pages.set(el, page = { down: scrollTurn(), most: furthest(() => el.scrollHeight - el.clientHeight) });
+  const away = page.down(y, page.most()) && y > TOP;
   buttons.forEach((b) => {
     // Window scroll on the home page must not touch a project open in the overlay.
     if (!inOverlay && b.closest('.project-overlay')) return;
-    b.classList.toggle('pj-btn--scrolled', y > THRESHOLD);
+    b.classList.toggle('pj-btn--scrolled', y > TOP);
+    if (away) b.classList.add('pj-btn--moves'); // (from its first move on: until then the page's own coming in has it, projectRouter.js)
+    b.classList.toggle('pj-btn--away', away);
   });
 }
 
 // Scroll events don't bubble; capturing on the document sees the window's and the overlay's.
 document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+document.addEventListener('focusin', (e) => e.target.closest?.('.pj-btn')?.classList.remove('pj-btn--away'));
