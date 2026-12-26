@@ -1744,6 +1744,12 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     width: 0.3em; /* Space width for wrapped spaces */
 }
 
+/* A letter that comes in by itself is a layer of its own, and Safari crops a layer to the letter's box, not to its ink: "By trade." lost
+   the hook of its d, the tail of its y and the bowl of its B (seen on an iPad; Chrome leaves room). So each box has some all round, which
+   the margin takes back: nothing moves. (Whole pixels, or the letters' edges would be smoothed a little differently.) */
+.char:not(.char-space) { --y: 0.12em; --x: 0.2em; padding: var(--y) var(--x); margin: calc(-1 * var(--y)) calc(-1 * var(--x)); }
+@supports (width: round(up, 1em, 1px)) { .char:not(.char-space) { --y: round(up, 0.12em, 1px); --x: round(up, 0.2em, 1px); } }
+
 /* Character wrapping for Section 6 headings */
 .content-section[data-section="6"] .heading-h2 .char {
     display: inline-block;

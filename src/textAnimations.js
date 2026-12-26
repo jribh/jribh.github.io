@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { afterLogo } from './logoTestAnim.js';
-import { FILMED } from './layout.js';
+import { FILMED, STAGE } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -50,7 +50,23 @@ class TextAnimations {
 
   // The start positions differ by width (setupSplits), so the reveals are only made again when that changes.
   layoutKey() {
-    return `${window.innerWidth < 1024}|${window.innerWidth <= 1024}`;
+    return `${window.innerWidth < 1024}|${window.innerWidth <= 1024}|${FILMED && STAGE.matches}`;
+  }
+
+  /** Takes back what was made of an element, so that it can come in another way. */
+  undo(element) {
+    if (element.anim) {
+      element.anim.progress(1).kill();
+      element.anim = null;
+      element.textContent = element.originalText;
+    }
+    if (element._st) {
+      element._st.kill();
+      element._st = null;
+    }
+    gsap.killTweensOf(partsOf(element));
+    gsap.set(partsOf(element), { clearProps: 'transform,opacity,visibility' });
+    element._initSet = false;
   }
 
   setupSplits() {
@@ -254,26 +270,28 @@ class TextAnimations {
       }
 
       // Curtains block - split text animation for each text span separately
-      // On phones and tablets it is the page's last statement, margin to margin (phone.css): it arrives as copy does, its two lines and
-      // the logo one just behind the other.
-      if (FILMED) {
-        const curtains = section6.querySelector('.curtains-block .heading-h2');
+      const curtains = section6.querySelector('.curtains-block .heading-h2'), curtainsLogo = section6.querySelector('.curtains-logo');
+      const curtainsText1 = section6.querySelector('.curtains-text-1'), curtainsText2 = section6.querySelector('.curtains-text-2');
+      // Large, on phones and on tablets upright (phone.css), it arrives as copy does: its two lines and the logo, one just behind the other.
+      // Otherwise letter by letter. (A tablet can be turned.)
+      const large = FILMED && STAGE.matches;
+      if (curtains._large !== undefined && curtains._large !== large) [curtains, curtainsText1, curtainsText2, curtainsLogo].forEach((el) => this.undo(el));
+      curtains._large = large;
+      if (large) {
         if (!curtains._initSet) {
           hide(curtains);
           curtains._initSet = true;
         }
         this.createScrollTriggerAnimation(curtains, { start: 'top 78%', duration: 0.8, ease: 'expo.out' });
       }
-      const curtainsText1 = FILMED ? null : section6.querySelector('.curtains-text-1');
-      const curtainsText2 = FILMED ? null : section6.querySelector('.curtains-text-2');
-      
+
       // Responsive start values for smaller screens (<= 1024, as styles.css shortens the room below at that width;
       // with < 1024, a 1024px-wide window never scrolled far enough to reveal CURTAINS DOWN)
       const isSmallScreen = window.innerWidth <= 1024;
       const curtainsText1Start = isSmallScreen ? 'top 75%' : 'top 60%';
       const curtainsText2Start = isSmallScreen ? 'top 77%' : 'top 62%';
       
-      if (curtainsText1) {
+      if (!large) {
         this.createAnimation(curtainsText1, {
           start: curtainsText1Start,
           duration: 0.6,
@@ -281,7 +299,7 @@ class TextAnimations {
         });
       }
       
-      if (curtainsText2) {
+      if (!large) {
         this.createAnimation(curtainsText2, {
           start: curtainsText2Start,
           duration: 0.6,
@@ -290,8 +308,7 @@ class TextAnimations {
       }
       
       // Curtains logo - smooth fade in (same timing as curtains-text-2)
-      const curtainsLogo = FILMED ? null : section6.querySelector('.curtains-logo');
-      if (curtainsLogo) {
+      if (!large) {
         if (!curtainsLogo._initSet) {
           hide(curtainsLogo);
           curtainsLogo._initSet = true;
@@ -338,7 +355,7 @@ class TextAnimations {
     let reverseTimeout = null;
 
     // Create animation using ScrollTrigger with debounced reverse
-    element.anim = gsap.from(chars, {
+    const anim = element.anim = gsap.from(chars, {
       scrollTrigger: {
         trigger: element,
         start: start,
@@ -357,8 +374,8 @@ class TextAnimations {
           // Only reverse if we've been visible for at least 200ms (debounce rapid scrolling)
           if (hasEntered) {
             reverseTimeout = setTimeout(() => {
-              if (element.anim && element.anim.scrollTrigger) {
-                element.anim.reverse();
+              if (element.anim === anim && anim.scrollTrigger) { // (not one set up since, for another layout)
+                anim.reverse();
               }
               // Call onReverse callback if provided
               if (onReverse) onReverse();
@@ -494,7 +511,7 @@ class TextAnimations {
     if (element._st) element._st.kill();
 
     // Create ScrollTrigger
-    element._st = ScrollTrigger.create({
+    const trigger = element._st = ScrollTrigger.create({
       trigger: element,
       start: start,
       scroller: this.getScroller(),
@@ -512,8 +529,8 @@ class TextAnimations {
         // Only reverse if we've been visible for at least 200ms (debounce rapid scrolling)
         if (hasEntered) {
           reverseTimeout = setTimeout(() => {
-            // Animate out
-            leave(element);
+            // Animate out (unless it has been set up again since, for another layout: a tablet was turned)
+            if (element._st === trigger) leave(element);
           }, 200);
         }
       },
@@ -546,7 +563,7 @@ class TextAnimations {
     if (element._st) element._st.kill();
 
     // Create ScrollTrigger
-    element._st = ScrollTrigger.create({
+    const trigger = element._st = ScrollTrigger.create({
       trigger: element,
       start: start,
       scroller: this.getScroller(),
@@ -564,8 +581,8 @@ class TextAnimations {
         // Only reverse if we've been visible for at least 200ms (debounce rapid scrolling)
         if (hasEntered) {
           reverseTimeout = setTimeout(() => {
-            // Animate out
-            leave(element);
+            // Animate out (unless it has been set up again since, for another layout: a tablet was turned)
+            if (element._st === trigger) leave(element);
           }, 200);
         }
       },

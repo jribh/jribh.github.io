@@ -90,7 +90,15 @@ html.is-tablet #content { overflow-x: clip; }
     }
     html.is-tablet .contact-footer .body-default { font-size: 1.35em; line-height: 1.5; }
     html.is-tablet .contact-footer__link { display: inline; }            /* (its full stop stays with it) */
-    html.is-tablet .curtains-block { grid-column: 1 / -1; }              /* (phone.css) */
+    /* CURTAINS DOWN stands under the form and is just as wide, its letters' edges on the fields' (phone.css). */
+    html.is-tablet .curtains-block {
+        --wide: 34vw;
+        grid-column: 1;
+        grid-row: 4;
+        max-width: 34em;
+        margin-top: 7em;
+        padding-bottom: 9.2em;
+    }
 }
 /* On its side but too narrow for two columns (a window beside another app): the words stand either side of the head. */
 @media (orientation: landscape) and (width <= 1024px) {
@@ -102,6 +110,6 @@ html.is-tablet #content { overflow-x: clip; }
 @media (width <= 640px) {
     html.is-tablet .content-section[data-section="6"] .section-content { display: block; }
     html.is-tablet .contact-email-wrapper { margin: 0 0 1em; }
-    html.is-tablet .contact-form { max-width: none; }
+    html.is-tablet :is(.contact-form, .curtains-block) { max-width: none; }
     html.is-tablet .contact-footer { margin-top: 6em; }
 }
