@@ -45,6 +45,10 @@ html.is-film .enterprise-right .body-default .text-reveal-word { transition: non
     html.is-phone .content-section[data-section="2"] { --cover-top: clamp(44px, 30.6svh - 35vw, 112px); }
 }
 
+/* The room round each letter (styles.css, .char) is narrower in LET'S TALK: the last one's stuck out past the screen, and Chrome made the
+   whole page a pixel or two wider for it. */
+html.is-phone .contact-heading-wrapper .char:not(.char-space) { --x: 0.1em; }
+
 /* The nav is always there, smaller on the way down the page (navSize.js). Its box and its bar's end short of the screen's edge: at the
    edge, Safari would take its colour for its own toolbar's. */
 html.is-phone .bottom-bar {
