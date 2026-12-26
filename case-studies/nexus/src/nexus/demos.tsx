@@ -173,19 +173,24 @@ const queue: HTMLElement[] = [];
 let building = false;
 
 const FAST = 1.2; // px a ms: a screen in about two thirds of a second
-let lastY = 0, lastT = 0, speed = 0;
+const LOOK = 100; // ms: how long the scroll is watched before anything is built (the scripts may arrive in the middle of a flick)
+let lastY = 0, lastT = 0, speed = 0, from = 0;
 function followScroll() {
   lastY = window.scrollY;
+  from = lastT = performance.now();
   window.addEventListener("scroll", () => {
     const t = performance.now(), dt = t - lastT, y = window.scrollY;
     if (dt < 8) return;
-    // (After a rest the first step says nothing about the speed.)
-    speed = dt > 100 ? 0 : Math.max(Math.abs(y - lastY) / dt, speed * 0.6);
+    // (After a rest the first step says nothing about the speed: until the next ones do, it may be a flick.)
+    speed = dt > 100 ? 2 * FAST : Math.max(Math.abs(y - lastY) / dt, speed * 0.6);
     lastY = y;
     lastT = t;
   }, { passive: true });
 }
-const flicking = () => speed > FAST && performance.now() - lastT < 120;
+const flicking = () => {
+  const now = performance.now();
+  return now - from < LOOK || (speed > FAST && now - lastT < 120);
+};
 const idle = (fn: () => void) =>
   "requestIdleCallback" in window ? (window as any).requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 1);
 
@@ -232,8 +237,8 @@ export function mountDemos(after: Promise<void> = Promise.resolve()) {
   followScroll();
   const slots = [...document.querySelectorAll<HTMLElement>("[data-demo]")].filter((el) => SLOTS[el.dataset.demo!]);
   const hero = slots.find((el) => el.dataset.demo === "HeroDemo");
-  // (Unless the reader has already gone past it.)
-  if (hero && !distance(hero)) build(hero);
+  // At once, as the first screen is shown with it (index.html); unless the reader is already on the way down.
+  if (hero && !window.scrollY && !distance(hero)) build(hero);
   const near = new IntersectionObserver(enqueue, { rootMargin: "250% 0px" });
   const onScreen = new IntersectionObserver(enqueue, { rootMargin: "15% 0px" });
   after.then(() => { for (const el of slots) near.observe(el); });

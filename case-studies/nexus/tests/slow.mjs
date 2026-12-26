@@ -11,6 +11,7 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 const HOST = `<script>got = []; addEventListener("message", (e) => got.push(e.data))</script><iframe style="width:390px;height:690px" src="/nexus/index.html"></iframe>`;
 const server = createServer(async (req, res) => {
   const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  if (p === "/project-details-axis.html") { res.writeHead(200, { "content-type": "text/html" }); res.end("<title>Axis</title>"); return; }
   if (p === "/host.html") { res.writeHead(200, { "content-type": "text/html" }); res.end(HOST); return; }
   let body;
   try { body = await readFile(join(root, p)); } catch { res.writeHead(404); res.end(); return; }
@@ -47,6 +48,55 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await sleep(200);
   const said = await types();
   check('"All projects" and "Next project" work', said.includes("portfolio:close") && said.includes("portfolio:open"));
+  await page.close();
+}
+
+// The same two links with everything loaded, and before even the page's own script.
+for (const early of [false, true]) {
+  const page = await browser.newPage({ viewport: { width: 393, height: 695 } });
+  if (early) await page.route("**/nexus/index.html", async (r) => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/<script>(?:(?!<\/script>)[^])*GRACE[^]*?<\/script>/, "") }); });
+  await page.goto(`${at}/host.html`, { waitUntil: "load" });
+  await sleep(500);
+  await page.evaluate(() => { window.same = true; });
+  const article = page.frames()[1], next = '[data-next]';
+  if (early) {
+    await Promise.all([page.waitForURL("**/project-details-axis.html", { timeout: 4000 }).catch(() => {}), article.evaluate((s) => document.querySelector(s).click(), next)]);
+    check("a tap before the page's own script leaves the frame", page.url().endsWith("/project-details-axis.html"), page.url());
+  } else {
+    await article.click("[data-back]");
+    await article.evaluate((s) => document.querySelector(s).click(), next);
+    await sleep(600);
+    const said = await page.evaluate(() => window.same && got.map((m) => m.type).filter((t) => t !== "portfolio:ready").join());
+    check("with everything loaded the home page is asked, and nothing reloads", said === "portfolio:close,portfolio:open" && article.url().endsWith("/nexus/index.html"), String(said));
+  }
+  await page.close();
+}
+
+// Scripts that arrive in the middle of a flick.
+{
+  const page = await browser.newPage({ viewport: { width: 393, height: 695 } });
+  await page.addInitScript(() => { delete window.requestIdleCallback; }); // (Safari has none, so it comes to building sooner.)
+  let come;
+  const now = new Promise((r) => { come = r; });
+  await page.route("**/nexus/assets/*.js", async (r) => { await now; r.continue(); });
+  await page.goto(`${at}/nexus/index.html`, { waitUntil: "commit" });
+  await page.waitForSelector(".slider");
+  await sleep(400);
+  const moving = page.evaluate(() => new Promise((done) => {
+    const built = [];
+    let on = true;
+    new MutationObserver((ms) => { for (const m of ms) if (on) built.push(m.target.dataset.demo); }).observe(document, { subtree: true, attributes: true, attributeFilter: ["data-built"] });
+    const t0 = performance.now();
+    const step = (t) => { scrollBy(0, 38); if (t - t0 < 1500) requestAnimationFrame(step); else { on = false; done({ y: scrollY, built }); } };
+    requestAnimationFrame(step);
+  }));
+  await sleep(350);
+  come();
+  const flick = await moving;
+  check("no demo is built while they arrive in a flick", !flick.built.length && flick.y > 2000, `${Math.round(flick.y)}px ${flick.built.join()}`);
+  await sleep(1500);
+  const empty = await page.evaluate(() => [...document.querySelectorAll("[data-demo]")].filter((e) => { const r = e.parentElement.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && !e.dataset.built; }).length + (document.querySelector("[data-built]") ? 0 : 100));
+  check("and they are once it rests", empty === 0);
   await page.close();
 }
 
