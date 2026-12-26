@@ -234,7 +234,7 @@ export function Learnings() {
               <p class="note">[ Product and team names are proprietary and have been changed or redacted. ]</p>
               {/* Portfolio addition: the way on to the next project, as on every project page. */}
               <a class="pj-next" href="../project-details-axis.html" target="_top" data-next="axis">
-                Next project <span aria-hidden="true">→</span>
+                Next Up <span aria-hidden="true">→</span>
               </a>
             </div>
           </div>

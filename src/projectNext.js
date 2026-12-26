@@ -15,7 +15,7 @@ export function nextBanner(doc, project, href) {
   arrow.setAttribute('aria-hidden', 'true');
   const title = make('div', 'pj-next__title', ...(light ? [make('span', 'wc-title__lead', light), ' '] : []), name);
   const a = make('a', `pj-next pj-next--${LEFT.has(project.key) ? 'left' : 'right'}${TWO_LINES.has(project.key) ? ' pj-next--two' : ''}`, art,
-    make('div', 'pj-next__copy', make('div', 'pj-next__kicker', 'Next project ', arrow), title));
+    make('div', 'pj-next__copy', make('div', 'pj-next__kicker', 'Next Up ', arrow), title));
   a.href = href;
   return a;
 }

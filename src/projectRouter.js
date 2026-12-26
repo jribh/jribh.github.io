@@ -464,7 +464,7 @@ function closeToHome() {
     window.__navLock = true;
     shown.bar?.hide();
     window.__cursorApi?.forceUnlock?.();
-    // Back into its card. After "Next project" that is another one than we came by, further along: the home page goes there meanwhile.
+    // Back into its card. After "Next Up" that is another one than we came by, further along: the home page goes there meanwhile.
     const page = shown, link = cardOf(openKey), was = getHomeScroll();
     let y = was, place = 0;
     if (link && openKey !== cameBy) {
@@ -614,7 +614,7 @@ function init() {
   const opened = new Promise((r) => { if (window.__startupDone) r(); else window.addEventListener('portfolio:startup-done', r, { once: true }); });
   Promise.all([picturesWanted, opened]).then(fetchAsTheyComeNear);
 
-  // From inside the Nexus frame: "All projects" and "Next project".
+  // From inside the Nexus frame: "All projects" and "Next Up".
   window.addEventListener('message', (e) => {
     if (e.origin !== window.location.origin || !e.data || !isOverlayOpen()) return;
     if (e.data.type === 'portfolio:close') goHome();

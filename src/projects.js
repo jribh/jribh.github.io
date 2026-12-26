@@ -1,4 +1,4 @@
-// The projects, in the order of the home page (and of "Next project" on their pages). title: as on the card, its light words first.
+// The projects, in the order of the home page (and of "Next Up" on their pages). title: as on the card, its light words first.
 // hrefs are the built page names: Parcel writes project-details-*.htm out as .html.
 export const PROJECTS = [
   { key: 'nexus', href: 'nexus/', name: 'Nexus', kind: 'Case study', title: ['Redefining', 'Nexus'] },

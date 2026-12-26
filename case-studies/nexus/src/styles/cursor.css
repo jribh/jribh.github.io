@@ -2,7 +2,7 @@
 .custom-cursor { --text-primary: #fff; font-size: 16px; }
 /* The portfolio's pages are dark; keep difference blending when locked so the highlight shows on paper too. */
 .custom-cursor.custom-cursor--locked { mix-blend-mode: difference; }
-/* "All projects" and "Next project": difference blending turns grey over red and paper, so these take a plain
+/* "All projects" and "Next Up": difference blending turns grey over red and paper, so these take a plain
    highlight instead: a red wash on paper, a light one on red, and none over Next, which fills itself. */
 html:has(.back-link:hover) .custom-cursor.custom-cursor--locked,
 html:has(.pj-next:hover) .custom-cursor.custom-cursor--locked { mix-blend-mode: normal; }

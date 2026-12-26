@@ -47,7 +47,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await article.evaluate(() => { document.querySelector("[data-back]").click(); document.querySelector("[data-next]").click(); });
   await sleep(200);
   const said = await types();
-  check('"All projects" and "Next project" work', said.includes("portfolio:close") && said.includes("portfolio:open"));
+  check('"All projects" and "Next Up" work', said.includes("portfolio:close") && said.includes("portfolio:open"));
   await page.close();
 }
 

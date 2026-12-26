@@ -42,7 +42,7 @@ function Frame() {
         ))}
       </nav>
       {/* Portfolio addition: the only element not in the reference article. */}
-      {/* (_top, as on "Next project": in the home page's frame, a tap that comes before index.html's script leaves the frame, rather
+      {/* (_top, as on "Next Up": in the home page's frame, a tap that comes before index.html's script leaves the frame, rather
           than opening the home page inside it.) */}
       <a class="back-link on-red" href="../#project=nexus" target="_top" data-back>
         <span class="back-link__arrow" aria-hidden="true">←</span>All projects
