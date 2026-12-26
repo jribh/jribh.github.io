@@ -4875,10 +4875,10 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
     .home-logo {
         display: block;
         position: absolute;
-        top: calc(15vh - 48px);
-        top: calc(15svh - 48px);
+        top: calc(15vh - 36px);
+        top: calc(15svh - 36px);
         left: 50%;
-        width: 96px;
+        width: 72px;
         transform: translateX(-50%);
         pointer-events: none;
         z-index: 8;
