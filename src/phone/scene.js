@@ -24,6 +24,7 @@ import { program, texture, upload, target } from './gl.js';
 import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
 import { UNDER_BARS } from './edges.js';
+import { barTakes, barShows } from '../barColour.js';
 import { sectionWords, talkWords } from './words.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
@@ -563,31 +564,46 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const R = colours.rooms;
     if (!R) return;
     for (const edge of ['top', 'bottom']) {
-      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : +(Math.hypot(0.5 * S.w / S.all, 1 - ((1 - h) * S.vh + S.up) / S.all - sun.y) < sun.r);
+      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : kit.bar && h ? sunAlong(1 - S.up / S.all) : +(Math.hypot(0.5 * S.w / S.all, 1 - ((1 - h) * S.vh + S.up) / S.all - sun.y) < sun.r);
       const day = dawn.on ? (dawn.over ? dawnCover(dawn.front, h) : 0) : 0;
       const [dark, red, light] = R[edge], lit = !S.upright && h === 0 ? R.redFoot : red;
       let c = dark.map((v, i) => v * state.lit + (lit[i] - v * state.lit) * sunHere);
+      const before = c;
+      let shows = null;
       if (day > 0) c = day < 1 ? sunrise(c, light, day) : light;
       const keep = (1 - 0.65 * 0.15 * calm * (1 - day)) * (1 - veilDarkAt(edge === 'top' ? 0 : 100));
       // (The page's own colour goes from one light's to the other's in one step: Safari paints the whole page again for it.
       // It shows only past the page's ends, and under the status bar before iOS 26.)
-      if (edge === 'top') {
+      // On tablets it is the colour of Safari's bar, at every frame (barColour.js). Where the bar won't take the light room's, it stays as it
+      // was until that has all of the top, or it would go through peach and drop to black on the way.
+      if (edge === 'top' && kit.bar) {
+        const full = day >= 0.999, on = (full ? light : day > 0 && !barTakes(light) ? before : c).map((v) => v * (full ? 1 : keep)), page = rgb(on);
+        if (page !== edgeShown.page) { edgeShown.page = page; document.body.style.backgroundColor = page; }
+        shows = barShows(on); // (the soft edge under it)
+      } else if (edge === 'top') {
         const page = rgb(day > 0.5 ? light : sunHere ? red : dark);
         if (page !== edgeShown.page) { edgeShown.page = page; document.body.style.backgroundColor = page; }
       }
-      const css = rgb(c, keep);
+      const css = shows ? rgb(shows) : rgb(c, keep);
       if (css === edgeShown[edge]) continue;
       edgeShown[edge] = css;
       if (edgeEls[edge]) edgeEls[edge].style.backgroundColor = css;
       if (edge === 'top' && barColour) barColour.content = css;
     }
   }
+  /** How much of the width the sun has at a height on the canvas. */
+  function sunAlong(at) {
+    const off = at - sun.y;
+    return clamp01(Math.sqrt(Math.max(0, sun.r * sun.r - off * off)) / (0.5 * S.w / S.all));
+  }
   function readRooms(img) {
     const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     x.drawImage(img, 0, 0);
     const w = c.width / 3, at = (i, row) => { const d = x.getImageData(Math.round((i + 0.5) * w), row, 1, 1).data; return [0, 1, 2].map((k) => d[k] / (i === 0 ? 3 : 1)); };
-    colours.rooms = { top: [0, 1, 2].map((i) => at(i, 2)), bottom: [[4, 3, 9], [3, 1, 1], IVORY], redFoot: at(1, Math.round(c.height * 0.86)) }; // (upright, the foot is the sweater)
+    // (Beside Safari's bar, along all of its width.)
+    const along = (i, row) => { const d = x.getImageData(Math.round(i * w), row, Math.floor(w), 1).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (let k = 0; k < 3; k++) s[k] += d[j + k]; return s.map((v) => v / (d.length / 4) / (i === 0 ? 3 : 1)); };
+    colours.rooms = { top: [0, 1, 2].map((i) => (kit.bar ? along : at)(i, 2)), bottom: [[4, 3, 9], [3, 1, 1], IVORY], redFoot: at(1, Math.round(c.height * 0.86)) }; // (upright, the foot is the sweater)
   }
 
   // ---- when

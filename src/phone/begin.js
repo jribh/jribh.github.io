@@ -16,7 +16,7 @@ export function begin(kit) {
   if (kit.clearEdges) {
     document.querySelectorAll('.screen-edge__tint').forEach((el) => el.remove());
     navSize(document.querySelector('.bottom-bar'));
-  }
+  } else if (kit.bar) document.querySelector('.screen-edge__tint--bottom')?.remove(); // (Safari has nothing there: barColour.js)
 
   const intro = createIntro({ reduced });
   const canvas = document.getElementById('artboard');

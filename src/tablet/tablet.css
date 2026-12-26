@@ -6,6 +6,13 @@
    In portrait it was one column of fields as wide as the page, over the face. There LET'S TALK and the head have a screen of their
    own (as on phones, phone.css), and below it, on the light room's plain ivory, the form stands beside everything else. */
 
+/* The top of the page runs into Safari's bar (barColour.js), over a short way, so what scrolls up doesn't end in a hard line. */
+html.is-tablet .screen-edge__tint--top {
+    height: 40px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%);
+}
+
 /* (What runs past the screen's sides would widen the page, and take the fixed navigation with it.) */
 html.is-tablet #content { overflow-x: clip; }
 
