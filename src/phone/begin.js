@@ -3,6 +3,7 @@ import { createScene } from './scene.js';
 import { createIntro } from './intro.js';
 import { logoAnimationComplete, logoDrawn } from '../logoTestAnim.js';
 import { fetchPictures } from '../fetchPictures.js';
+import { navSize } from './navSize.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
 export function begin(kit) {
@@ -11,6 +12,11 @@ export function begin(kit) {
 
   // (What lies over the live scene as layers of the page is drawn in the phones' one.)
   for (const sel of ['#dark-overlay', '#blinds-overlay', '.screen-edge', '.home-logo__img--soft', '.performance-hud', '.custom-cursor']) document.querySelectorAll(sel).forEach((el) => el.remove());
+
+  if (kit.clearEdges) {
+    document.querySelectorAll('.screen-edge__tint').forEach((el) => el.remove());
+    navSize(document.querySelector('.bottom-bar'));
+  }
 
   const intro = createIntro({ reduced });
   const canvas = document.getElementById('artboard');

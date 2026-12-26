@@ -23,10 +23,13 @@ import { WHOLE_GLASS } from '../layout.js';
 import { program, texture, upload, target } from './gl.js';
 import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
+import { UNDER_BARS } from './edges.js';
 import { sectionWords, talkWords } from './words.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
+// Section 2's words soften as they leave over the top: from so far down the screen (px; with fades along the edges, and without).
+const LEAVES = { faded: [40, 130], clear: [8, 36] };
 // LET'S TALK comes in above the head, on its own, as the page's other headings do: once the page is this close to where it is in place
 // (from: screens; gone again a little further back, off), in so many seconds, rising (screens) out of a blur (px). Tied to the scroll,
 // as it was, it crept along at a fifth of the finger's speed, stood, then left with the page, in a phone's uneven steps: it read as lag.
@@ -121,7 +124,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
 
   // ---- the screen
-  const S = { w: 0, h: 0, vh: 0, big: 0, upright: true, dpr: 0, stuckTo: Infinity };
+  // (h: its picture's height in the page's area; up, down: how far it runs on under Safari's bars; all: the canvas's.)
+  const S = { w: 0, h: 0, up: 0, down: 0, all: 0, vh: 0, big: 0, upright: true, dpr: 0, stuckTo: Infinity };
   let density = 0;
   const moves = () => kit.moves(S.upright), stage = () => kit.stage(S.upright), view = () => kit.view(S.upright);
   const frameOf = () => (moves() ? META.frame : META.wide);
@@ -134,7 +138,10 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     S.w = w; S.upright = upright;
     S.vh = probe('100svh') || window.innerHeight; S.big = Math.max(probe('100lvh'), S.vh);
     S.h = Math.ceil(Math.max(view().tall * S.vh, S.big));
-    canvas.style.height = `${S.h}px`;
+    Object.assign(S, kit.overhang ? kit.overhang(upright, S.h) : { up: 0, down: 0 });
+    S.all = S.up + S.h + S.down;
+    canvas.style.height = `${S.all}px`;
+    canvas.style.top = track.style.top = `${-S.up}px`;
     document.documentElement.style.setProperty('--scene-h', `${S.h}px`);
     if (turned && pictures.rooms) { upload(gl, tex.rooms, roomsNow()); readRooms(roomsNow()); if (!kit.moves(!upright) || !moves()) showStill(); }
     words = talk = null; wordsAt = -1e9;
@@ -143,7 +150,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   let resting = false, touching = false;
   function resize() {
-    const at = (d) => Math.min(window.devicePixelRatio || 1, d), size = (d) => [Math.round(S.w * d), Math.round(S.h * d)];
+    const at = (d) => Math.min(window.devicePixelRatio || 1, d), size = (d) => [Math.round(S.w * d), Math.round(S.all * d)];
     S.dpr = at(resting ? kit.rest : kit.densities[density]);
     [S.pw, S.ph] = size(S.dpr); // what is drawn...
     const [w, h] = size(at(kit.rest || kit.densities[density])); // ... and the canvas: with kit.rest it keeps its size, as a new one takes
@@ -156,7 +163,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function layTrack(L) {
     const last = L.pageTop[L.n - 1] || 0, end = stage() ? last : Math.max(0, last + (L.height[L.n - 1] || 0) - S.h);
     S.stuckTo = end;
-    if (Math.abs(end + S.h - trackH) > 0.5) { trackH = end + S.h; track.style.height = `${trackH}px`; }
+    if (Math.abs(end + S.all - trackH) > 0.5) { trackH = end + S.all; track.style.height = `${trackH}px`; }
   }
 
   // ---- the footage
@@ -341,6 +348,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (!talk && stage()) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
   }
 
+  const leaves = kit.clearEdges ? LEAVES.clear : LEAVES.faded;
+
   // ---- a frame
   const state = { lit: 1, lid: -1, zoom: 1, sparks: 0 }; // (lit, lid, zoom: the intro's: intro.js)
   let y = 0, page = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
@@ -378,7 +387,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     y = covered || reduced || Math.abs(page - y) > 2 * S.vh ? page : y + (page - y) * (1 - Math.exp(-dt / EASE));
     y = Math.max(page - BEHIND * S.vh, Math.min(page + BEHIND * S.vh, y));
     if (Math.abs(page - y) < 0.25) y = page;
-    return { dt, L, vh: S.vh, k: S.vh / S.h };
+    return { dt, L, vh: S.vh, k: S.vh / S.all };
   }
 
   function draw(now) {
@@ -386,7 +395,9 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const { dt, L, vh, k } = step(now);
     if (L.n < 6) return;
     settling = y !== page;
-    const th = theme.step(dt, sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.h }), easeFront(dawnFront(page, talkTop(L), vh), dt));
+    sunForScroll(sun, y, L, { vw: S.w, vh, canvasH: S.all });
+    sun.y -= S.up / S.all;
+    const th = theme.step(dt, sun, easeFront(dawnFront(page, talkTop(L), vh), dt));
     const calm = stepSceneCalm(dt), dawn = th.dawn;
     if (calm > 0.0005 && calm < 0.9995) settling = true;
     // (What it writes to the page comes after all that is read from it, or the browser works the page out twice a frame.)
@@ -394,7 +405,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // Nothing of it in sight: under Work's veil, or the page has gone on past it.
     const veil = veilEdges();
-    const gone = page > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(0) > 0.996 && veilDarkAt(100 * S.big / vh) > 0.996;
+    const gone = page > S.stuckTo + S.h, hidden = veil.visible && veilDarkAt(-100 * S.up / vh) > 0.996 && veilDarkAt(100 * Math.max(S.big, S.h + S.down) / vh) > 0.996;
     if (gone || hidden) {
       if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
       covered = true;
@@ -409,16 +420,19 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const zoom = state.zoom * (y <= end1 ? 1 - 0.05 * y / end1 : y <= end2 ? 0.95 + 0.05 * (y - end1) / (end2 - end1) : 1);
     const { span, low } = kit.view(S.upright), wide = span / zoom * S.w / S.h;
     const aside = stage() ? 0 : contactShift(y, L, vh) * contactShiftUnits(wide); // (the head makes room for the form beside it)
-    const view = { h: span / zoom, w: wide, cx: -aside, cy: low + span / 2 };
+    const each = span / zoom / S.h, tallAll = each * S.all; // (units: a px of the page, the whole canvas)
+    const view = { h: tallAll, w: wide, cx: -aside, cy: low + span / 2 - span / zoom / 2 - S.down * each + tallAll / 2 };
     const f = frameOf(), fh = tall(f);
     const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (view.cy - view.h / 2 - f[1]) / fh];
+
+    const at = (px) => (px + S.up) / S.all; // px down the page's area, as a share of the canvas
 
     // ---- the lights
     const dawning = dawn.on > 0;
     const on = dawn.on === 2 ? 0 : sun.full && !dawning ? 2 : sun.none ? 0 : 1;
     const cover = {
       uIridOn: on, uIridZone: [sun.x, sun.y, sun.none ? -9 : sun.r, sun.lag], uIridPick: [0, 1, 0, 1], uIridTurn: 1, uIridTime: time,
-      uIridRes: [S.pw, S.ph], uDawn: [1 - (1 - dawn.front) * k, DAWN.soft * k, dawn.over, dawn.on],
+      uIridRes: [S.pw, S.ph], uDawn: [1 - at((1 - dawn.front) * vh), DAWN.soft * k, dawn.over, dawn.on],
     };
     const bright = dawning ? (dawnCover(dawn.front, 0.15) + dawnCover(dawn.front, 0.5) + dawnCover(dawn.front, 0.85)) / 3 : 0;
     const red = sun.share * (1 - bright);
@@ -432,7 +446,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     composed.size(S.pw, S.ph);
     composed.into();
     parts.compose.use({
-      ...cover, uFilm: film, uSolo: +sharp.on, uRooms: tex.rooms, uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      ...cover, uFilm: film, uSolo: +sharp.on, uRooms: tex.rooms, uRoomAt: [S.all / S.h, -S.down / S.h], uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
       uLit: state.lit,
       uLids: META.lids, uLid: lidNow(now), uLidRows: META.blink,
     });
@@ -440,40 +454,39 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // ---- 2. its blurred copies
     const flat = sun.full && !dawning;
-    const foot = FOOT.levels * (1 - red);
+    const foot = FOOT.levels * (1 - red), footHigh = (FOOT.height * S.h + S.down) / S.all;
     const mode = getGlassModeForProgress(p), T = afterWorkTimeline(L, vh);
     const landing = smooth(T.landingFrom, T.landingTo, y), behind = smooth(T.leave, T.behind, y), through = mode.effectProgress * (1 - landing);
-    if (!flat || foot > 0.002 || calm > 0.0005) blurSteps((1 - smooth(0, 1, through) * (1 - behind)) * (1 - calm), foot > 0.002 ? FOOT.height : 0);
+    if (!flat || foot > 0.002 || calm > 0.0005) blurSteps((1 - smooth(0, 1, through) * (1 - behind)) * (1 - calm), foot > 0.002 ? footHigh : 0);
 
     // ---- 3. the glass and all that is on it
     const stuck = Math.min(y, S.stuckTo); // (past there the words leave with the canvas)
-    const near = (w) => w && w.top + w.height > stuck && w.top < stuck + S.h;
+    const near = (w) => w && w.top + w.height > stuck - S.up && w.top < stuck + S.h + S.down;
     // (LET'S TALK doesn't climb behind the head: it comes in where it stays, above it, once the light is there.)
     const talking = talk ? talkStep(dt, vh) : 0;
     const shown = near(words) ? words : talking > 0 ? talk : null;
     const isTalk = shown === talk && !!shown;
     const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
-    const u = (px) => px / S.h; // px down the canvas, as a share of it
     const flute = computeFluteWidthPx(GLASS, S.w);
     const whole = S.pw === canvas.width && S.ph === canvas.height;
     if (whole) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, S.pw, S.ph); } else { smaller.size(S.pw, S.ph); smaller.into(); }
     parts.finish.use({
       inputBuffer: composed.tex, texelSize: [1 / S.pw, 1 / S.ph], tBlur1: steps[0].tex, tBlur2: steps[1].tex, tBlur3: steps[2].tex, tBlur4: steps[3].tex,
       tPebble: tex.pebble, uFilm: film, uSolo: +sharp.on, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
-      resolution: [S.w, S.h], depthD0: PANE[0], depthD1: PANE[1], depthMaskDebug: 0, gradientStop1Distance: GLASS.gradientStop1Distance, gradientStop2Distance: GLASS.gradientStop2Distance,
+      resolution: [S.w, S.all], depthD0: PANE[0], depthD1: PANE[1], depthMaskDebug: 0, gradientStop1Distance: GLASS.gradientStop1Distance, gradientStop2Distance: GLASS.gradientStop2Distance,
       scrollProgress: through, scrollRefractionMultiplier: 3, splitScreenMode: landing < 1 && mode.splitScreen ? 1 : 0, splitScreenBoundary: mode.boundary, rightSideProgress: mode.rightSideProgress,
       matteStrength: GLASS.matteStrength * (1 - 0.8 * bright), matteBackground: GLASS.matteBackground, bgDepthStart: GLASS.bgDepthStart, bgDepthEnd: GLASS.bgDepthEnd,
       fluteWidthPx: flute, lens: GLASS.lens, soft: GLASS.soft, shade: GLASS.shade, spec: GLASS.spec * (1 - 0.5 * bright), valley: GLASS.valley, groove: GLASS.groove,
       frost: frostForScroll(p), pebblePx: GLASS.pebblePx, uCalm: calm, uWhole: WHOLE_GLASS.matches ? 1 : 0, uFluteScale: fluteScaleForScroll(y, L, vh, T), uPaneBehind: behind,
       uSun: [sun.x, sun.y, sun.none ? 0 : sun.r, sun.none || dawning ? 0 : 1], uSunAll: 0,
-      uFoot: [FOOT.height, foot, 0.72, dawning && stage() ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0],
+      uFoot: [footHigh, foot, at(0.72 * S.h), dawning && stage() ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0], uIvoryBy: at(0.985 * S.h),
       uFlat: 0, uAll: through >= 1 && behind <= 0 && sun.none && calm >= 0.999 ? 1 : 0, uTone: 0.3 * calm * (1 - bright),
       uWords: isTalk ? tex.talk : tex.words,
-      uWordsAt: shown ? [u(wordsTop), u(shown.height), shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
-      uWordsBlur: shown && !isTalk ? [u(Math.max(40, Math.min(shown.rest - 2, 130))), 0, 12] : [3, 2, TALK.blur * (1 - talking)],
+      uWordsAt: shown ? [at(wordsTop), shown.height / S.all, shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
+      uWordsBlur: shown && !isTalk ? [at(Math.max(leaves[0], Math.min(shown.rest - 2, leaves[1]))), at(-S.up), 12] : [3, 2, TALK.blur * (1 - talking)],
       uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
-      uVeil: veil.visible ? [u(veil.t * vh / 100), u(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
-      uScrim: [0.15 * calm, 0.48 * k, k], uGrain: GRAIN.amount,
+      uVeil: veil.visible ? [at(veil.t * vh / 100), at(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
+      uScrim: [0.15 * calm, at(0.48 * vh), k], uGrain: GRAIN.amount,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     sparks.draw({
@@ -501,7 +514,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   /** keep: how much of what stands in front of the glass is left out; footTo: up to there none is. */
   function blurSteps(keep, footTo) {
     // (Its sizes follow the page's pixels, not the canvas's, so the blur is the same at any density.)
-    let w = Math.max(2, Math.round(S.w / 2)), h = Math.max(2, Math.round(S.h / 2)), from = composed;
+    let w = Math.max(2, Math.round(S.w / 2)), h = Math.max(2, Math.round(S.all / 2)), from = composed;
     for (let i = 0; i < 4; i++) {
       half[i].size(w, h); steps[i].size(w, h);
       if (i === 0) {
@@ -542,6 +555,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
   // ---- the colours the screen's edges take, and Safari's bars with them (.screen-edge__tint; the live scene reads them off
   // its picture, screenEdges.js, which stalls it: here they are worked out)
+  const barColour = UNDER_BARS ? null : document.querySelector('meta[name=theme-color]'); // (what other browsers colour their bar by)
   const edgeEls = { top: document.querySelector('.screen-edge__tint--top'), bottom: document.querySelector('.screen-edge__tint--bottom') };
   const edgeShown = { top: '', bottom: '', page: '' };
   const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.round(v * k)).join(' ')})`;
@@ -549,7 +563,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const R = colours.rooms;
     if (!R) return;
     for (const edge of ['top', 'bottom']) {
-      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : +(Math.hypot(0.5 * S.w / S.h, 1 - (1 - h) * S.vh / S.h - sun.y) < sun.r);
+      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : +(Math.hypot(0.5 * S.w / S.all, 1 - ((1 - h) * S.vh + S.up) / S.all - sun.y) < sun.r);
       const day = dawn.on ? (dawn.over ? dawnCover(dawn.front, h) : 0) : 0;
       const [dark, red, light] = R[edge], lit = !S.upright && h === 0 ? R.redFoot : red;
       let c = dark.map((v, i) => v * state.lit + (lit[i] - v * state.lit) * sunHere);
@@ -565,6 +579,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       if (css === edgeShown[edge]) continue;
       edgeShown[edge] = css;
       if (edgeEls[edge]) edgeEls[edge].style.backgroundColor = css;
+      if (edge === 'top' && barColour) barColour.content = css;
     }
   }
   function readRooms(img) {

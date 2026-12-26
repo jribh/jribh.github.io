@@ -14,9 +14,12 @@ import riseWide from '../assets/phone/head-rise-wide.mp4';
 import riseWide264 from '../assets/phone/head-rise-wide-h264.mp4';
 import rooms from '../assets/phone/rooms.webp';
 import meta from '../assets/phone/head.json';
+import { overhang } from './edges.js';
 
 export const PHONE_KIT = {
-  meta, first, lids,
+  meta, first, lids, overhang,
+  /** No fades along the screen's edges: the page runs right up to them (edges.js). */
+  clearEdges: true,
   film: [film, film264],
   /** Whether the loop plays; where it doesn't, the still picture stands. */
   moves: (upright) => upright,

@@ -39,6 +39,7 @@ float matte(float depth) { return smoothstep(0.06, 0.26, depth); }
 
 export const COMPOSE = HEAD + IRID_COVER_GLSL + DITHER_GLSL + TILES + /* glsl */`
 uniform sampler2D uRooms, uLidsMap;
+uniform vec2 uRoomAt;         // the canvas's height to the room's picture's, which its ends run on from: scale, offset
 uniform sampler2D uUnlit;     // the head in the intro's dark, twice as bright
 uniform float uLit;           // the lights: 0 off (the intro), 1 on
 uniform vec4 uLids;           // the box the lids' pictures cover: left, top, right, bottom (y down)
@@ -53,7 +54,7 @@ vec3 fromOklab(vec3 c) {
   l = l * l * l;
   return pow(max(vec3(dot(l, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(l, vec3(-1.2684380046, 2.6097574011, -0.3413193965)), dot(l, vec3(-0.0041960863, -0.7034186147, 1.7076147010))), 0.0), vec3(1.0 / 2.2));
 }
-vec3 room(vec2 uv, float i) { return texture(uRooms, vec2((i + clamp(uv.x, 0.011, 0.989)) / 3.0, 1.0 - uv.y)).rgb; }
+vec3 room(vec2 uv, float i) { return texture(uRooms, vec2((i + clamp(uv.x, 0.011, 0.989)) / 3.0, 1.0 - clamp(uv.y * uRoomAt.x + uRoomAt.y, 0.0, 1.0))).rgb; }
 // The head's picture in a light (0 dark, 1 red, 2 light), its lids over it while it blinks.
 vec3 look(vec2 t, float light) {
   vec3 c = headIn(t, light);
@@ -163,6 +164,7 @@ uniform float uAll;       // the glass is in front of everything, all over: noth
 vec3 picture(vec2 p);
 ` + GLASS_HERE + TILES + /* glsl */`
 uniform vec4 uFoot;       // the bottom blur's height and strength; the ivory at the picture's foot (Contact): from there down, how much
+uniform float uIvoryBy;   // ... and by where it is all ivory
 uniform float uFlat;      // the glass has nothing to bend (the red room fills the screen)
 uniform float uTone;      // the picture's tones settle behind copy
 uniform sampler2D uWords;
@@ -228,7 +230,7 @@ void main() {
     float settled = lum * mix(1.0, ${CALM.gain.toFixed(2)}, uTone) / (1.0 + lum * uTone * ${CALM.knee.toFixed(2)});
     col = mix(col * settled / max(lum, 1e-4), vec3(settled), ${CALM.desat.toFixed(2)} * uTone);
   }
-  float foot = uFoot.w > 0.001 ? uFoot.w * smoothstep(uFoot.z, 0.985, yTop) : 0.0;
+  float foot = uFoot.w > 0.001 ? uFoot.w * smoothstep(uFoot.z, uIvoryBy, yTop) : 0.0;
   if (foot > 0.0) col = mix(col, vec3(${IVORY.map((v) => (v / 255).toFixed(4)).join(', ')}), foot);
   if (uScrim.x > 0.001) {
     float d = length(vec2(vUv.x - 0.5, (yTop - uScrim.y) / uScrim.z) / vec2(1.2, 0.75));

@@ -45,6 +45,16 @@ html.is-film .enterprise-right .body-default .text-reveal-word { transition: non
     html.is-phone .content-section[data-section="2"] { --cover-top: clamp(44px, 30.6svh - 35vw, 112px); }
 }
 
+/* The nav is always there, smaller on the way down the page (navSize.js). Its box and its bar's end short of the screen's edge: at the
+   edge, Safari would take its colour for its own toolbar's. */
+html.is-phone .bottom-bar {
+    bottom: 8px;
+    transform-origin: 50% 100%;
+    transition: scale 0.38s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+html.is-phone .bottom-bar--small { scale: 0.86; } /* (its 14px type is 12 then: no less) */
+@media (prefers-reduced-motion: reduce) { html.is-phone .bottom-bar { transition: none; } }
+
 /* The nav's glass is a deeper tint: a phone needn't blur the moving picture behind it at every frame. */
 html.is-film .navbar.navbar--secondary {
     -webkit-backdrop-filter: none;
