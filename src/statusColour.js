@@ -1,7 +1,12 @@
 // A project's page opened by its own address, on a phone. At the very top of a page an iPhone's status bar shows the body's colour, one
 // flat colour whatever the page has there (underBars.js); older iPhones and Android colour their bar by the theme-color tag. Either way it
 // is the banner's own there, taken from its upper edge as this screen shows it, and the page's dark once the banner is on its way.
-import { covering } from './projectArt.js';
+// (`object-fit: cover`, as projectArt.js has it. Not taken from there: that file, with its pictures' addresses, then went into a bundle shared by
+// these pages and the home page, and Parcel left the addresses out of the home page's import map, so that didn't start at all.)
+function covering(box, ratio) {
+  const w = Math.max(box.width, box.height * ratio), h = w / ratio;
+  return { x: box.left + (box.width - w) / 2, y: box.top + (box.height - h) / 2, w, h };
+}
 
 const DARK = '#0C0C0C'; // (body.project-details-page)
 const PHONE = matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500;
