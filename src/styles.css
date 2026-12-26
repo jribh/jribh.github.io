@@ -4319,7 +4319,10 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .pj-next--two .wc-title__lead { display: block; line-height: 1; margin-bottom: 0.1em; }
 .pj-next__arrow { display: inline-block; margin-left: 0.4em; letter-spacing: 0; transition: transform 0.3s ease; }
 .pj-next:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
-.has-next .project-details-content { padding-bottom: 3em; }
+/* (The space above it: this, and the last paragraph's margin, which is 1.8em of its own type elsewhere. As the user asked, twice what it
+   was; the 0.2 more is the room in the paragraph's last line.) */
+.has-next .project-details-content { padding-bottom: 6em; }
+.has-next .project-details-content > .pd-type-section:last-child > .pd-type-body:last-child { margin-bottom: 3.8em; }
 @media (hover: hover) {
     .pj-next__art { transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
     .pj-next:hover .pj-next__art { transform: scale(1.02); }
