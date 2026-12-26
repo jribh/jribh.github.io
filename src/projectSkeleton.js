@@ -17,12 +17,17 @@ export function skeletonPage(key, link) {
   }
   main.className = 'project-details-content is-skeleton';
   main.setAttribute('aria-busy', 'true');
+  const all = document.createElement('a');
+  all.className = 'pj-btn pj-btn--back pd-back-button';
+  all.href = './';
+  all.dataset.allProjects = '';
+  all.innerHTML = '<span class="pj-btn__arrow" aria-hidden="true">&larr;</span>All projects';
   const h1 = document.createElement('h1');
   h1.className = 'pd-type-h1';
   h1.append(bar('sk--h1'), bar('sk--h1'));
   const text = document.createElement('div');
   text.className = 'sk-text';
   text.append(bar('sk--h2'), bar(''), bar(''), bar(''), bar('sk--short'), bar('sk--picture'));
-  main.append(h1, bar('sk--date'), text);
+  main.append(all, h1, bar('sk--date'), text);
   return { hero, main };
 }

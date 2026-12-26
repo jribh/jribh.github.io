@@ -60,8 +60,8 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
   const W = document.documentElement.clientWidth, H = window.innerHeight, art = artOf(key), scene = SCENES[key] || {};
   const plain = !link || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = element('flight', document.body);
-  stage.setAttribute('aria-hidden', 'true');
   const dark = element('flight__dark', stage), outer = element('flight__clip', stage), inner = element('flight__clip', outer), hold = element('flight__hold', inner);
+  outer.setAttribute('aria-hidden', 'true');
 
   // ---- where from and where to
   const next = !!link?.matches('.pj-next'); // (a banner already: the next project's, at the end of a page)
@@ -72,7 +72,7 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
   if (place) { from.top += place; if (card?.picture) card.picture.y += place; }
 
   // The banner's picture on the page: px of the screen for each of its own, and where its left top is.
-  const ctx = { hold, from, to, card, next, art, key, hero, link, back, place };
+  const ctx = { stage, hold, from, to, card, next, art, key, hero, link, back, place };
   const layers = [], fades = [];
   if (art?.banner && hero) {
     const [bw, bh] = art.banner.size, c = art.card;
@@ -176,6 +176,17 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
       let told = false;
       // (From there on the page itself is the dark round the frame, and its words fade in while the last of the way is made.)
       await run(1, (v) => { if (!told && v >= 0.9) { told = true; covered?.(); if (hero) dark.remove(); } });
+    },
+    /** The page is a while in coming: the stage is it meanwhile, with the way back to all projects (Nexus). */
+    wait: () => stage.classList.add('is-late'),
+    /** Back the way it came, from where it landed: the page never arrived. */
+    async undo({ covered }) {
+      ctx.back = true;
+      stage.classList.remove('is-late');
+      covered();
+      await painted();
+      if (!plain) await run(-1);
+      await this.leave(plain ? 0.2 : 0);
     },
     /** The page's own headline on the stage, where it isn't known as a page yet (Nexus). */
     headline: (doc, options) => scene.headline?.(ctx, doc, options),

@@ -77,7 +77,7 @@ export const SCENES = {
   // as the article does it at the top of its page (case-studies/nexus, article.css, "00 Hero").
   nexus: {
     build(ctx) {
-      const { hold, link, card, to, place } = ctx, w = to.width, h = to.height, within = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
+      const { hold, stage, back, link, card, to, place } = ctx, w = to.width, h = to.height, within = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
       hold.style.background = '#D8132A';
       const pad = within(40, 0.07 * h, 88), type = w <= 600 ? Math.min(48, (w - 48) / 8.4) : within(48, Math.min(0.084 * w, 0.14 * h), 150), gap = within(20, 0.03 * h, 32);
       ctx.set = { pad, type, gap };
@@ -85,6 +85,15 @@ export const SCENES = {
       const wide = Math.min(1120, w - 2 * (w <= 600 ? 22 : within(72, 0.08 * w, 120))), high = 0.625 * wide, top = pad + 98.8 + 4 * type + gap + 18 + within(32, 0.05 * h, 60);
       const p = clamp01((h - top) / (0.45 * (h + high))), k = 0.93 + 0.07 * p;
       ctx.goal = { x: (w - wide * k) / 2 + k, y: top + 0.06 * high * (1 - p) + k, w: (wide - 2) * k };
+      // The article's "All projects", in its place: on a slow line this is the page for a while, and there has to be a way back.
+      if (!back) {
+        const a = document.createElement('a');
+        a.className = 'flight__all';
+        a.href = './';
+        a.dataset.allProjects = '';
+        a.innerHTML = '<span aria-hidden="true">&larr;</span>All projects';
+        stage.appendChild(a);
+      }
       const shot = link && seen(link.querySelectorAll('.work-card-nexus-demo, .work-card-nexus-mobile-demo'));
       if (!shot || !card) return;
       const r = shot.getBoundingClientRect(), size = Math.max(r.width, ctx.goal.w);

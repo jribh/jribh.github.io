@@ -217,12 +217,12 @@ function finish(page, doc, path, project) {
 }
 
 /** The page's text fades in under its banner, as that comes to rest. onStage: the flight's stage still lies over the banner. The page's
- *  coloured glow reaches up over that, so it waits (glowIn). */
-function arrive(page, onStage) {
+ *  coloured glow reaches up over that, so it waits (glowIn). again: in place of its skeleton, whose "All projects" was there. */
+function arrive(page, onStage, again) {
   const { el, main } = page, glow = main.querySelectorAll('.project-details-gradient');
   // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be faded whole.)
   const parts = [], gather = (e) => {
-    if ([...glow].includes(e)) return;
+    if ([...glow].includes(e) || (again && e.matches('.pd-back-button'))) return;
     const r = e.getBoundingClientRect();
     if (r.top > window.innerHeight || r.height === 0) return;
     if (r.height > 0.7 * window.innerHeight && e.children.length) [...e.children].forEach(gather); else parts.push(e);
@@ -244,10 +244,9 @@ function loadFrame(path, page) {
   page.frame = frame;
   return new Promise((resolve) => {
     let done = false;
-    const say = (ok) => { if (done) return; done = true; clearTimeout(timer); window.removeEventListener('message', heard); resolve(ok); };
+    const say = (ok) => { if (done) return; done = true; window.removeEventListener('message', heard); resolve(ok); };
     const heard = (e) => { if (e.source === frame.contentWindow && e.data?.type === 'portfolio:ready') requestAnimationFrame(() => say(true)); };
     window.addEventListener('message', heard);
-    const timer = setTimeout(() => say(true), 12000);
     frame.addEventListener('load', async () => {
       let doc = null;
       try { doc = frame.contentDocument; } catch {}
@@ -311,10 +310,15 @@ const inSight = (e) => { const r = e.getBoundingClientRect(); return (Math.min(r
 
 // ---------- Moves ----------
 
+/** Going back while a project is still on its way calls that off: one move at a time, so it would wait for a page nobody wants. */
+let callOff = () => {};
+
 /** link: what was clicked, if it shows the project's picture (a card, the next project's banner): it opens into the page. */
 function openProject(href, { push = true, link = null } = {}) {
   return exclusive(async () => {
     if (!href || !isSameOrigin(href)) return;
+    let off = false;
+    const calledOff = new Promise((r) => { callOff = () => { off = true; r('called off'); }; });
     const project = projectFor(href);
     const standalone = project?.key === 'nexus';
     const path = resolvePath(standalone ? new URL(NEXUS_ENTRY, document.baseURI).href : href);
@@ -370,8 +374,12 @@ function openProject(href, { push = true, link = null } = {}) {
 
     if (standalone) {
       warm = null;
-      if (!frameReady) frameReady = loadFrame(path, page); // (until it is there, its red, its headline and the picture of its demo stand here)
-      if (!(await frameReady)) { giveUp(); return; }
+      if (!frameReady && !off) frameReady = loadFrame(path, page); // (until it is there, its red, its headline and the picture of its demo stand here)
+      const late = setTimeout(() => flight.wait(), 500);
+      const came = await Promise.race([calledOff, ...(off ? [] : [frameReady])]);
+      clearTimeout(late);
+      if (came === 'called off') { page.flight = flight; return; } // (closeToHome takes it from there)
+      if (!came) { giveUp(); return; }
       try { if (page.frame.contentDocument?.title) document.title = page.frame.contentDocument.title; } catch {}
       page.el.dataset.href = path;
       page.el.classList.remove('is-arriving'); // (the frame shows)
@@ -390,7 +398,8 @@ function openProject(href, { push = true, link = null } = {}) {
     glowIn(page);
     if (doc) { finish(page, doc, path, project); return; }
     // Its skeleton shows: the page itself, as soon as it is there.
-    doc = await coming;
+    doc = await Promise.race([coming, calledOff]);
+    if (doc === 'called off') return;
     if (!doc || !doc.querySelector('.project-details-hero')) { giveUp(); return; }
     if (shown !== page) return;
     const parts = partsOf(doc);
@@ -401,12 +410,13 @@ function openProject(href, { push = true, link = null } = {}) {
     const known = page.hero;
     page.hero = parts.hero;
     bannerIn(parts.hero).then(() => { parts.hero.classList.remove('is-behind'); known.remove(); });
-    arrive(page);
+    arrive(page, false, true);
     finish(page, doc, path, project);
   });
 }
 
 function closeToHome() {
+  callOff();
   return exclusive(async () => {
     if (!isOverlayOpen() || !shown) return;
     window.__navLock = true;
@@ -430,7 +440,9 @@ function closeToHome() {
       for (const t of ScrollTrigger.getAll()) { const behind = t.getTween?.(); if (behind && typeof behind.progress === 'function') behind.progress(1); }
     };
     shown = null;
-    if (link && bannerInSight(page)) {
+    if (page.flight) {
+      await page.flight.undo({ covered() { removePage(page); home(); } });
+    } else if (link && bannerInSight(page)) {
       const flight = createFlight({ link, hero: page.hero, key: openKey, back: true, place });
       if (page.frame) flight.headline(page.frame.contentDocument, { still: true, scrolled: page.frame.contentWindow.scrollY });
       await flight.ready();

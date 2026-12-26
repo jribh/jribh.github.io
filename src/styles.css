@@ -4273,6 +4273,11 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__card .work-card.work-card::before { display: none; } /* (the stage's own grain lies over all of it) */
 .flight__card .work-card-mobile { height: 100%; }
 .flight__sky, .flight__loose { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform, opacity; }
+/* (Its "All projects", likewise, only if the article is a while in coming.) */
+.flight__all { position: absolute; top: 28px; left: calc(clamp(16px, 2.6vw, 36px) + 34px); display: inline-flex; align-items: center; gap: 10px; padding: 11px 14px; font: 600 12px/1 var(--font-caps), sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-decoration: none; color: #ece6db; opacity: 0; visibility: hidden; transition: opacity 0.12s linear, visibility 0s 0.12s; -webkit-font-smoothing: antialiased; }
+.flight__all span { font-size: 14px; letter-spacing: 0; }
+.flight.is-late .flight__all { opacity: 1; visibility: visible; transition: opacity 0.34s ease; }
+@media (width <= 900px) { .flight__all { top: 12px; left: -2px; } }
 /* (Nexus's headline, as the article has it: case-studies/nexus, article.css, "00 Hero". flightScenes.js has the sizes.) */
 .flight__opening { position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: var(--pad); color: #ece6db; text-align: center; opacity: 0; transition: opacity 0.12s linear; -webkit-font-smoothing: antialiased; }
 .flight__opening.is-on { opacity: 1; transition: opacity 0.34s ease 0.05s; }
