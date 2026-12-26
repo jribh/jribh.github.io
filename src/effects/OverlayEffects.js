@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
 import { iridUniforms } from '../iridescence.js';
-import { DITHER_GLSL, PYR_GLSL, REED_BEND_GLSL, reededParams, computeFluteWidthPx, pebblePixels, reededFrag, GRAIN_GLSL, grainForScreen, BOTTOM_BLUR, CALM, bottomBlurFrag } from './glassGLSL.js';
-export { DITHER_GLSL, reededParams, grainForScreen, BOTTOM_BLUR, CALM, REED_BEND_GLSL };
+import { DITHER_GLSL, PYR_GLSL, REED_BEND_GLSL, reededParams, computeFluteWidthPx, pebblePixels, reededFrag, GRAIN_GLSL, grainStrength, BOTTOM_BLUR, CALM, bottomBlurFrag } from './glassGLSL.js';
+export { DITHER_GLSL, reededParams, grainStrength, BOTTOM_BLUR, CALM, REED_BEND_GLSL };
 
 // The same for the library's blur, whose passes round too: the contours came back through the frost.
 function dither(blurMaterial) {
@@ -223,23 +223,24 @@ export class GrainPass extends Pass {
     super('GrainPass');
     this.needsSwap = false;
     this.fullscreenMaterial = new THREE.ShaderMaterial({
-      uniforms: { tPicture: { value: null }, uAmount: { value: 0 } },
+      uniforms: { tPicture: { value: null }, uAmount: { value: new THREE.Vector2() } },
       vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
       fragmentShader: /* glsl */`
         uniform sampler2D tPicture;
-        uniform float uAmount;
+        uniform vec2 uAmount;
         varying vec2 vUv;
         ${GRAIN_GLSL}
         void main() {
           vec4 c = texture2D(tPicture, vUv);
-          gl_FragColor = vec4(uAmount > 0.0 ? grain(c.rgb, gl_FragCoord.xy, uAmount) : c.rgb, c.a);
+          gl_FragColor = vec4(uAmount.y > 0.0 ? grain(c.rgb, gl_FragCoord.xy, uAmount) : c.rgb, c.a);
         }`,
       depthTest: false, depthWrite: false, toneMapped: false,
       blending: THREE.NoBlending,
     });
   }
-  set amount(v) { this.fullscreenMaterial.uniforms.uAmount.value = v; }
-  get amount() { return this.fullscreenMaterial.uniforms.uAmount.value; }
+  /** [on black, in the midtones] (grainStrength) */
+  set amount(v) { this.fullscreenMaterial.uniforms.uAmount.value.fromArray(v); }
+  get amount() { return this.fullscreenMaterial.uniforms.uAmount.value.toArray(); }
   render(renderer, inputBuffer) {
     this.fullscreenMaterial.uniforms.tPicture.value = inputBuffer.texture;
     renderer.setRenderTarget(null);

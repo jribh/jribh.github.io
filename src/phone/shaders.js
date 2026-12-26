@@ -173,7 +173,7 @@ uniform vec3 uWordsBlur;  // they blur toward the top of the screen: from, to (a
 uniform vec2 uWordsSeen;  // the hair's glass ends show them where the sun has reached the head: how much, its lag (IRID_COVER_GLSL)
 uniform vec4 uVeil;       // Work's veil: its top and bottom edge, a fifth of the screen (as above), whether it is there
 uniform vec3 uScrim;      // the light shade behind copy: how much, the middle's height, the screen's (as above)
-uniform float uGrain;
+uniform vec2 uGrain;    // on black, in the midtones (grainStrength)
 
 vec3 picture(vec2 p) {
   p = clamp(p, vec2(0.0), vec2(1.0));

@@ -421,12 +421,16 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 // to nothing on the solid darks, which it made noisy, all of it in the midtones, so it shows where light runs out into dark, and
 // less again on a pale room (light mode, Contact), as paper has it. It never changes how bright a place is on the whole.
 export const GRAIN = {
-  amount: 0.12,            // the noise from end to end, as a share of white, in the midtones
-  dark: 0.18, light: 0.5,  // the share of it on black and on white
+  // The noise from end to end, as a share of white: on black, and in the midtones.
+  dark: [0.0202, 0.1025],  // dark mode and section 2's red room (the cards' tile goes with it: tools/grain/make.mjs)
+  light: [0.0187, 0.085],  // light mode: less, as the user asked
+  onWhite: 0.5,            // the share of the midtones' that white gets
   full: [0.24, 0.62],      // all of it between these brightnesses
 };
-/** On a screen of large pixels (an ordinary monitor) a speck is about twice the size it is on a sharp one, and stands out as much more. */
-export const grainForScreen = (dpr) => GRAIN.amount * Math.min(1, 0.3 + 0.35 * dpr);
+/** How strong it is, [on black, in the midtones]. light: how much of the picture light mode has (0..1; it comes up at Contact, so the
+ * one runs into the other with the scroll). dpr: on a screen of large pixels (an ordinary monitor) a speck is about twice the size it
+ * is on a sharp one, and stands out as much more. */
+export const grainStrength = (light, dpr = 2) => GRAIN.dark.map((d, i) => (d + (GRAIN.light[i] - d) * light) * Math.min(1, 0.3 + 0.35 * dpr));
 
 export const GRAIN_GLSL = /* glsl */`
 float grainNoise(vec2 p) { // -0.5..0.5, even, and without a sine, which phones work out too coarsely
@@ -434,10 +438,10 @@ float grainNoise(vec2 p) { // -0.5..0.5, even, and without a sine, which phones 
   q += dot(q, q.yzx + 33.33);
   return fract((q.x + q.y) * q.z) - 0.5;
 }
-vec3 grain(vec3 c, vec2 px, float amount) {
+vec3 grain(vec3 c, vec2 px, vec2 amount) { // amount: on black, in the midtones
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float much = mix(${GRAIN.dark.toFixed(3)}, 1.0, smoothstep(0.0, ${GRAIN.full[0].toFixed(3)}, l)) * mix(1.0, ${GRAIN.light.toFixed(3)}, smoothstep(${GRAIN.full[1].toFixed(3)}, 1.0, l));
-  return c + grainNoise(px) * amount * much;
+  float much = mix(amount.x, amount.y, smoothstep(0.0, ${GRAIN.full[0].toFixed(3)}, l)) * mix(1.0, ${GRAIN.onWhite.toFixed(3)}, smoothstep(${GRAIN.full[1].toFixed(3)}, 1.0, l));
+  return c + grainNoise(px) * much;
 }
 `;
 

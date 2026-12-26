@@ -9,7 +9,7 @@ import { loadPicture } from './loadPicture.js';
 import { LEVELS, createQuality, savedLevel, saveLevel } from './quality.js';
 import { isSoftware, nullContext } from './nullGL.js';
 import { createStillScene } from './stillScene.js';
-import { DITHER_GLSL, reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, GrainPass, grainForScreen, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
+import { DITHER_GLSL, reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, GrainPass, grainStrength, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -2113,8 +2113,10 @@ function _sizeCanvas(){
   const own = _level().fine && !IS_FILM ? Math.max(scene, Math.min(dpr, most)) : scene;
   const w = Math.floor(_lastCSSW * own), h = Math.floor(_lastCSSH * own);
   if (theCanvas.width !== w || theCanvas.height !== h) { theCanvas.width = w; theCanvas.height = h; }
-  if (!IS_FILM) grainPass.amount = grainForScreen(dpr);
+  _setGrain();
 }
+/** Light mode has less of it: as much less as it has of the picture. */
+function _setGrain(){ if (!IS_FILM) grainPass.amount = grainStrength(_themeShares.l, window.devicePixelRatio || 1); }
 
 /** Draws at the level quality.js is at now. */
 function applyLevel(why){
@@ -3042,6 +3044,7 @@ function applySceneTheme(th, zone) {
   if (key === _themeKey) return;
   _themeKey = key;
   _themeShares = { d: 1 - irid - wl, l: wl, i: irid };
+  _setGrain();
   _themeRoom = { top: lightAt(1) * (1 - irid), bottom: lightAt(0) * (1 - irid) }; _themeHead = light;
   if (_lightFog) { _lightFog.material.uniforms.uOpacity.value = 0.9 * lightAt(0.1) * (1 - irid); _lightFog.visible = wl > 0; }
   if (_reedEffect) {
@@ -3517,7 +3520,7 @@ if (IS_FILM) {
           applySceneTheme(
             { light, spread: 1, from: [0, 1], to: [0, 1], turn: 1, held: 0, dawn: { over: 1, front: dawn, on: dawn <= DAWN.low ? 0 : dawn >= DAWN.high ? 2 : 1 } },
             { x: 0, y: sunY, r: irid, lag, shift, share: Math.min(1, irid), full: irid >= 9, none: irid <= 0 });
-          grainPass.amount = 0;
+          grainPass.amount = [0, 0];
         },
       });
     }, 1500);

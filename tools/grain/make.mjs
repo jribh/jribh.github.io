@@ -8,7 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
-const SIZE = 256, WHITE = 0.04, BLACK = 0.113, STEPS = 4;
+const SIZE = 256, WHITE = 0.036, BLACK = 0.0965, STEPS = 4;
 const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../src/assets/grain.webp');
 let seed = 7;
 const random = () => { // (mulberry32: the same tile every time)
