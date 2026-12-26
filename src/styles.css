@@ -2263,6 +2263,7 @@ body.standalone-open .custom-cursor {
     height: var(--hero-h);
     overflow: hidden;
     position: relative;
+    isolation: isolate; /* (its layers keep to themselves. Stacked in among the page's, Space and Time's moving ones left Safari with no text below them) */
 }
 picture { display: contents; } /* (only a choice of files: its picture is laid out as if it stood alone) */
 picture > source { display: none; } /* (or it is an item of its own in a row, with a gap) */

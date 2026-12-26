@@ -166,6 +166,8 @@ Playwright needs its browser once: `npx playwright install chromium`.
 - Use the tokens in `:root` for colours, type and spacing.
 - Ultrawide: the home page's sections stop growing at 2.4:1 (just past 21:9) and stay centred (`--page-w` in `:root`); the scene around them still fills the screen. Inside the sections size things with `var(--vw)` (a hundredth of the page's width), not `vw`, and make full-bleed rows `var(--page-w)` wide (`.work-cards`, `.big-cats-grid`). Fixed chrome (nav, strips, switch) stays at the screen's edges.
 - No `::-webkit-scrollbar` styles for touch screens: Safari on iPhones (27) takes their width off the page's at its first layout, which left the project banners 22 px short.
+- Anything with moving layers in it (an animation, `will-change`) that stands above text gets `isolation: isolate`. Without it, Space and Time's banner had its layers stacked among the page's, and Safari painted none of the text below it, though all of it was in the document. Chrome doesn't show this; Safari's engine on a Mac (a `WKWebView`, its real window captured) does.
+- A file that only the project pages load must not import `projectArt.js`: its pictures then go into a bundle shared with the home page, whose production build doesn't start (addresses missing from its import map). The dev server doesn't show it: start the production build after changing imports.
 - Class names follow `block__element--modifier`.
 - JavaScript uses ES modules. Add `window.*` globals only where modules really need to share state.
 
