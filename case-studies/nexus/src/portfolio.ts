@@ -38,7 +38,18 @@ export function startPortfolioShell() {
   if (back) {
     const down = scrollTurn(window.scrollY);
     const most = furthest(() => document.documentElement.scrollHeight - window.innerHeight);
-    window.addEventListener("scroll", () => back.classList.toggle("is-away", down(window.scrollY, most()) && window.scrollY > 8), { passive: true });
+    // (Over the opening's plain red it is its words alone, until the opening's own words come up behind them, in the same colour.)
+    const opening = furthest(() => {
+      const words = document.querySelector(".hero .kicker");
+      return words ? words.getBoundingClientRect().top + window.scrollY - back.getBoundingClientRect().bottom : 0;
+    });
+    const sync = () => {
+      const y = window.scrollY;
+      back.classList.toggle("is-away", down(y, most()) && y > 8);
+      back.classList.toggle("is-past", y > opening());
+    };
+    sync();
+    window.addEventListener("scroll", sync, { passive: true });
     back.addEventListener("focusin", () => back.classList.remove("is-away"));
   }
 }

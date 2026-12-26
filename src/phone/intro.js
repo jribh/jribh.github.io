@@ -9,6 +9,7 @@ import { logoWay } from './logoWay.js';
 const DARK = 0.87;      // s in the dark before the lights (INTRO_DARK in main.js: at + hold)
 const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as the eyes open (head-lids.webp: shut to open)
 const OPENS = 0.35;     // s they take
+const HEAD = { after: 0.175, takes: 1.2, ease: 'power1.inOut' }; // the head's way up, once the lights come on, as its film has it (tools/phone/film.mjs: RISE)
 const ZOOM = 1.06;
 
 export function createIntro({ reduced }) {
@@ -42,17 +43,17 @@ export function createIntro({ reduced }) {
     window.scrollTo(0, 0);
     const tl = gsap.timeline({ onUpdate: scene.kick });
     screen.style.pointerEvents = 'none';
-    const carried = reduced ? null : logoWay(tl, 0);
     tl.to(screen, { opacity: 0, duration: 0.8, ease: 'power2.inOut' }, 0);
     tl.call(() => { screen.remove(); root.classList.remove('is-loading'); }, null, 0.8);
     const eyes = reduced ? 0.3 : DARK;
+    const carried = reduced ? null : logoWay(tl, { at: eyes + HEAD.after, takes: HEAD.takes, ease: HEAD.ease }); // (one movement with the head's)
     if (!reduced) {
       if (rise) tl.call(rise.start, null, eyes - rise.ahead);
       else tl.call(() => scene.play(), null, eyes);
       tl.to(state, { lit: 1, duration: 0.45, ease: 'power1.out' }, eyes);
       const open = { t: 0 };
       if (!rise) tl.to(open, { t: LIDS.length - 1, duration: OPENS, ease: 'none', onUpdate: () => { state.lid = LIDS[Math.round(open.t)]; } }, eyes);
-      tl.to(state, { zoom: 1, duration: 1.5, ease: 'power3.inOut' }, eyes + 0.175); // (with the head coming up)
+      tl.to(state, { zoom: 1, duration: 1.5, ease: 'power3.inOut' }, eyes + HEAD.after); // (with the head coming up)
     }
     const reveal = eyes + 1;
     tl.to(nav, { opacity: 1, visibility: 'visible', duration: 1.2, ease: 'power2.out' }, reveal);
