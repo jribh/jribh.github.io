@@ -2184,11 +2184,12 @@ body.project-details-page {
 }
 
 /* Project overlay (SPA navigation) */
-body.project-overlay-open #head-container,
-body.project-overlay-open #content,
-body.project-overlay-open #site-bottom-bar,
-body.project-overlay-open .side-nav,
-body.project-overlay-open .performance-hud {
+/* (The home page goes once the project's page has landed over it: hiding it as that came held Safari up by a frame or two. projectRouter.js) */
+body.home-hidden #head-container,
+body.home-hidden #content,
+body.home-hidden #site-bottom-bar,
+body.home-hidden .side-nav,
+body.home-hidden .performance-hud {
     opacity: 0;
     pointer-events: none;
 }
@@ -4289,6 +4290,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 :is(.work-card-link, .pj-next).is-pressed::before { opacity: 0.24; transition-duration: 0.11s; }
 :is(.work-card-link, .pj-next).is-flying::before, .flight__card :is(.work-card-link, .pj-next)::before { display: none; }
 .project-overlay.is-waiting { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
+.project-overlay.is-waiting.is-next { visibility: visible !important; opacity: 0.01 !important; } /* (painted before the way there begins, all but see-through: its first painting held Safari up on the way) */
 .project-overlay.is-landing > .project-details-hero { visibility: hidden; }
 .project-overlay.is-arriving > :is(.project-details-content, .project-overlay-frame, .pj-next) { opacity: 0; }
 

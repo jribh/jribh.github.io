@@ -75,14 +75,21 @@ function showPage(page) {
   if (shown !== page) removePage(shown);
   shown = page;
   page.el.id = 'project-overlay';
-  page.el.classList.remove('is-waiting');
+  page.el.classList.remove('is-waiting', 'is-next');
   document.body.classList.toggle('standalone-open', !!page.frame);
 }
 
 function setOverlayOpen(open) {
   window.__projectOverlayOpen = open;
   document.body.classList.toggle('project-overlay-open', open);
+  if (!open) document.body.classList.remove('home-hidden');
   window.dispatchEvent(new CustomEvent('portfolio:project-overlay', { detail: { open } })); // sceneTheme.js, fetchPictures.js
+}
+
+/** The home page goes once a project's page lies over it and its text has come in: hiding it takes Safari a few frames. */
+async function hideHome(page) {
+  await after(400);
+  if (isOverlayOpen() && shown === page) document.body.classList.add('home-hidden');
 }
 
 // ---------- Home scroll ----------
@@ -375,6 +382,7 @@ function openProject(href, { push = true, link = null } = {}) {
     }
 
     const flight = createFlight({ link: from, hero: page.hero, key: project?.key });
+    if (!standalone) page.el.classList.add('is-next');
     await flight.ready();
     // (Its headline comes in on the way.)
     if (standalone) (ahead.get(path)?.doc || fetchDoc(path, { cache: 'default' })).then((d) => flight.headline(d)).catch(() => {});
@@ -410,12 +418,14 @@ function openProject(href, { push = true, link = null } = {}) {
       window.__navLock = false;
       try { page.frame.focus(); } catch {} // keyboard scrolling works straight away
       await flight.leave(0.25);
+      hideHome(page);
       // (It builds the rest of its demos now: that would have held the way there up.)
       page.frame.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
       return;
     }
     page.el.classList.remove('is-landing');
     await flight.leave();
+    hideHome(page);
     glowIn(page);
     if (doc) { finish(page, doc, path, project); return; }
     // Its skeleton shows: the page itself, as soon as it is there.
