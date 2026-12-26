@@ -19,6 +19,8 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 export const mix = (a, b, t) => a + (b - a) * t;
 export const element = (className, parent) => { const e = document.createElement('div'); e.className = className; parent?.appendChild(e); return e; };
 const box = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+/** An element's own colour, if it has one. */
+const colourOf = (e) => { const c = e ? getComputedStyle(e).backgroundColor : ''; return /^(|transparent|rgba\(.*,\s*0\))$/.test(c) ? '' : c; };
 const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 const fade = (e, from, to, takes) => new Promise((done) => gsap.fromTo(e, { opacity: from }, { opacity: to, duration: takes, ease: 'power1.inOut', onComplete: done }));
 
@@ -88,6 +90,10 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
   const from = card ? card.frame : next ? box(link.getBoundingClientRect()) : { ...to };
   if (place) { from.top += place; if (card?.picture) card.picture.y += place; }
 
+  // The frame is solid, whatever is in it: its ground is the banner's own, or else the card's. (Axis's drawing is round, and the page
+  // showed in its corners.) What a project has laid under its picture (projectArt.js, flightScenes.js) goes over that.
+  hold.style.backgroundColor = colourOf(hero) || (card && colourOf(link.querySelector(card.narrow ? '.work-card-mobile-banner' : '.work-card'))) || '#0c0c0c';
+
   // The banner's picture on the page: px of the screen for each of its own, and where its left top is.
   const ctx = { stage, hold, from, to, card, next, art, key, hero, link, back, place };
   const layers = [], fades = [];
@@ -116,7 +122,7 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
     // shows a little more than the banner has, above or below: the same again, mirrored at its edge (a pixel over it, or a hairline of light
     // showed between them).
     const size = bw * Math.max(start.sx, end.sx), high = size * bh / bw;
-    hold.style.background = art.until ? `linear-gradient(90deg, ${art.until})` : art.ground || '';
+    hold.style.backgroundImage = art.until ? `linear-gradient(90deg, ${art.until})` : art.ground || '';
     lay(picture(art.banner.src, size, high), { w: bw, h: bh, size, high });
     if (art.until) for (const y of [1, 2 * bh - 1]) lay(picture(art.banner.src, size, high), { y, w: bw, h: bh, size, high, flip: true });
     // What stands elsewhere in the card than in the banner (projectArt.js, parts) is taken out of both, and goes by itself.
