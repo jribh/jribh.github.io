@@ -625,7 +625,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
-  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (away) rest(); else { last = 0; covered = true; kick(); } });
+  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; edgeShown.top = ''; } if (away) rest(); else { last = 0; covered = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } }); // (not built yet: that comes, below)
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)

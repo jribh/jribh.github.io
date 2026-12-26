@@ -2295,6 +2295,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 :is(#work-card-tata-neu, #work-card-song-lyrics, #work-card-remote-touch)::before,
 :is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner { --wash: 0.08; }
 #work-card-spacetime, .project-details-hero--spacetime { --wash: 0.085; }
+.project-details-hero--spacetime { --top-edge: rgb(42 59 158); } /* (its upper edge as shown: statusColour.js) */
 .work-card-axis::before, .project-details-hero--axis { --wash: 0.025; }
 .work-card-enterprise::before, .project-details-hero--enterprise { --wash: 0.022; }
 .project-details-hero--grain { --wash: 0.1; }
@@ -5164,3 +5165,6 @@ html.theme-anim #dark-overlay {
     html.under-bars .loading-overlay { position: absolute; inset: auto; left: 0; top: calc(-1 * var(--up)); width: 100%; height: var(--screen); box-sizing: border-box; padding: var(--up) 0 calc(var(--screen) - var(--up) - 100svh); }
     html.under-bars body { background-color: #000; }
 }
+/* A project's page opened by its own address, on a phone (statusColour.js): the status bar shows the body's colour at the page's top. */
+html.has-status body.project-details-page { position: relative; isolation: isolate; background-color: var(--status, #0C0C0C); }
+html.has-status body.project-details-page::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #0C0C0C; }

@@ -6,6 +6,7 @@ import './backButtonScroll.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { nextBanner } from './projectNext.js';
+import { statusColour } from './statusColour.js';
 
 function init() {
   const main = document.querySelector('.project-details-content');
@@ -16,7 +17,7 @@ function init() {
   const hero = document.querySelector('.project-details-hero');
   fadeAsTheyCome(document);
   const nav = main.querySelector('.pj-nav');
-  (hero ? bannerIn(hero) : Promise.resolve()).then(() => loadInOrder(document)).then(async () => {
+  (hero ? bannerIn(hero) : Promise.resolve()).then(() => { statusColour(hero); return loadInOrder(document); }).then(async () => {
     // The next project's banner at the end, as over the home page (projectRouter.js). Without it, its plain link stays.
     if (!nav || navigator.connection?.saveData) return;
     const href = nav.querySelector('a').getAttribute('href'), page = await fetch(href).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))));
