@@ -13,7 +13,7 @@
 //
 // The canvas is a little taller than the screen, so the bars of Safari sliding away uncover more of it, and it is stuck to the
 // screen by CSS (position: sticky) until LET'S TALK is in place. From there it leaves with the page, by itself.
-import { reededParams as GLASS, computeFluteWidthPx, pebbleRows } from '../effects/glassGLSL.js';
+import { reededParams as GLASS, computeFluteWidthPx, pebbleRows, GRAIN } from '../effects/glassGLSL.js';
 import { smooth, clamp01, pageLayout, progressForScroll, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, newSun, sunForScroll, contactShift, contactShiftUnits } from '../scrollScore.js';
 import { DAWN, dawnFront, dawnCover } from '../dawn.js';
 import { createSceneTheme } from '../sceneTheme.js';
@@ -473,7 +473,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       uWordsBlur: shown && !isTalk ? [u(Math.max(40, Math.min(shown.rest - 2, 130))), 0, 12] : [3, 2, TALK.blur * (1 - talking)],
       uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
       uVeil: veil.visible ? [u(veil.t * vh / 100), u(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
-      uScrim: [0.15 * calm, 0.48 * k, k], uGrain: 0.03 * (1 - 0.45 * bright),
+      uScrim: [0.15 * calm, 0.48 * k, k], uGrain: GRAIN.amount,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     sparks.draw({

@@ -9,7 +9,7 @@ import { loadPicture } from './loadPicture.js';
 import { LEVELS, createQuality, savedLevel, saveLevel } from './quality.js';
 import { isSoftware, nullContext } from './nullGL.js';
 import { createStillScene } from './stillScene.js';
-import { DITHER_GLSL, reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, createGrainPass, updateGrain, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
+import { DITHER_GLSL, reededParams, createReededPass, setReededResolution, tickReededTime, updateReeded as _updateReeded, GrainPass, grainForScreen, setReededDepth, setReededScrollProgress, setReededScrollRefractionMultiplier, setReededSplitScreenMode, setGlassFrost, createBlurPyramidPass, createBottomBlurPass, BottomBandPass, setBottomBlurLevels, setSceneCalm, setPhoneLook, setGlassFluteScale, setGlassPaneBehind, setGlassSun, setGlassShading } from './effects/OverlayEffects.js';
 import { stepSceneCalm } from './sceneCalm.js';
 import { createEyeLasers } from './eyeLasers.js';
 import { createSceneText } from './sceneText.js';
@@ -108,14 +108,6 @@ const PREFERS_REDUCED_MOTION = (function(){
     return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   } catch { return false; }
 })();
-
-// Width-based phone check using existing breakpoints (phones < 500px, tablets >= 500px)
-function isPhoneWidth() {
-  try {
-    const vw = window.visualViewport ? Math.floor(window.visualViewport.width) : window.innerWidth;
-    return vw < 500; // matches usage elsewhere (phone < 500, tablet 500-1100)
-  } catch { return false; }
-}
 
 const inactivityThreshold = 5000; // time before head moves back to position
 
@@ -302,6 +294,7 @@ const screenEdges = createScreenEdges(theCanvas, { enabled: IS_TOUCH_DEVICE });
 // Where there is no WebGL, or only the processor's, the head is a still picture (stillScene.js); ?scene=live and ?film draw
 // it whatever it takes (tests on machines without a graphics card).
 const SCENE_LIVE = /^(live)$/.test(new URLSearchParams(window.location.search).get('scene')) || new URLSearchParams(window.location.search).has('film');
+const IS_FILM = process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film'); // (headFilm.js)
 const _ownGL = theCanvas.getContext('webgl2', { alpha: true, depth: true, stencil: true, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: false })
   || theCanvas.getContext('webgl', { alpha: true, depth: true, stencil: true, antialias: false });
 const NO_SCENE = !_ownGL || (!SCENE_LIVE && isSoftware(_ownGL));
@@ -2011,12 +2004,8 @@ const brightnessContrastEffect = new BrightnessContrastEffect({
     contrast: 0.07     // subtle punch
 });
 
-// Grain overlay from the overlay effects module
-const { effect: grainEffect, pass: grainPass } = createGrainPass(camera);
-// Dial down grain on phones only (not tablets), based on width breakpoints
-if (IS_TOUCH_DEVICE && isPhoneWidth()) {
-  try { updateGrain(grainEffect, { opacity: 0.03 }); } catch {}
-}
+// The grain, and with it the picture onto the canvas: the last pass (added below).
+const grainPass = new GrainPass();
 
 
 
@@ -2113,6 +2102,18 @@ function _applyRendererPixelRatio(){
   renderer.setPixelRatio(pr);
   renderer.setSize(_lastCSSW, _lastCSSH, false);
   composer.setSize(_lastCSSW, _lastCSSH);
+  _sizeCanvas();
+}
+
+// The canvas itself has the screen's own pixels, whatever the scene is drawn at: the last pass enlarges the picture onto it and
+// lays the grain over it there (GrainPass). Not on a device that is behind already, nor past the budget, nor for the film.
+function _sizeCanvas(){
+  const dpr = window.devicePixelRatio || 1, scene = renderer.getPixelRatio();
+  const most = Math.sqrt(PIXEL_BUDGET / Math.max(1, _lastCSSW * _lastCSSH));
+  const own = _level().fine && !IS_FILM ? Math.max(scene, Math.min(dpr, most)) : scene;
+  const w = Math.floor(_lastCSSW * own), h = Math.floor(_lastCSSH * own);
+  if (theCanvas.width !== w || theCanvas.height !== h) { theCanvas.width = w; theCanvas.height = h; }
+  if (!IS_FILM) grainPass.amount = grainForScreen(dpr);
 }
 
 /** Draws at the level quality.js is at now. */
@@ -3047,7 +3048,6 @@ function applySceneTheme(th, zone) {
     // The glass's own shading reads as stripes on a pale room: much less of it.
     setGlassShading(_reedEffect, _themeMix(1, 0.2), _themeMix(1, 0.5));
   }
-  updateGrain(grainEffect, { opacity: (IS_TOUCH_DEVICE && isPhoneWidth() ? 0.03 : 0.06) * _themeMix(1, 0.55) });
   if (_bgGrad) {
     const B = _bgGrad.material.uniforms;
     B.uLight.value = light;
@@ -3083,7 +3083,7 @@ const eyeLasers = createEyeLasers({
 });
 composer.addPass(eyeLasers.pass);
 
-composer.addPass(new EffectPass(camera, grainEffect));
+composer.addPass(grainPass);
 
 // Create gradient background so it also refracts through the glass
 createGradientBackground();
@@ -3459,7 +3459,7 @@ animate();
 
 // The phones' footage of the head (src/headFilm.js, tools/phone/film.mjs): on a dev server, at ?film, the scene stops once
 // the intro is over and is drawn a frame at a time, as asked for.
-if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location.search).has('film')) {
+if (IS_FILM) {
   // The brushed metal (brushedMetal.js) is as fine as a desktop's pixels; a phone's head is smaller, and there it blurred
   // into plain metal. Wider streaks for the film, their sides as steep. (The materials are made later, from these numbers.)
   // A tablet's head is nearly as large as a computer's (?film=tablet), and stands in the computer's brighter room.
@@ -3517,7 +3517,7 @@ if (process.env.NODE_ENV !== 'production' && new URLSearchParams(window.location
           applySceneTheme(
             { light, spread: 1, from: [0, 1], to: [0, 1], turn: 1, held: 0, dawn: { over: 1, front: dawn, on: dawn <= DAWN.low ? 0 : dawn >= DAWN.high ? 2 : 1 } },
             { x: 0, y: sunY, r: irid, lag, shift, share: Math.min(1, irid), full: irid >= 9, none: irid <= 0 });
-          updateGrain(grainEffect, { opacity: 0 });
+          grainPass.amount = 0;
         },
       });
     }, 1500);

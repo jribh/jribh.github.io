@@ -9,8 +9,8 @@
 
 /** cost: what a frame takes, as a share of the first level's (measured on an integrated GPU, 1440x900). */
 export const LEVELS = [
-  { name: 'Ultra', res: 1, touchRes: 1, quick: false, sparks: 0, every: 1, cost: 1 },
-  { name: 'High', res: 1, touchRes: 1, quick: true, sparks: 1, every: 1, cost: 0.89 },
+  { name: 'Ultra', res: 1, touchRes: 1, fine: true, quick: false, sparks: 0, every: 1, cost: 1 },
+  { name: 'High', res: 1, touchRes: 1, fine: true, quick: true, sparks: 1, every: 1, cost: 0.89 },
   { name: 'Medium', res: 0.85, touchRes: 0.9, quick: true, sparks: 1, every: 1, cost: 0.69 },
   { name: 'Low', res: 0.72, touchRes: 0.8, quick: true, sparks: 2, every: 1, cost: 0.53 },
   { name: 'Lowest', res: 0.6, touchRes: 0.7, quick: true, sparks: 3, every: 1, cost: 0.4 },

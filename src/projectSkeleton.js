@@ -8,7 +8,7 @@ export function skeletonPage(key, link) {
   const art = artOf(key), hero = document.createElement('header'), main = document.createElement('main');
   hero.className = `project-details-hero ${art?.hero || ''}`;
   if (art?.until) hero.style.setProperty('--until', art.until);
-  if (art?.grain) hero.style.setProperty('--grain', art.grain);
+  if (art?.wash) hero.style.setProperty('--wash', art.wash);
   if (art?.banner) { const i = new Image(); i.alt = ''; i.className = art.imgClass || ''; i.src = art.banner.src; hero.appendChild(i); }
   // (Space and Time's is a scene, not a picture: the card has it.)
   if (key === 'spacetime' && link) {

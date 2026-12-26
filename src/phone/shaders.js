@@ -1,5 +1,5 @@
 // The phones' scene's three passes, as shader text (scene.js explains them).
-import { reededFrag, PYR_GLSL, DITHER_GLSL, BOTTOM_BLUR, CALM } from '../effects/glassGLSL.js';
+import { reededFrag, PYR_GLSL, DITHER_GLSL, GRAIN_GLSL, BOTTOM_BLUR, CALM } from '../effects/glassGLSL.js';
 import { IRID_COVER_GLSL } from '../iridGLSL.js';
 
 export const IVORY = [238, 231, 222];            // the light room, where the page goes on below the head
@@ -156,7 +156,7 @@ const GLASS = swap(swap(swap(swap(swap(reededFrag,
 if (!GLASS.includes(PYR_GLSL) || !GLASS.includes('frontAt(seen, pane) * frontAmt)')) throw new Error('the glass has changed: its blur');
 const GLASS_HERE = GLASS.replace('frontAt(seen, pane) * frontAmt)', 'frontAt(seen, pane) * frontAmt * clearOf(a))');
 
-export const FINISH = HEAD + /* glsl */`
+export const FINISH = HEAD + GRAIN_GLSL + /* glsl */`
 uniform sampler2D inputBuffer;
 uniform vec2 texelSize;
 uniform float uAll;       // the glass is in front of everything, all over: nothing is seen past it
@@ -228,16 +228,14 @@ void main() {
     float settled = lum * mix(1.0, ${CALM.gain.toFixed(2)}, uTone) / (1.0 + lum * uTone * ${CALM.knee.toFixed(2)});
     col = mix(col * settled / max(lum, 1e-4), vec3(settled), ${CALM.desat.toFixed(2)} * uTone);
   }
-  if (uFoot.w > 0.001) col = mix(col, vec3(${IVORY.map((v) => (v / 255).toFixed(4)).join(', ')}), uFoot.w * smoothstep(uFoot.z, 0.985, yTop));
+  float foot = uFoot.w > 0.001 ? uFoot.w * smoothstep(uFoot.z, 0.985, yTop) : 0.0;
+  if (foot > 0.0) col = mix(col, vec3(${IVORY.map((v) => (v / 255).toFixed(4)).join(', ')}), foot);
   if (uScrim.x > 0.001) {
     float d = length(vec2(vUv.x - 0.5, (yTop - uScrim.y) / uScrim.z) / vec2(1.2, 0.75));
     col *= 1.0 - uScrim.x * mix(mix(1.0, 0.82, min(d / 0.45, 1.0)), 0.45, clamp((d - 0.45) / 0.55, 0.0, 1.0));
   }
   col *= 1.0 - veil;
-  // The grain (effects/glassGLSL.js, grainFrag).
-  float g = fract(sin(dot(vUv, vec2(12.9898, 78.233))) * 43758.5453);
-  col = mix(col, mix(2.0 * col * g, 1.0 - 2.0 * (1.0 - col) * (1.0 - g), step(0.5, g)), uGrain);
-  fragColor = vec4(col, 1.0);
+  fragColor = vec4(grain(col, gl_FragCoord.xy, uGrain * (1.0 - foot)), 1.0); // (none by the foot, where the page goes on without)
 }`;
 
 export const FOOT = BOTTOM_BLUR;

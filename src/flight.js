@@ -117,7 +117,13 @@ export function createFlight({ link, hero, heading, key, place }) {
   if (scene.build) scene.build(ctx);
   else if (ctx.world) ctx.standard = standard(ctx, fades);
   if (ctx.world && scene.over) scene.over(ctx);
-  if (art?.grain) element('flight__grain', inner).style.opacity = art.grain;
+  // The grain: it goes with the frame's corner, so speck for speck it is the card's at one end and the banner's at the other, and
+  // nothing stirs as the stage comes or goes.
+  // The flat grey under it goes over from the card's to the banner's: phones' cards have none, and took a step lighter as they were tapped.
+  const wash = art?.hero ? element('flight__wash', hold).style : null, tile = wash || card ? element('flight__grain', hold) : null, grain = tile?.style;
+  if (tile && !wash) hold.prepend(tile); // (Nexus: on the red, under its picture. Its article has none, so it goes on the way)
+  const own = card ? link.querySelector(card.narrow ? '.work-card-mobile-banner' : '.work-card') : null, washTo = art?.wash || 0;
+  const washFrom = own ? +getComputedStyle(own, card.narrow ? '::after' : '::before').getPropertyValue('--wash') || 0 : washTo;
   let shell = null;
   if (card || next) {
     // The card itself, without its picture and its title: its shade, its grain, the lines under the title.
@@ -155,6 +161,7 @@ export function createFlight({ link, hero, heading, key, place }) {
     inner.style.transform = `translate3d(${r - W - l}px, ${b - H - t}px, 0)`;
     hold.style.transform = `translate3d(${W - r}px, ${H - b}px, 0)`;
     if (shell) { shell.style.transform = `translate3d(${W - r + from.left}px, ${H - b + from.top}px, 0)`; shell.style.opacity = 1 - now.at(dir > 0 ? 0 : 0.6, dir > 0 ? 0.2 : 0.96, clamp01); }
+    if (grain) { grain.transform = `translate3d(${l}px, ${t}px, 0)`; if (wash) wash.opacity = mix(washFrom, washTo, now.travel); else grain.opacity = `calc(var(--grain-much) * ${1 - now.travel})`; }
     for (const layer of ctx.layers) layer.put(now);
     for (const f of fades) f(now);
     scene.frame?.(ctx, now);

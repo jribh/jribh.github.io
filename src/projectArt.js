@@ -2,6 +2,7 @@
 // pixels wide, its left top at x, y. Found by matching the two (0.98 to 0.997 alike); the drawn ones (Axis, Enterprise) from their
 // drawings. So a card can open into its banner with what it shows moving as one thing (flight.js). wide: the cards side by side and
 // across the page; narrow: phones' (≤768px). ratio: the card's picture, width over height.
+// wash: the flat grey under the grain (styles.css, --wash, has the same numbers).
 import neu from './assets/neu-banner.webp';
 import song from './assets/song-banner.webp';
 import remote from './assets/remote-banner.webp';
@@ -14,37 +15,37 @@ const NARROW = matchMedia('(width <= 768px)');
 
 const ART = {
   'tata-neu': {
-    hero: 'project-details-hero--grain', until: '#665fe8, #665de3, #7458a8, #ce97f7, #dca0ff', grain: 0.1,
+    hero: 'project-details-hero--grain', until: '#665fe8, #665de3, #7458a8, #ce97f7, #dca0ff', wash: 0.1,
     banner: { src: neu, size: [3002, 700] },
     wide: { w: 1000.6, x: 1062.5, y: -54.8, ratio: 1636 / 1227 }, narrow: { w: 1044.5, x: 978.6, y: -18.1, ratio: 542 / 375 },
   },
   'song-lyrics': {
     two: true, // (its name takes two lines on wide screens: .pd-type-h1--two)
-    hero: 'project-details-hero--grain', until: '#320c44, #350d4b, #5b2984, #340e4b, #2d0941', grain: 0.1,
+    hero: 'project-details-hero--grain', until: '#320c44, #350d4b, #5b2984, #340e4b, #2d0941', wash: 0.1,
     banner: { src: song, size: [3002, 700] },
     wide: { w: 898.3, x: 1062.4, y: 19.7, ratio: 1369 / 1050 }, narrow: { w: 898.1, x: 1062.5, y: 19.8, ratio: 1173 / 900 },
   },
   'remote-touch': {
-    hero: 'project-details-hero--grain', until: '#1b2952, #1e4258, #36577c, #273686, #233879', grain: 0.1,
+    hero: 'project-details-hero--grain', until: '#1b2952, #1e4258, #36577c, #273686, #233879', wash: 0.1,
     banner: { src: remote, size: [2360, 700] },
     wide: { w: 854.3, x: 753.4, y: 14.7, ratio: 1371 / 1050 }, narrow: { w: 854.3, x: 753.4, y: 14.7, ratio: 1371 / 1050 },
   },
   guardian: {
-    hero: 'project-details-hero--grain', until: '#171b1e, #1b1f22, #252627, #1b1e21, #171b1e', grain: 0.067,
+    hero: 'project-details-hero--grain', until: '#171b1e, #1b1f22, #252627, #1b1e21, #171b1e', wash: 0.067,
     banner: { src: guardian, size: [2562, 774] },
     wide: { w: 1106, x: 727.5, y: -36.2, ratio: 1370 / 1050 }, narrow: { w: 1106.8, x: 727.2, y: -37.4, ratio: 1200 / 920 },
   },
   axis: {
-    hero: 'project-details-hero--axis', imgClass: 'project-details-hero__svg',
+    hero: 'project-details-hero--axis', wash: 0.025, imgClass: 'project-details-hero__svg',
     banner: { src: axis, size: [2636, 2636] },
     wide: { drawn: '.axis-art', w: 1899, x: 901, y: 968, ratio: 1899 / 700 }, narrow: { w: 598.1, x: 1019, y: 1019, ratio: 1 },
   },
   enterprise: {
-    hero: 'project-details-hero--enterprise',
+    hero: 'project-details-hero--enterprise', wash: 0.022,
     banner: { src: enterprise, size: [2188, 700] }, bannerNarrow: { src: enterpriseNarrow, size: [1389, 700] },
     wide: { drawn: '.ent-art', w: 1899, x: 462.8, y: -0.4, ratio: 1899 / 700 }, narrow: { w: 1364.9, x: -78.3, y: -173.2, ratio: 361 / 250 },
   },
-  spacetime: { hero: 'project-details-hero--spacetime', two: true },
+  spacetime: { hero: 'project-details-hero--spacetime', wash: 0.085, two: true },
   nexus: {},
 };
 

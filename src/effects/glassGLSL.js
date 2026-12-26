@@ -415,27 +415,29 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }
 `;
 
-// ---------------- Procedural Grain (overlay) ----------------
-export const grainParams = {
-  opacity: 0.06
+// ---------------- Grain ----------------
+// Fine, single-coloured noise added straight to the finished picture, a speck to a pixel, on computers, phones and tablets alike
+// (the cards and banners have the same as a tile: styles.css, --grain-tile). How much goes by how bright the picture is there: next
+// to nothing on the solid darks, which it made noisy, all of it in the midtones, so it shows where light runs out into dark, and
+// less again on a pale room (light mode, Contact), as paper has it. It never changes how bright a place is on the whole.
+export const GRAIN = {
+  amount: 0.085,           // the noise from end to end, as a share of white, in the midtones
+  dark: 0.22, light: 0.5,  // the share of it on black and on white
+  full: [0.24, 0.62],      // all of it between these brightnesses
 };
+/** On a screen of large pixels (an ordinary monitor) a speck is about twice the size it is on a sharp one, and stands out as much more. */
+export const grainForScreen = (dpr) => GRAIN.amount * Math.min(1, 0.3 + 0.35 * dpr);
 
-export const grainFrag = /* glsl */ `
-uniform float opacity;
-float random(vec2 uv) {
-  return fract(sin(dot(uv.xy ,vec2(12.9898,78.233))) * 43758.5453);
+export const GRAIN_GLSL = /* glsl */`
+float grainNoise(vec2 p) { // -0.5..0.5, even, and without a sine, which phones work out too coarsely
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z) - 0.5;
 }
-void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
-  float g = random(uv);
-  vec3 gv = vec3(g);
-  vec3 mask = step(gv, vec3(0.5));
-  vec3 overlay = mix(
-    2.0 * inputColor.rgb * gv,
-    1.0 - 2.0 * (1.0 - inputColor.rgb) * (1.0 - gv),
-    1.0 - mask
-  );
-  vec3 color = mix(inputColor.rgb, overlay, opacity);
-  outputColor = vec4(color, inputColor.a);
+vec3 grain(vec3 c, vec2 px, float amount) {
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float much = mix(${GRAIN.dark.toFixed(3)}, 1.0, smoothstep(0.0, ${GRAIN.full[0].toFixed(3)}, l)) * mix(1.0, ${GRAIN.light.toFixed(3)}, smoothstep(${GRAIN.full[1].toFixed(3)}, 1.0, l));
+  return c + grainNoise(px) * amount * much;
 }
 `;
 

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Effect, EffectPass, Pass, KawaseBlurPass, KernelSize } from 'postprocessing';
 import { iridUniforms } from '../iridescence.js';
-import { DITHER_GLSL, PYR_GLSL, REED_BEND_GLSL, reededParams, computeFluteWidthPx, pebblePixels, reededFrag, grainParams, grainFrag, BOTTOM_BLUR, CALM, bottomBlurFrag } from './glassGLSL.js';
-export { DITHER_GLSL, reededParams, grainParams, BOTTOM_BLUR, CALM, REED_BEND_GLSL };
+import { DITHER_GLSL, PYR_GLSL, REED_BEND_GLSL, reededParams, computeFluteWidthPx, pebblePixels, reededFrag, GRAIN_GLSL, grainForScreen, BOTTOM_BLUR, CALM, bottomBlurFrag } from './glassGLSL.js';
+export { DITHER_GLSL, reededParams, grainForScreen, BOTTOM_BLUR, CALM, REED_BEND_GLSL };
 
 // The same for the library's blur, whose passes round too: the contours came back through the frost.
 function dither(blurMaterial) {
@@ -213,20 +213,45 @@ export function setReededSplitScreenMode(effect, enabled, boundary = 0.5, rightS
   U.get('rightSideProgress').value = Math.max(0, Math.min(1, rightSideProgress));
 }
 
-export function createGrainPass(camera){
-  const effect = new Effect('ProceduralGrainEffect', grainFrag, {
-    uniforms: new Map([
-      ['opacity', new THREE.Uniform(grainParams.opacity)]
-    ])
-  });
-  const pass = new EffectPass(camera, effect);
-  return { effect, pass };
+/**
+ * The last pass: the picture onto the canvas, with its grain (glassGLSL.js). The canvas may have more pixels than the picture
+ * (main.js, _sizeCanvas): then this is where it is enlarged, as the browser did it, so a speck of grain is one of the screen's
+ * own pixels however coarsely the scene is drawn. Enlarged with the picture, the specks were soft blots, twice the size.
+ */
+export class GrainPass extends Pass {
+  constructor() {
+    super('GrainPass');
+    this.needsSwap = false;
+    this.fullscreenMaterial = new THREE.ShaderMaterial({
+      uniforms: { tPicture: { value: null }, uAmount: { value: 0 } },
+      vertexShader: /* glsl */`varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+      fragmentShader: /* glsl */`
+        uniform sampler2D tPicture;
+        uniform float uAmount;
+        varying vec2 vUv;
+        ${GRAIN_GLSL}
+        void main() {
+          vec4 c = texture2D(tPicture, vUv);
+          gl_FragColor = vec4(uAmount > 0.0 ? grain(c.rgb, gl_FragCoord.xy, uAmount) : c.rgb, c.a);
+        }`,
+      depthTest: false, depthWrite: false, toneMapped: false,
+      blending: THREE.NoBlending,
+    });
+  }
+  set amount(v) { this.fullscreenMaterial.uniforms.uAmount.value = v; }
+  get amount() { return this.fullscreenMaterial.uniforms.uAmount.value; }
+  render(renderer, inputBuffer) {
+    this.fullscreenMaterial.uniforms.tPicture.value = inputBuffer.texture;
+    renderer.setRenderTarget(null);
+    // (three.js takes the canvas to be the picture's size. A hair more, as it rounds down.)
+    const pr = renderer.getPixelRatio(), canvas = renderer.domElement;
+    renderer.getViewport(_viewport);
+    renderer.setViewport(0, 0, (canvas.width + 0.01) / pr, (canvas.height + 0.01) / pr);
+    renderer.render(this.scene, this.camera);
+    renderer.setViewport(_viewport);
+  }
 }
-
-export function updateGrain(effect, partial){
-  Object.assign(grainParams, partial || {});
-  if (effect) effect.uniforms.get('opacity').value = grainParams.opacity;
-}
+const _viewport = new THREE.Vector4();
 
 /** The bottom blur, reading a BlurPyramidPass that runs before it. */
 export function createBottomBlurPass(camera, pyramid){

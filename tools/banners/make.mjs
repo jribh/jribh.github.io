@@ -1,6 +1,6 @@
 // The project pages' photo banners (src/assets/*-banner.webp) and the three photo cards with the same grain (*-image.webp, and
-// phone/*-image.webp), from the ones beside this file: the same pictures without their grain, which is laid over them again in the
-// page (styles.css, .project-details-hero--grain, .work-card-background::after), one small tile for all.
+// phone/*-image.webp), from the ones beside this file: the same pictures without their grain. The page lays the site's
+// own over them (tools/grain), on a flat grey of the same strength (styles.css and projectArt.js, --wash).
 // With it in the file each weighed 1.0 to 1.3 MB, near-lossless so as not to smear it, and on a tablet's first visit the page stood
 // without its banner for three or four seconds; without it, 50 to 90 kB.
 //
@@ -18,20 +18,11 @@ import sharp from 'sharp';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), out = path.resolve(here, '../../src/assets'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'banners-'));
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
-const A = { guardian: 0.067, remote: 0.1, song: 0.1, neu: 0.1, 'tata_neu_image.jpg': 0.08, 'remote-touch-image.jpg': 0.08, 'song-lyrics-image.jpg': 0.08 }; // (--grain in the pages: guardian's and the cards' are fainter)
+const A = { guardian: 0.067, remote: 0.1, song: 0.1, neu: 0.1, 'tata_neu_image.jpg': 0.08, 'remote-touch-image.jpg': 0.08, 'song-lyrics-image.jpg': 0.08 }; // (--wash in the pages: guardian's and the cards' are fainter)
 const PHONE = { 'remote-touch-image.jpg': 1050, 'song-lyrics-image.jpg': 900 }; // (how high the phones' are)
-const MEAN = 186, KEEP = 0.5, TILE = 160;
+const MEAN = 186, KEEP = 0.5;
 const kb = (f) => `${(fs.statSync(f).size / 1000).toFixed(0)} kB`;
 
-// The tile: the noise itself, from a plain corner of a banner.
-{
-  const raw = await sharp(path.join(here, 'song.webp')).extract({ left: 60, top: 60, width: TILE, height: TILE }).removeAlpha().raw().toBuffer();
-  const n = TILE * TILE, mean = [0, 1, 2].map((k) => { let s = 0; for (let i = k; i < raw.length; i += 3) s += raw[i]; return s / n; });
-  const tile = Uint8Array.from({ length: n }, (_, i) => { const d = (raw[i * 3] - mean[0] + raw[i * 3 + 1] - mean[1] + raw[i * 3 + 2] - mean[2]) / 3; return Math.max(0, Math.min(255, Math.round((MEAN + d / A.song) / 10) * 10)); });
-  const file = path.join(out, 'banner-grain.webp');
-  await sharp(tile, { raw: { width: TILE, height: TILE, channels: 1 } }).webp({ lossless: true, effort: 6 }).toFile(file);
-  console.log('banner-grain.webp', kb(file));
-}
 await Promise.all(Object.entries(A).map(async ([name, a]) => {
   const card = name.endsWith('.jpg'), from = path.join(here, card ? name : name + '.webp');
   const src = path.join(tmp, name + '.png'), clean = path.join(tmp, name + '-clean.png'), file = path.join(out, card ? name.replace('.jpg', '.webp') : name + '-banner.webp');
