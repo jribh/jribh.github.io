@@ -149,7 +149,7 @@ html.no-scene .contact-email-wrapper { margin-top: 0; }
 /* ---------- CURTAINS DOWN, the foot of the page (phones and tablets; computers have it as styles.css says) ----------
    As wide as the page's margins allow, as LET'S TALK is at the other end of the section, in Anton itself (its bold is made up by the
    browser). Upright it is two lines, on a phone on its side one, on a tablet on its side two beside the head. Its box ends just above
-   the navigation, so nothing of it lies under that or Safari's bars. How it comes down: curtainsDown.js.
+   the navigation, so nothing of it lies under that or Safari's bars. It arrives as all copy does: textAnimations.js.
    The sizes: CURTAINS is 3.428em of ink, DOWN 2.113em, the logo as tall as their capitals (0.859em) 0.993em. */
 html.is-film .curtains-block {
     --words: 3.428;
@@ -202,18 +202,3 @@ html.is-tablet .curtains-block { margin-top: 9em; padding-bottom: 9.2em; }
 @media (orientation: landscape) and (width > 1280px) {                   /* (there the copy stands further in: from the bottom bar's edge) */
     html.is-tablet .curtains-block { width: 41vw; margin-left: calc(4.3em - (100vw - 11em) / 6); }
 }
-
-/* (While it comes down: a box over the words that clips at the rail, a strip for each fold with the words behind it, and the shading that
-   makes cloth of them, which goes once they hang.) */
-.curtains-stage { position: absolute; left: 0; width: 100%; visibility: hidden; pointer-events: none; will-change: opacity; }
-.curtains-stage.is-on { visibility: visible; }
-.curtains-cloth { position: absolute; inset: 0 -2px -4%; overflow: hidden; }
-.curtains-fold { position: absolute; top: 0; height: calc(100% / 1.04); overflow: hidden; transform: translateY(-102%); will-change: transform; }
-.curtains-fold::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, rgb(110 72 78 / 0.26), rgb(110 72 78 / 0.07) 38%, rgb(255 255 255 / 0.1) 62%, rgb(110 72 78 / 0.18));
-}
-html.is-film .curtains-fold .heading-h2 { position: absolute; }
-.curtains-rail { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--primary-main); transform: scaleX(0); will-change: transform; }

@@ -14,7 +14,6 @@ import '../gsapButtonFlair.js';
 import '../beyondSvgAnim.js';
 import '../eyeCandyAnim.js';
 import '../contactArrowAnimation.js';
-import '../curtainsDown.js';
 import './pictures.js';
 import { PHONE_KIT } from './kit.js';
 import { begin } from './begin.js';

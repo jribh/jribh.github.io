@@ -10,12 +10,14 @@ gsap.registerPlugin(ScrollTrigger);
 // every step, and on a first visit the browser built a shader for each few pixels of it, holding the whole page still each time.
 const AWAY = { autoAlpha: 0, y: 28, skewY: 2 }, HERE = { autoAlpha: 1, y: 0, skewY: 0 };
 const BEHIND = 0.07; // s from one part to the next
-const partsOf = (el) => (el.matches('.enterprise-right, .contact-form, .contact-footer') ? [...el.children] : [el]);
-const hide = (el) => gsap.set(partsOf(el), AWAY);
+const partsOf = (el) => (el.matches('.enterprise-right, .contact-form, .contact-footer, .curtains-block .heading-h2') ? [...el.children].filter((e) => e.tagName !== 'BR') : [el]);
+// (CURTAINS DOWN, as large as phones and tablets have it, only fades where less motion is asked for.)
+const awayOf = (el) => (el.matches('.curtains-block .heading-h2') && matchMedia('(prefers-reduced-motion: reduce)').matches ? { ...AWAY, y: 0, skewY: 0 } : AWAY);
+const hide = (el) => gsap.set(partsOf(el), awayOf(el));
 const show = (el) => gsap.set(partsOf(el), HERE);
 const arrive = (el, { duration = 1, ease = 'expo.out', onComplete = null } = {}) =>
-  gsap.fromTo(partsOf(el), AWAY, { ...HERE, duration, ease, stagger: BEHIND, overwrite: 'auto', onComplete });
-const leave = (el) => gsap.to(partsOf(el), { ...AWAY, duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
+  gsap.fromTo(partsOf(el), awayOf(el), { ...HERE, duration, ease, stagger: BEHIND, overwrite: 'auto', onComplete });
+const leave = (el) => gsap.to(partsOf(el), { ...awayOf(el), duration: 0.35, ease: 'power2.in', overwrite: 'auto' });
 
 /**
  * Text Reveal Animations
@@ -252,7 +254,16 @@ class TextAnimations {
       }
 
       // Curtains block - split text animation for each text span separately
-      // (Phones and tablets have it as the page's last statement, with an entrance of its own: curtainsDown.js.)
+      // On phones and tablets it is the page's last statement, margin to margin (phone.css): it arrives as copy does, its two lines and
+      // the logo one just behind the other.
+      if (FILMED) {
+        const curtains = section6.querySelector('.curtains-block .heading-h2');
+        if (!curtains._initSet) {
+          hide(curtains);
+          curtains._initSet = true;
+        }
+        this.createScrollTriggerAnimation(curtains, { start: 'top 78%', duration: 0.8, ease: 'expo.out' });
+      }
       const curtainsText1 = FILMED ? null : section6.querySelector('.curtains-text-1');
       const curtainsText2 = FILMED ? null : section6.querySelector('.curtains-text-2');
       
