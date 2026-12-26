@@ -421,8 +421,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 // to nothing on the solid darks, which it made noisy, all of it in the midtones, so it shows where light runs out into dark, and
 // less again on a pale room (light mode, Contact), as paper has it. It never changes how bright a place is on the whole.
 export const GRAIN = {
-  amount: 0.085,           // the noise from end to end, as a share of white, in the midtones
-  dark: 0.22, light: 0.5,  // the share of it on black and on white
+  amount: 0.12,            // the noise from end to end, as a share of white, in the midtones
+  dark: 0.18, light: 0.5,  // the share of it on black and on white
   full: [0.24, 0.62],      // all of it between these brightnesses
 };
 /** On a screen of large pixels (an ordinary monitor) a speck is about twice the size it is on a sharp one, and stands out as much more. */
