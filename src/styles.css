@@ -3800,16 +3800,12 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     z-index: 10500;
     pointer-events: none;
 }
-.site-rail.is-off { display: none; }
-.site-rail__line { position: fixed; top: 0; bottom: 0; width: 1px; }
-.site-rail__line--l {
-    left: var(--frame-x);
-    background: rgb(255 255 255 / 0.16);
-    -webkit-mask-image: linear-gradient(to bottom, #000 24px, transparent 24px, transparent calc(48px + var(--rail-label-h, 0px)), #000 calc(48px + var(--rail-label-h, 0px)));
-    mask-image: linear-gradient(to bottom, #000 24px, transparent 24px, transparent calc(48px + var(--rail-label-h, 0px)), #000 calc(48px + var(--rail-label-h, 0px)));
-}
-.site-rail__line--r {
-    right: var(--frame-x);
+.site-rail__line { position: fixed; top: 0; bottom: 0; width: 1px; overflow: hidden; }
+.site-rail__line--l { left: var(--frame-x); }
+.site-rail__line--r { right: var(--frame-x); }
+.site-rail__ink { position: absolute; inset: 0; }
+.site-rail__line--l .site-rail__ink { background: rgb(255 255 255 / 0.16); }
+.site-rail__line--r .site-rail__ink {
     background: rgb(255 255 255 / 0.12);
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% + var(--rail-dots-h, 0px) / 2 + 6px), #000 calc(50% + var(--rail-dots-h, 0px) / 2 + 6px));
     mask-image: linear-gradient(to bottom, #000 calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% - var(--rail-dots-h, 0px) / 2 - 6px), transparent calc(50% + var(--rail-dots-h, 0px) / 2 + 6px), #000 calc(50% + var(--rail-dots-h, 0px) / 2 + 6px));
@@ -4109,7 +4105,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 /* Side strips: the vertical label starts lower, clear of the fps readout and the "All projects" button. */
 .site-rail { --rail-label-top: 104px; }
 .site-rail__label { top: var(--rail-label-top); }
-.site-rail__line--l {
+.site-rail__line--l .site-rail__ink {
     -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)), #000 calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)));
     mask-image: linear-gradient(to bottom, #000 calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) - 12px), transparent calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)), #000 calc(var(--rail-label-top) + 12px + var(--rail-label-h, 0px)));
 }
@@ -4331,32 +4327,26 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 /* (The shade goes by what shows of the banner: on iPhones it runs on below that, behind the toolbar. Two lines reach higher.) */
 @media (width <= 768px) { .pj-next::after { --seen: calc(0.8 * var(--hero-h)); background: linear-gradient(to bottom, transparent calc(0.45 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next--two::after { background: linear-gradient(to bottom, transparent calc(0.2 * var(--seen)), rgb(0 0 0 / 0.5) calc(0.6 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next .pj-next__copy { left: 20px; right: 20px; } }
 
-/* Side strips fade in (sideRail.js restarts this on every page): the hairlines draw down from the top,
-   then the label and the dots, one after another, come in. */
-.site-rail__line {
-    clip-path: inset(0 0 100% 0);
-    transition: clip-path 1.6s cubic-bezier(0.65, 0, 0.2, 1);
-}
-.site-rail__line--r { transition-delay: 0.12s; }
-.site-rail__label {
-    opacity: 0;
-    transition: opacity 1.1s ease 0.6s;
-}
-.site-rail__item {
-    opacity: 0;
-    transform: translateX(8px);
-    transition: opacity 0.8s ease, transform 1s cubic-bezier(0.2, 0.7, 0.2, 1);
-    transition-delay: calc(0.5s + var(--i, 0) * 70ms);
-}
-.site-rail.is-shown .site-rail__line { clip-path: inset(0); }
-.site-rail.is-shown .site-rail__label,
-.site-rail.is-shown .site-rail__item { opacity: 1; transform: none; }
-.site-rail.is-resetting,
-.site-rail.is-resetting * { transition: none !important; }
+/* Side strips draw in, once for each page (sideRail.js): the hairlines come down from the top, and the label and the dots, one after
+   another, with them. On the way between two pages it is over as the picture lands. The line's box comes down while the line in it is
+   held still against it, so it is drawn, not pushed in, and by transforms alone. (Animations, not transitions: light mode's own
+   changes set those, .theme-anim.) */
+.site-rail:not(.is-shown) { visibility: hidden; }
+.site-rail.is-over { z-index: 20001; } /* (over the flight's stage) */
+.site-rail.is-over .site-rail__dots { pointer-events: none; }
+.site-rail.is-leaving { z-index: 20001; opacity: 0; transition: opacity 0.12s linear; } /* (as long as GONE, sideRail.js) */
+.site-rail.is-leaving .site-rail__dots { pointer-events: none; }
+.site-rail.is-shown .site-rail__line { animation: rail-line 0.4s cubic-bezier(0.3, 0.5, 0.2, 1) var(--rail-wait, 0ms) backwards; }
+.site-rail.is-shown .site-rail__ink { animation: rail-ink 0.4s cubic-bezier(0.3, 0.5, 0.2, 1) var(--rail-wait, 0ms) backwards; }
+.site-rail.is-shown .site-rail__label { animation: rail-fade 0.3s ease calc(var(--rail-wait, 0ms) + 100ms) backwards; }
+.site-rail.is-shown .site-rail__item { animation: rail-dot 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--rail-wait, 0ms) + 80ms + var(--i, 0) / var(--n, 1) * 120ms) backwards; }
+@keyframes rail-line { from { transform: translateY(-100%); } }
+@keyframes rail-ink { from { transform: translateY(100%); } }
+@keyframes rail-fade { from { opacity: 0; } }
+@keyframes rail-dot { from { opacity: 0; transform: translateX(8px); } }
 @media (prefers-reduced-motion: reduce) {
-    .site-rail__item { transform: none; }
-    .site-rail__line { clip-path: none; opacity: 0; transition: opacity 0.6s ease; }
-    .site-rail.is-shown .site-rail__line { opacity: 1; }
+    .site-rail.is-shown :is(.site-rail__line, .site-rail__item) { animation-name: rail-fade; }
+    .site-rail.is-shown .site-rail__ink { animation: none; }
 }
 
 /* ---------- 2026-12 round 4 ---------- */
@@ -4951,9 +4941,9 @@ html.is-firing .custom-cursor { mix-blend-mode: normal; }
 .theme-switch__button.is-loading { animation: themeSwitchWait 0.8s ease-in-out 0.25s infinite alternate; } /* (a quick load doesn't show) */
 @keyframes themeSwitchWait { from { opacity: 1; } to { opacity: 0.35; } }
 /* Section 2's red room (sceneTheme.js, scene-red): the strip's red dot would vanish on it, and the faint greys nearly. */
-html.scene-red .site-rail__item.is-active .site-rail__dot { background: #fff; }
-html.scene-red .site-rail__dot { background: rgb(255 255 255 / 0.72); }
-html.scene-red .site-rail__label { color: rgb(255 255 255 / 0.85); }
+html.scene-red :where(.is-home) .site-rail__item.is-active .site-rail__dot { background: #fff; }
+html.scene-red :where(.is-home) .site-rail__dot { background: rgb(255 255 255 / 0.72); }
+html.scene-red :where(.is-home) .site-rail__label { color: rgb(255 255 255 / 0.85); }
 html.scene-red .performance-hud__label,
 html.scene-red .performance-hud__details { color: rgb(255 255 255 / 0.85); }
 body.project-overlay-open .theme-switch { display: none; }
@@ -4990,13 +4980,13 @@ html.theme-light-corners .music-toggle:hover { background: rgb(22 22 24 / 0.05);
 html.theme-light-top .performance-hud__label { color: rgb(22 22 24 / 0.5); }
 html.theme-light-top .performance-hud__value { color: #161618; }
 html.theme-light-top .performance-hud__details { color: rgb(22 22 24 / 0.55); }
-html.theme-light .site-rail__line--l { background: rgb(22 22 24 / 0.16); }
-html.theme-light .site-rail__line--r { background: rgb(22 22 24 / 0.12); }
-html.theme-light .site-rail__progress { background: rgb(22 22 24 / 0.55); }
-html.theme-light-label .site-rail__label { color: rgb(22 22 24 / 0.5); }
-html.theme-light .site-rail__dot { background: rgb(22 22 24 / 0.42); }
-html.theme-light .site-rail__item:hover .site-rail__dot { background: #161618; }
-html.theme-light .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
+html.theme-light :where(.is-home) .site-rail__line--l .site-rail__ink { background: rgb(22 22 24 / 0.16); }
+html.theme-light :where(.is-home) .site-rail__line--r .site-rail__ink { background: rgb(22 22 24 / 0.12); }
+html.theme-light :where(.is-home) .site-rail__progress { background: rgb(22 22 24 / 0.55); }
+html.theme-light-label :where(.is-home) .site-rail__label { color: rgb(22 22 24 / 0.5); }
+html.theme-light :where(.is-home) .site-rail__dot { background: rgb(22 22 24 / 0.42); }
+html.theme-light :where(.is-home) .site-rail__item:hover .site-rail__dot { background: #161618; }
+html.theme-light :where(.is-home) .site-rail__halo { border-color: rgb(22 22 24 / 0.6); }
 @media (width <= 768px) {
     html.theme-light-corners .music-toggle { background: rgb(240 234 226 / 0.5); border-color: rgb(22 22 24 / 0.12); }
 }
@@ -5072,7 +5062,7 @@ html.theme-anim .music-toggle,
 html.theme-anim .performance-hud__label,
 html.theme-anim .performance-hud__value,
 html.theme-anim .performance-hud__details,
-html.theme-anim .site-rail__line,
+html.theme-anim .site-rail__ink,
 html.theme-anim .site-rail__progress,
 html.theme-anim .site-rail__label,
 html.theme-anim .site-rail__dot,

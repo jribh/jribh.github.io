@@ -292,7 +292,7 @@ const start = () => {
 	if (!window.__startupDone) {
 		holdRail();
 		// Safety net: whatever path the intro takes, the strips come in once it's done.
-		window.addEventListener('portfolio:startup-done', () => releaseRail(400), { once: true });
+		window.addEventListener('portfolio:startup-done', () => releaseRail(), { once: true });
 	}
 	initContactButton();
 	initScrollbar();

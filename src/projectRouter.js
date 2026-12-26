@@ -12,7 +12,7 @@ import { createFlight, dip } from './flight.js';
 import { skeletonPage } from './projectSkeleton.js';
 import { nextBanner } from './projectNext.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
-import { setRailContext, scrollerContext, projectItems, docOffsetTop } from './sideRail.js';
+import { setRailContext, setRailItems, settleRail, scrollerContext, projectItems, docOffsetTop } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
 import { FILMED } from './layout.js';
@@ -240,7 +240,7 @@ function finish(page, doc, path, project) {
     window.__refreshCursorTargets?.(banner);
   }).catch(() => {});
   window.__refreshCursorTargets?.(page.el);
-  setRailContext(scrollerContext(page.el, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(page.el)), { delay: 250 });
+  setRailItems(projectItems(page.el));
 }
 
 /** The page's text fades in under its banner, as that comes to rest. onStage: the flight's stage still lies over the banner. The page's
@@ -391,6 +391,9 @@ function openProject(href, { push = true, link = null } = {}) {
     await flight.ready();
     // (Its headline comes in on the way.)
     if (standalone) (ahead.get(path)?.doc || fetchDoc(path, { cache: 'default' })).then((d) => flight.headline(d)).catch(() => {});
+    // The strips change on the way: the old page's go as it does, the new one's draw in once it is dark and are there as the picture
+    // lands. (Nexus has its own, which come out from under its red as it is scrolled.)
+    setRailContext(standalone ? null : scrollerContext(page.el, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, doc ? projectItems(page.el) : []), { delay: 160, over: true });
     await flight.go({
       covered() {
         if (fromHome) window.__music?.pauseForProject();
@@ -398,7 +401,6 @@ function openProject(href, { push = true, link = null } = {}) {
         if (fromHome) cameBy = openKey;
         showPage(page);
         setOverlayOpen(true);
-        setRailContext(null);
         if (standalone) return;
         page.el.classList.add('is-landing'); // (its banner is still on the stage)
         arrive(page, true);
@@ -431,6 +433,7 @@ function openProject(href, { push = true, link = null } = {}) {
     }
     page.el.classList.remove('is-landing');
     await flight.leave();
+    settleRail();
     hideHome(page);
     glowIn(page);
     if (doc) { finish(page, doc, path, project); return; }
@@ -478,8 +481,10 @@ function closeToHome() {
       // (The cards' reveals follow the scroll a little behind it: here they are where the page is.)
       ScrollTrigger.update();
       for (const t of ScrollTrigger.getAll()) { const behind = t.getTween?.(); if (behind && typeof behind.progress === 'function') behind.progress(1); }
+      setRailContext(homeRailContext(), { delay: 100, over: true }); // (as the home page comes up)
     };
     shown = null;
+    setRailContext(null);
     if (page.flight) {
       await page.flight.undo({ covered() { removePage(page); home(); } });
     } else if (link && bannerInSight(page)) {
@@ -497,7 +502,7 @@ function closeToHome() {
     window.__navLock = false;
     window.__cursorApi?.ensureVisible?.();
     openKey = null;
-    setRailContext(homeRailContext(), { delay: 150 });
+    settleRail();
     window.__music?.resumeAfterProject();
   });
 }

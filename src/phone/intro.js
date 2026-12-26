@@ -58,7 +58,7 @@ export function createIntro({ reduced }) {
     tl.to(nav, { opacity: 1, visibility: 'visible', duration: 1.2, ease: 'power2.out' }, reveal);
     tl.to(links, { opacity: 1, y: 0, duration: 1.2, ease: 'power2.out', stagger: 0.12 }, reveal + 0.24);
     if (!carried) tl.to(logo, { opacity: 1, duration: 2.4, ease: 'power2.out' }, reveal + 0.36);
-    tl.call(() => window.__siteRail?.release(), null, reveal + 0.45);
+    tl.call(() => window.__siteRail?.release(), null, reveal - 0.4); // (as main.js)
     tl.call(() => { window.__startupDone = true; window.dispatchEvent(new Event('portfolio:startup-done')); }, null, reveal + 0.5);
     await tl;
   }

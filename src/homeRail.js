@@ -19,7 +19,8 @@ export function homeRailContext() {
   return {
     label: 'Jribh Shandilya',
     items,
-    observe: q('#content'),
+    home: true,
+    observe: () => q('#content'),
     getScroll: () => (smooth() ? ss().scrollCurrent : window.scrollY),
     getMax: () => (smooth() ? ss().content.scrollHeight : document.documentElement.scrollHeight) - window.innerHeight,
     topOf: (n) => docOffsetTop(n),

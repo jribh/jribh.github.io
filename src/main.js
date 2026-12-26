@@ -3787,8 +3787,8 @@ async function startStartupSequence(){
     ease: 'power2.out'
   }, 'navReveal+=0.18'); // 3x of 60ms
   
-  // Side strips (sideRail.js) draw in with the rest of the navigation.
-  tl.call(() => window.__siteRail?.release(), null, 'navReveal+=0.45');
+  // The side strips (sideRail.js) come just before it, as the head comes up: they are there when the navigation is.
+  tl.call(() => window.__siteRail?.release(), null, 'navReveal-=0.4');
 
   // Phase 4: exposure/background 800ms after eyes
   // The head's lift starts (phase4 + 0.1 s) while the eyes are still opening: they take EYES_OPEN_S, so it

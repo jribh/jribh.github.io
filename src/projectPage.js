@@ -13,7 +13,7 @@ function init() {
   if (!main) return;
   const project = projectFor(window.location.href);
   const label = project ? `${project.name} · ${project.kind}` : 'Project';
-  setRailContext(windowContext(label, projectItems(main)), { delay: 300 });
+  setRailContext(windowContext(label, projectItems(main)));
   const hero = document.querySelector('.project-details-hero');
   fadeAsTheyCome(document);
   const nav = main.querySelector('.pj-nav');
