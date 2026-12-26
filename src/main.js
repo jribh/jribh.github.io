@@ -2920,17 +2920,22 @@ function prewarmLooks() {
   prepareBaked();
   prewarmHead('irid', 2);
   prewarmHead('baked', 0);
-  if (_hairTheme) drawTiny(solidHairPart().collect());
+  prewarmGlassHair();
 }
-/** Draws something once, out of sight. */
-function drawTiny(part) {
-  const target = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(4, 4);
+/** The scene as the first pixels of the scroll draw it, once, out of sight: the hair is glass from there on, its depth drawn
+ *  first and the rest blended. On a Mac the same shader is built again for that, and held the scroll 80 ms where it began; it
+ *  goes by the target's kind too, hence the picture's own. */
+function prewarmGlassHair() {
+  if (!_hairTheme) return;
+  const target = renderer.getRenderTarget(), on = iridUniforms.uIridOn.value;
   try {
-    renderer.setRenderTarget(rt);
-    renderer.render(part, camera);
+    iridUniforms.uIridOn.value = 1;
+    setHairGlass(true);
+    renderScene.render(renderer, composer.inputBuffer, null, 0, false);
   } catch {} finally {
+    setHairGlass(on > 0);
+    iridUniforms.uIridOn.value = on;
     renderer.setRenderTarget(target);
-    rt.dispose();
   }
 }
 const sceneTheme = createSceneTheme({

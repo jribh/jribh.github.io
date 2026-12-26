@@ -118,9 +118,25 @@ look the same as the live site's.
 
 ### What is left
 
-- Firefox by hand: opens, scrolls smoothly, looks right.
+- Firefox on Windows by hand: opens, scrolls smoothly, looks right. (Tried on the Mac since, see below.)
 - At 125% scaling one shader is still built at about 3950 px (29 ms, a faint tilted layer in a rounded clip): its sample brings it up on
   a bare page, but not on this one.
-- The Mac hasn't seen the new samples: one first visit there, to check that the warm-up takes no longer.
 - `visit.mjs` lost its connection to the browser in several runs here too. Those were run again and are not in the table, but for one live
   second visit, which is why there are two.
+
+### Back on the Mac, the same day
+
+M4 MacBook Air 15", Chrome for Testing 159 with its Metal store emptied before each visit, window 1710x930:
+
+| | before the Windows changes | with them | with the fix below |
+| --- | --- | --- | --- |
+| Opens | 5.0 s | 5.2 s | 5.2 s |
+| Warm-up | 2.2 s | 2.3 s | 2.3 s |
+| First scroll, frames lost | 6 of 682 | 4 of 681, twice | 0 of 682, twice |
+| First scroll, worst frame | 67 ms | 83 ms | 17 ms |
+
+- The hold as the scroll begins was still there with the hair's depth built ahead: it was the lit hair as it turns to glass, which a Mac
+  builds again for being blended. `prewarmGlassHair()` in `src/main.js` draws that frame once under the loading screen, in place of
+  the depth alone. Not run on Windows, where it draws the same depth and more.
+- Firefox 159: opens, looks right in every section, no errors. First half of the page: 2 to 5% of the frames lost (live: 11%).
+- Safari: nothing lost in any section.
