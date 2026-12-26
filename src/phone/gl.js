@@ -60,7 +60,7 @@ export function upload(gl, t, source, { premultiply = false, mips = false } = {}
 export function target(gl) {
   const tex = texture(gl), fb = gl.createFramebuffer();
   const T = {
-    tex, w: 0, h: 0,
+    tex, fb, w: 0, h: 0,
     size(w, h) {
       if (T.w === w && T.h === h) return;
       T.w = w; T.h = h;

@@ -20,9 +20,20 @@ uniform sampler2D uFilm;
 uniform vec4 uView;   // the canvas's uv to the head's frame (both y up): x scale, x offset, y scale, y offset
 uniform vec2 uTexel;  // half a texel of a tile, as a share of it
 const float ROW = 0.4;
+// The finer films (scene.js, sharp) hold one light, over depth | clear, half size each.
+uniform float uSolo;
+const float SOLO = 2.0 / 3.0;
 // (Below the frame the sweater runs on, and at its sides whatever leaves it there.)
 vec2 tileAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return clamp(vec2(h.x, 1.0 - h.y), uTexel, 1.0 - uTexel); }
 vec3 tile(vec2 t, float col, float row) { return texture(uFilm, vec2((col + t.x) * 0.5, (row + t.y) * ROW)).rgb; }
+vec3 headIn(vec2 t, float light) {
+  if (uSolo > 0.5) return texture(uFilm, vec2(t.x, t.y * SOLO)).rgb;
+  return light < 0.5 ? tile(t, 0.0, 0.0) : light < 1.5 ? tile(t, 1.0, 0.0) : tile(t, 0.0, 1.0);
+}
+float depthIn(vec2 t) {
+  if (uSolo > 0.5) return texture(uFilm, clamp(t, 1.5 * uTexel, 1.0 - 1.5 * uTexel) * vec2(0.5, 1.0 - SOLO) + vec2(0.0, SOLO)).r;
+  return tile(t, 1.0, 1.0).r;
+}
 float matte(float depth) { return smoothstep(0.06, 0.26, depth); }
 `;
 
@@ -45,7 +56,7 @@ vec3 fromOklab(vec3 c) {
 vec3 room(vec2 uv, float i) { return texture(uRooms, vec2((i + clamp(uv.x, 0.011, 0.989)) / 3.0, 1.0 - uv.y)).rgb; }
 // The head's picture in a light (0 dark, 1 red, 2 light), its lids over it while it blinks.
 vec3 look(vec2 t, float light) {
-  vec3 c = light < 0.5 ? tile(t, 0.0, 0.0) : light < 1.5 ? tile(t, 1.0, 0.0) : tile(t, 0.0, 1.0);
+  vec3 c = headIn(t, light);
   if (uLid < -0.5) return c;
   vec2 q = (t - uLids.xy) / (uLids.zw - uLids.xy);
   vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), q));
@@ -57,7 +68,7 @@ vec3 look(vec2 t, float light) {
 }
 void main() {
   vec2 t = tileAt(vUv);
-  float depth = tile(t, 1.0, 1.0).r;
+  float depth = depthIn(t);
   // Where the screen shows more than the frame's width (short phones), the hair that leaves the frame thins out at its
   // sides rather than run on; the shoulders do run on.
   float side = (vUv.x * uView.x + uView.y - 0.5) * 2.0;
@@ -204,6 +215,7 @@ void main() {
     float seen = uWordsSeen.x > 0.01 && m > 0.02 ? uWordsSeen.x * (1.0 - smoothstep(-0.09, 0.09, distance(vec2((vUv.x - 0.5) * resolution.x / resolution.y, vUv.y), uSun.xy) - uSun.z + uWordsSeen.y)) : 0.0;
     if (seen > 0.01) {
       vec2 at = tileAt(vUv) * vec2(0.25, 0.5 * ROW) + vec2(0.0, 2.0 * ROW), e = vec2(0.0016, 0.0);
+      if (uSolo > 0.5) { at = tileAt(vUv) * vec2(0.5, 1.0 - SOLO) + vec2(0.5, SOLO); e *= 2.0; }
       clear = min(1.0, 1.25 * texture(uFilm, at).r) * seen;
       off = vec2(1.0, 0.5) * (texture(uFilm, at + e).r - texture(uFilm, at - e).r) * 14.0 * m / resolution;
     }

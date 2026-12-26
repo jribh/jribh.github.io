@@ -43,6 +43,10 @@ const LEISURE = 3;      // ms at a time, for work done while the logo draws itse
 const A_PICTURE = 7e4;  // bytes: one's size until its server has said
 // A device that can't hold SLOW ms a frame while scrolling takes the next of its densities (pixels per CSS pixel, kit.js).
 const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
+// While the page rests it is drawn at the screen's own sharpness, where the kit says so (rest): only the film moves then, at 30 frames
+// a second, so that costs no more than a scroll at less. It goes back as a finger comes down, before the scroll has begun.
+const REST_AFTER = 350, SHARP_AFTER = 900; // (ms: the canvas; the finer film, which takes a moment's work to set down)
+const FINE_FROM = 6;    // Mbit/s: the finer film (kit.fine) on lines at least this quick, as the pictures before it came in
 
 // Between dark and light, as the room goes there (COMPOSE in shaders.js): by way of ember and peach. (0..255; t: how far.)
 const toLab = (c) => {
@@ -92,7 +96,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   const sun = newSun();
 
   // ---- what is drawn with
-  let parts = null, sparks = null, tex = null, composed = null, steps = null, half = null, lost = false, pebble = null;
+  let parts = null, sparks = null, tex = null, composed = null, sizes = null, smaller = null, steps = null, half = null, lost = false, pebble = null;
   const pictures = {};
   function ask() {
     parts = { compose: program(gl, COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
@@ -102,8 +106,11 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     for (const k in parts) parts[k] = parts[k]();
     sparks.build();
     gl.bindVertexArray(null);
-    tex = { film: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
-    composed = target(gl);
+    tex = { film: texture(gl), fine: texture(gl), fineLids: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
+    sizes = [target(gl), target(gl)]; // (the head's picture in motion and at rest: each keeps its size)
+    composed = sizes[0];
+    smaller = target(gl);
+    sharp.lidsIn = false;
     steps = [0, 1, 2, 3].map(() => target(gl));
     half = [0, 1, 2, 3].map(() => target(gl));
     const { data, size } = pebble;
@@ -134,10 +141,13 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     resize();
     return true;
   }
+  let resting = false, touching = false;
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, kit.densities[density]);
-    S.dpr = dpr;
-    canvas.width = Math.round(S.w * dpr); canvas.height = Math.round(S.h * dpr);
+    const at = (d) => Math.min(window.devicePixelRatio || 1, d), size = (d) => [Math.round(S.w * d), Math.round(S.h * d)];
+    S.dpr = at(resting ? kit.rest : kit.densities[density]);
+    [S.pw, S.ph] = size(S.dpr); // what is drawn...
+    const [w, h] = size(at(kit.rest || kit.densities[density])); // ... and the canvas: with kit.rest it keeps its size, as a new one takes
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } // two frames. A smaller picture is stretched over it.
   }
   // Where the canvas lets go of the screen: with LET'S TALK in place (#contact's top at the top of the screen); or at the page's end.
   let trackH = 0;
@@ -169,9 +179,10 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   function onFrame(_, meta) {
     const t = meta ? meta.mediaTime : video.currentTime;
-    if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); }
+    if (!sharp.on) frameIn(t);
     if (!video.paused) nextFrame();
   }
+  const frameIn = (t) => { if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); } };
   let asked = false;
   const nextFrame = () => {
     if (asked) return;
@@ -189,6 +200,71 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     await v.play();
     await new Promise((there) => { if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(there); else there(); });
     v.pause();
+  }
+
+  // ---- the finer films (kit.fine: tablets), while the page rests, which is when the head is looked at: one for each light, as only one
+  // shows then, so each has fewer pixels than the usual film with its three. In motion that one shows; it plays on underneath, in step,
+  // so it is there at once as a finger comes down. (All three lights in one film this fine lost an M1 iPad Pro 16% of the next
+  // scroll's frames.) Each is fetched when its light is first rested in.
+  const sharp = { films: [], v: null, light: -1, on: false, turn: 0, busy: false, lids: null, from: null, may: false };
+  const LEAD = 0.45, LATE = 0.05; // s: how far ahead it is set down, to be ready there in time; how long it takes to start
+  const between = (a, b) => { const n = META.seconds, d = ((a - b) % n + n) % n; return d > n / 2 ? d - n : d; }; // (round the loop)
+  async function maySharpen() {
+    if (navigator.connection?.saveData || !navigator.mediaCapabilities) return;
+    const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: kit.fine.asks }).catch(() => null);
+    sharp.may = !!can?.supported && can.powerEfficient; // (in hardware. Safari calls no film smooth: keepsUp looks for itself)
+    if (sharp.may) picture(kit.fine.lids).then((i) => { sharp.lids = i; }, () => {});
+  }
+  /** The film of a light, or null while it is on its way. */
+  function sharpFilm(light) {
+    if (sharp.films[light] === undefined) {
+      const v = reel();
+      sharp.films[light] = null;
+      v.loop = true;
+      v.src = kit.fine.films[light];
+      document.body.append(v);
+      // (Safari fetches a film's pictures only once it has been played.)
+      prime(v).then(() => { sharp.films[light] = v; }, () => v.remove());
+    }
+    return sharp.films[light];
+  }
+  function dropSharp() { dull(); sharp.may = false; for (const v of sharp.films) v?.remove(); sharp.films = []; }
+  /** The page rests: sets the finer film down a little ahead of the usual one, waits for that to get there, and takes over. */
+  async function sharpen() {
+    const v = sharp.v, turn = ++sharp.turn, mine = () => turn === sharp.turn;
+    sharp.busy = true; // (until dull)
+    try {
+      v.currentTime = (video.currentTime + LEAD) % META.seconds;
+      await new Promise((there) => v.addEventListener('seeked', there, { once: true }));
+      while (mine() && between(v.currentTime, video.currentTime) > LATE) await new Promise(requestAnimationFrame);
+      if (!mine()) return;
+      await v.play();
+      const next = () => v.requestVideoFrameCallback((_, meta) => {
+        if (!mine()) return;
+        if (!sharp.on) { sharp.on = fresh = true; sharp.from = null; if (sharp.lids && !sharp.lidsIn) { upload(gl, tex.fineLids, sharp.lids); sharp.lidsIn = true; } }
+        if (!keepsUp(meta)) { dropSharp(); return; }
+        // (The hidden one is put right, not the one that shows.)
+        if (Math.abs(between(video.currentTime, meta.mediaTime)) > 0.12 && !video.seeking) video.currentTime = (meta.mediaTime + 0.06) % META.seconds;
+        frameIn(meta.mediaTime);
+        next();
+      });
+      next();
+    } catch { if (mine()) dropSharp(); }
+  }
+  /** Back to the usual one. */
+  function dull() {
+    sharp.turn++;
+    sharp.busy = false;
+    if (sharp.v && !sharp.v.paused) sharp.v.pause();
+    if (sharp.on) { sharp.on = false; seen = video.currentTime; fresh = true; }
+  }
+  /** Whether the device really keeps up with it. */
+  function keepsUp(meta) {
+    const now = performance.now(), n = meta.presentedFrames || 0, was = sharp.from;
+    if (!was || now - was.at > 6000) { sharp.from = { at: now, n }; return true; }
+    if (now - was.at < 4000) return true;
+    sharp.from = null;
+    return (n - was.n) / ((now - was.at) / 1000) > 0.7 * META.fps;
   }
 
   // ---- the intro's film: as the lights come on the head comes up from looking down and opens its eyes, as desktop's does
@@ -250,7 +326,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   function endRise() { if (rise) { rise.v.pause(); rise.v.remove(); rise = null; } }
 
-  const rest = () => { wanted = false; if (!video.paused) video.pause(); };
+  const rest = () => { wanted = false; if (!video.paused) video.pause(); dull(); };
   for (const type of ['touchend', 'click']) window.addEventListener(type, () => { if (wanted && video.paused) play(); }, { passive: true });
   function showStill() { endRise(); upload(gl, tex.film, moves() ? pictures.first : pictures.wide); playing = false; }
 
@@ -342,19 +418,21 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const on = dawn.on === 2 ? 0 : sun.full && !dawning ? 2 : sun.none ? 0 : 1;
     const cover = {
       uIridOn: on, uIridZone: [sun.x, sun.y, sun.none ? -9 : sun.r, sun.lag], uIridPick: [0, 1, 0, 1], uIridTurn: 1, uIridTime: time,
-      uIridRes: [canvas.width, canvas.height], uDawn: [1 - (1 - dawn.front) * k, DAWN.soft * k, dawn.over, dawn.on],
+      uIridRes: [S.pw, S.ph], uDawn: [1 - (1 - dawn.front) * k, DAWN.soft * k, dawn.over, dawn.on],
     };
     const bright = dawning ? (dawnCover(dawn.front, 0.15) + dawnCover(dawn.front, 0.5) + dawnCover(dawn.front, 0.85)) / 3 : 0;
     const red = sun.share * (1 - bright);
 
     // ---- 1. the room and the head
     // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
-    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, tex.film, video); fresh = false; }
+    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, sharp.on ? tex.fine : tex.film, sharp.on ? sharp.v : video); fresh = false; }
     if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; }
-    composed.size(canvas.width, canvas.height);
+    const film = sharp.on ? tex.fine : tex.film, lids = sharp.on && sharp.lidsIn ? tex.fineLids : tex.lids;
+    composed = sizes[+resting];
+    composed.size(S.pw, S.ph);
     composed.into();
     parts.compose.use({
-      ...cover, uFilm: tex.film, uRooms: tex.rooms, uLidsMap: tex.lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      ...cover, uFilm: film, uSolo: +sharp.on, uRooms: tex.rooms, uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
       uLit: state.lit,
       uLids: META.lids, uLid: lidNow(now), uLidRows: META.blink,
     });
@@ -377,11 +455,11 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
     const u = (px) => px / S.h; // px down the canvas, as a share of it
     const flute = computeFluteWidthPx(GLASS, S.w);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    const whole = S.pw === canvas.width && S.ph === canvas.height;
+    if (whole) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, S.pw, S.ph); } else { smaller.size(S.pw, S.ph); smaller.into(); }
     parts.finish.use({
-      inputBuffer: composed.tex, texelSize: [1 / canvas.width, 1 / canvas.height], tBlur1: steps[0].tex, tBlur2: steps[1].tex, tBlur3: steps[2].tex, tBlur4: steps[3].tex,
-      tPebble: tex.pebble, uFilm: tex.film, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      inputBuffer: composed.tex, texelSize: [1 / S.pw, 1 / S.ph], tBlur1: steps[0].tex, tBlur2: steps[1].tex, tBlur3: steps[2].tex, tBlur4: steps[3].tex,
+      tPebble: tex.pebble, uFilm: film, uSolo: +sharp.on, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
       resolution: [S.w, S.h], depthD0: PANE[0], depthD1: PANE[1], depthMaskDebug: 0, gradientStop1Distance: GLASS.gradientStop1Distance, gradientStop2Distance: GLASS.gradientStop2Distance,
       scrollProgress: through, scrollRefractionMultiplier: 3, splitScreenMode: landing < 1 && mode.splitScreen ? 1 : 0, splitScreenBoundary: mode.boundary, rightSideProgress: mode.rightSideProgress,
       matteStrength: GLASS.matteStrength * (1 - 0.8 * bright), matteBackground: GLASS.matteBackground, bgDepthStart: GLASS.bgDepthStart, bgDepthEnd: GLASS.bgDepthEnd,
@@ -399,8 +477,22 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     sparks.draw({
-      time, amount: sparkAmount(L, vh, dt, calm) * (1 - bright), view, lift: y / vh * view.h * k, px: view.h / canvas.height, depth: composed.tex, shared: cover,
+      time, amount: sparkAmount(L, vh, dt, calm) * (1 - bright), view, lift: y / vh * view.h * k, px: view.h / S.ph, depth: composed.tex, shared: cover,
     });
+    if (!whole) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, smaller.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      gl.blitFramebuffer(0, 0, S.pw, S.ph, 0, 0, canvas.width, canvas.height, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    }
+
+    if (sharp.may) {
+      const light = dawning ? (dawn.over === 1 && dawnCover(dawn.front, 1.1) >= 1 ? 2 : -1) : sun.full ? 1 : sun.none ? 0 : -1;
+      if ((sharp.on || sharp.busy) && light !== sharp.light) dull();
+      if (light >= 0 && !sharp.busy && !sharp.on && resting && now - movedAt > SHARP_AFTER && playing && !rise) {
+        const v = sharpFilm(light);
+        if (v) { sharp.v = v; sharp.light = light; sharpen(); }
+      }
+    }
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
     if (state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
@@ -492,6 +584,10 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     setWords();
     // (Before the picture is drawn, as a new size empties the canvas; and not in the middle of a scroll.)
     if (thinner && now - movedAt > RESIZE_AFTER) { thinner = false; density++; resize(); }
+    if (kit.rest) {
+      const still = !touching && now - movedAt > REST_AFTER && state.lit >= 1 && state.zoom === 1 && y === page && Math.max(0, window.scrollY || 0) === page;
+      if (still !== resting) { resting = still; resize(); if (!still) dull(); }
+    }
     draw(now);
     watch(now);
     if (settling) kick();
@@ -508,6 +604,10 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   window.addEventListener('scroll', kick, { passive: true });
   onVeilUpdate(kick);
+  if (kit.rest) {
+    window.addEventListener('touchstart', () => { touching = true; if (resting) kick(); }, { passive: true });
+    for (const type of ['touchend', 'touchcancel']) window.addEventListener(type, (e) => { if (!e.touches.length) { touching = false; movedAt = Math.max(movedAt, performance.now()); } }, { passive: true });
+  }
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
   window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (away) rest(); else { last = 0; covered = true; kick(); } });
@@ -530,9 +630,11 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     drawn.then(() => { logo = true; });
     const grain = atLeisure(pebbleRows(), () => logo).then((p) => { pebble = p; });
     const files = Object.entries(names).filter(([, url]) => url), bytes = files.map(() => [0, 0]);
+    const from = performance.now();
     const tell = () => { const sum = (i) => bytes.reduce((s, b) => s + (b[i] || (i ? A_PICTURE : 0)), 0); told('model', sum(0) / sum(1)); };
     await Promise.all(files.map(async ([k, url], i) => { pictures[k] = await pictureTold(url, (so, all) => { bytes[i] = [so, all]; tell(); }); }));
     told('model', 1);
+    const mbit = bytes.reduce((s, b) => s + b[0], 0) * 8 / 1000 / Math.max(1, performance.now() - from);
     const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(r, RISE_WAIT));
     found.then(() => { told('hdri', 1); told('files', 1); });
     await Promise.all([grain, drawn]);
@@ -544,6 +646,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const v = await Promise.race([found, Promise.all([until, waited]).then(() => { late = true; return null; })]);
     if (late) giveUpRise();
     load();
+    if (kit.fine && hevc && mbit >= FINE_FROM && !reduced) video.addEventListener('canplaythrough', maySharpen, { once: true });
     if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
     if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(kit.level(S.upright)); upload(gl, tex.unlit, pictures.unlit); }
@@ -557,6 +660,6 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     play, kick,
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
-    get status() { return { y, page, size: [canvas.width, canvas.height], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, fine: sharp.on ? ['dark', 'red', 'light'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
   };
 }

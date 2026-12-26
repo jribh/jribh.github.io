@@ -12,6 +12,10 @@
 // --kit tablet: the tablets' (src/assets/tablet): one wide frame for both ways they are held, in the computer's room, which is framed
 // for each (rooms.webp upright, rooms-wide.webp on its side); no wide stills.
 //
+// --fine, with --kit tablet: the finer footage tablets show while the page rests (head-fine-dark, -red and -light.mp4, one light each over
+// its depth and the hair's clearness, head-lids-fine.webp: HEVC only, half as fine again; tablet/kit.js). Shoot it whenever the usual
+// one is, about ten minutes: ... --kit tablet --fine
+//
 // It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
 // metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
 // its path in FFMPEG). About two minutes. (The single pictures also come out right without a GPU, slowly: that is what it
@@ -29,14 +33,15 @@ const opt = (name) => { const i = args.indexOf('--' + name); return i < 0 ? null
 const site = args[0] && !args[0].startsWith('--') ? args[0] : 'http://localhost:1234';
 const tablet = opt('kit') === 'tablet';
 const out = opt('out') || path.join(root, tablet ? 'src/assets/tablet' : 'src/assets/phone');
-const only = opt('only')?.split(',');
+const fine = tablet && args.includes('--fine'); // (the usual pictures and head.json go with it)
+const only = opt('only')?.split(',') || (fine ? ['loop', 'lids'] : undefined);
 const wants = (name) => !only || only.includes(name);
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
 
 // ---- the loop: as long as the hair's Wind clip, so it has no seam. The head always faces us.
 const SECONDS = 9, FPS = 30;
 const FRAME = [0, 1, tablet ? 36 : 26]; // its middle, its foot and its width, in the scene's units
-const W = +(opt('size') || (tablet ? 1152 : 768)), H = Math.round(W * 32 / FRAME[2] / 8) * 8; // one light's picture
+const W = +(opt('size') || (fine ? 1728 : tablet ? 1152 : 768)), H = Math.round(W * 32 / FRAME[2] / 8) * 8; // one light's picture
 const NEAR = [150, 240];       // the depths from the camera that its depth picture spans, white to black
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -109,6 +114,17 @@ try {
     console.log(`${name}.webp: ${kb(file)}`);
   };
   const colour = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-an'];
+  /** The sheet's lights apart: each over the depth and the clearness, half size (shaders.js SOLO). */
+  const solos = async (raw, crf) => {
+    const files = [];
+    for (const [light, x, y] of [['dark', 0, 0], ['red', W, 0], ['light', 0, H]]) {
+      const file = path.join(tmp, `head-fine-${light}.mp4`), [vf, ...rest] = colour.slice(1);
+      await run(['-i', raw, '-filter_complex', `[0]split=3[a][b][c];[a]crop=${W}:${H}:${x}:${y}[p];[b]crop=${W}:${H}:${W}:${H},scale=${W / 2}:${H / 2}:flags=area[d];[c]crop=${W / 2}:${H / 2}:0:${2 * H}[e];[d][e]hstack[q];[p][q]vstack,${vf}`,
+        ...rest, '-c:v', 'libx265', '-preset', 'slow', '-crf', crf, '-tag:v', 'hvc1', '-x265-params', 'log-level=error:keyint=45:bframes=4', file]);
+      files.push(file);
+    }
+    return files;
+  };
   const films = async (raw, name, crf, crf264, key) => {
     const files = [path.join(tmp, name + '.mp4'), path.join(tmp, name + '-h264.mp4')];
     await run(['-i', raw, ...colour, '-c:v', 'libx265', '-preset', 'slow', '-crf', crf, '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${key}:bframes=4`, files[0]]);
@@ -117,7 +133,7 @@ try {
   };
   const keep = (f) => { made.push([path.join(out, path.basename(f)), fs.readFileSync(f)]); console.log(`${path.basename(f)}: ${kb(f)}`); };
   const json = path.join(out, 'head.json'), about = fs.existsSync(json) ? JSON.parse(fs.readFileSync(json, 'utf8')) : {};
-  const meta = (more) => { Object.assign(about, more); made.push([json, Buffer.from(JSON.stringify(about) + '\n')]); };
+  const meta = (more) => { if (fine) return; Object.assign(about, more); made.push([json, Buffer.from(JSON.stringify(about) + '\n')]); };
   if (wants('loop')) {
     const count = SECONDS * FPS, raw = path.join(tmp, 'loop.mkv');
     const eyes = await p.evaluate(([s, o]) => window.__headFilm.eyes(s, o), [LOOP(0), shot]);
@@ -130,12 +146,12 @@ try {
       }
       pipe.end();
     });
-    const files = await films(raw, 'head', opt('crf') || '27', opt('crf264') || '26', 90);
-    await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
+    const files = fine ? await solos(raw, opt('crf') || '26') : await films(raw, 'head', opt('crf') || '27', opt('crf264') || '26', 90);
+    if (!fine) await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
     for (const f of files) keep(f);
     meta({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
   }
-  if (wants('lids')) await webp('head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
+  if (wants('lids')) await webp(fine ? 'head-lids-fine' : 'head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
   if (wants('wide') && !tablet) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [WIDE_POSE, { ...shot, frame: WIDE }])), 72);
   if (wants('unlit')) {
     // (Level: for a page that may not play the rise.)
