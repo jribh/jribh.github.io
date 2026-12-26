@@ -285,17 +285,17 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     width: var(--scrollbar-track-width) !important; /* Overrides inline width from JS */
 }
 
-#smooth-scroll-scrollbar::-webkit-scrollbar {
+:is(#smooth-scroll-scrollbar, .page-scrollbar)::-webkit-scrollbar {
     /* Track width equals visible thumb thickness + 2x padding */
     width: var(--scrollbar-track-width);
 }
 
-#smooth-scroll-scrollbar::-webkit-scrollbar-track {
+:is(#smooth-scroll-scrollbar, .page-scrollbar)::-webkit-scrollbar-track {
     background: var(--scrollbar-track-bg);
     border-left: 1px solid var(--scrollbar-track-border);
 }
 
-#smooth-scroll-scrollbar::-webkit-scrollbar-thumb {
+:is(#smooth-scroll-scrollbar, .page-scrollbar)::-webkit-scrollbar-thumb {
     background: var(--scrollbar-thumb-bg);
     background-clip: padding-box; /* Keep background inside border to create visual padding */
     border-radius: var(--scrollbar-thumb-radius);
@@ -305,15 +305,21 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     box-sizing: border-box;
 }
 
-#smooth-scroll-scrollbar::-webkit-scrollbar-thumb:hover {
+:is(#smooth-scroll-scrollbar, .page-scrollbar)::-webkit-scrollbar-thumb:hover {
     background: var(--scrollbar-thumb-hover-bg);
     background-clip: padding-box;
 }
 
-#smooth-scroll-scrollbar::-webkit-scrollbar-thumb:active {
+:is(#smooth-scroll-scrollbar, .page-scrollbar)::-webkit-scrollbar-thumb:active {
     background: var(--scrollbar-thumb-active-bg);
     background-clip: padding-box;
 }
+
+/* A project's page has one like it (pageScrollbar.js). */
+.page-scrollbar { position: fixed; top: 0; right: 0; z-index: 10000; width: var(--scrollbar-track-width); height: 100%; overflow: hidden scroll; opacity: 0; pointer-events: none; transition: opacity 0.35s ease; }
+.page-scrollbar.is-shown { opacity: 1; pointer-events: auto; }
+.page-scrollbar > div { width: 1px; }
+.page-scrollbar--ink { --scrollbar-thumb-bg: rgba(42, 38, 34, 0.38); --scrollbar-thumb-hover-bg: rgba(42, 38, 34, 0.55); --scrollbar-thumb-active-bg: rgba(216, 19, 42, 0.7); } /* (on Nexus's paper) */
 
 /* Firefox note: Firefox doesn't support ::-webkit-scrollbar. If needed later,
    add a separate ruleset using scrollbar-width/scrollbar-color behind a
@@ -2227,36 +2233,10 @@ body.standalone-open .custom-cursor {
     display: none;
 }
 
-/* Style scrollbar for project overlay (match home page scrollbar). Only with a mouse: Safari on iPhones (27) takes its width off the page's as
-   the banner is first laid out, and left that 22px short of the screen's side. */
+/* With a mouse its scrollbar lies over it (pageScrollbar.js): the browser's own took its width off the page. */
 @media (hover: hover), (pointer: fine) {
-.project-overlay::-webkit-scrollbar {
-    width: var(--scrollbar-track-width);
-}
-
-.project-overlay::-webkit-scrollbar-track {
-    background: transparent;
-    border-left: 1px solid var(--scrollbar-track-border);
-}
-
-.project-overlay::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb-bg);
-    background-clip: padding-box;
-    border-radius: var(--scrollbar-thumb-radius);
-    border: var(--scrollbar-thumb-padding) solid transparent;
-    transition: var(--scrollbar-transition);
-    box-sizing: border-box;
-}
-
-.project-overlay::-webkit-scrollbar-thumb:hover {
-    background: var(--scrollbar-thumb-hover-bg);
-    background-clip: padding-box;
-}
-
-.project-overlay::-webkit-scrollbar-thumb:active {
-    background: var(--scrollbar-thumb-active-bg);
-    background-clip: padding-box;
-}
+    .project-overlay { scrollbar-width: none; }
+    .project-overlay::-webkit-scrollbar { display: none; }
 }
 
 :is(.project-details-hero, .pj-next) { --hero-h: clamp(24em, 30vw, 42em); }
@@ -4267,6 +4247,8 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__card .work-card.work-card .work-card-mobile-banner::after,
 .flight__card .work-card.work-card::before { display: none; } /* (the stage's own grain lies over all of it) */
 .flight__card .work-card-mobile { height: 100%; }
+.flight__part { overflow: hidden; }
+.flight__part img { max-width: none; display: block; }
 .flight__sky, .flight__loose { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform, opacity; }
 /* (And its paper, below the red.) */
 .flight__paper { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; will-change: transform; }

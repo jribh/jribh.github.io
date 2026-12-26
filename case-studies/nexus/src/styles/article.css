@@ -581,6 +581,12 @@ html::-webkit-scrollbar-thumb {
 html::-webkit-scrollbar-thumb:hover { background: rgba(42, 38, 34, .55); background-clip: padding-box; }
 html::-webkit-scrollbar-thumb:active { background: rgba(216, 19, 42, .7); background-clip: padding-box; }
 }
+/* Over the home page, one that lies over the article takes its place (src/pageScrollbar.js): with its own, 25px wide, the headline stood
+   12px beside where the way here had brought it (src/flightScenes.js). */
+@media (hover: hover), (pointer: fine) {
+html.in-frame { scrollbar-width: none; }
+html.in-frame::-webkit-scrollbar { display: none; }
+}
 /* Phones: the side boxes are too narrow for their labels, so in a tall box the label turns 90°;
    once Filters docks as a wide strip its label lies flat again, centred in the strip. */
 @media (max-width: 768px) {

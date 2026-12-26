@@ -99,8 +99,8 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
     let start = end;
     if (card?.picture) { const p = card.picture, sx = p.w / c.w, sy = p.h / c.h; start = { x: p.x - c.x * sx, y: p.y - c.y * sy, sx, sy }; }
     else if (next) start = lies(link.querySelector('.pj-next__art img') || link, 0);
-    // What is followed on the way: the middle of what the card shows.
-    const eye = card?.picture ? [c.x + c.w / 2, c.y + c.h / 2] : [bw / 2, bh / 2], grown = (a, b, v) => Math.exp(mix(Math.log(a), Math.log(b), v));
+    // What is followed on the way: the middle of what the card shows (or eye: Enterprise's left side, which has to stay at the frame's).
+    const eye = art.eye || (card?.picture ? [c.x + c.w / 2, c.y + c.h / 2] : [bw / 2, bh / 2]), grown = (a, b, v) => Math.exp(mix(Math.log(a), Math.log(b), v));
     const world = (v) => {
       const sx = grown(start.sx, end.sx, v), sy = grown(start.sy, end.sy, v);
       return { sx, sy, x: mix(start.x + eye[0] * start.sx, end.x + eye[0] * end.sx, v) - eye[0] * sx, y: mix(start.y + eye[1] * start.sy, end.y + eye[1] * end.sy, v) - eye[1] * sy };
@@ -120,13 +120,30 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
     hold.style.background = art.until ? `linear-gradient(90deg, ${art.until})` : art.ground || '';
     lay(picture(art.banner.src, size, high), { w: bw, h: bh, size, high });
     if (art.until) for (const y of [1, 2 * bh - 1]) lay(picture(art.banner.src, size, high), { y, w: bw, h: bh, size, high, flip: true });
+    // What stands elsewhere in the card than in the banner (projectArt.js, parts) is taken out of both, and goes by itself.
+    const parts = (card?.picture && art.parts) || [], loose = parts.filter((p) => !p.ground);
+    for (const { src, at } of parts.filter((p) => p.ground)) { const k = size / bw; lay(picture(src, at.w * k, at.h * k), { ...at, size: at.w * k, high: at.h * k }); }
     // The card's own over it, for what little of it the banner lacks.
     let over = null;
     if (card?.drawn) {
       over = card.drawn.cloneNode(true);
+      for (const p of loose) over.querySelector(p.card.of)?.remove();
       Object.assign(over.style, { inset: 'auto', left: 0, top: 0, width: `${card.picture.w}px`, height: `${card.picture.h}px` });
     } else if (card?.src) over = picture(card.src, card.picture.w, card.picture.h);
     if (over) { lay(over, { x: c.x, y: c.y, w: c.w, h: c.h, size: card.picture.w, high: card.picture.h }); fades.push((v) => { over.style.opacity = 1 - clamp01((v - 0.04) / 0.5); }); }
+    // Straight from the one place to the other, in the one movement, and never fading. Phones' cards don't have them: there they come in
+    // from past the frame's edge as it opens.
+    for (const { src, at, crop, card: there, from: side } of loose) {
+      const b = { x: end.x + at.x * end.sx, y: end.y + at.y * end.sy, w: at.w * end.sx }, foot = from.top + from.height;
+      let a = { x: side === 'right' ? from.left + from.width + 8 : b.x, y: side === 'foot' ? foot + 8 : b.y + foot - to.top - to.height, w: b.w };
+      if (there) { const r = card.drawn.querySelector(there.of).getBoundingClientRect(), s = card.picture.w / card.drawn.viewBox.baseVal.width; a = { x: r.left + there.x * s, y: r.top + place + there.y * s, w: there.w * s }; }
+      const wide = Math.max(a.w, b.w), k = wide / at.w, e = element('flight__layer flight__part', hold), [left, , whole] = crop || [0, at.w, at.w];
+      const i = picture(src, whole * k, at.h * k);
+      Object.assign(e.style, { width: `${wide}px`, height: `${at.h * k}px` });
+      i.style.marginLeft = `${-left * k}px`;
+      e.appendChild(i);
+      layers.push((v) => { e.style.transform = `translate3d(${mix(a.x, b.x, v)}px, ${mix(a.y, b.y, v)}px, 0) scale(${mix(a.w, b.w, v) / wide})`; });
+    }
   }
   scene.build?.(ctx);
   // The grain: it goes with the frame's corner, so speck for speck it is the card's at one end and the banner's at the other, and

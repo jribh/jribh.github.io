@@ -19,6 +19,8 @@ import { FILMED } from './layout.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { picturesWanted } from './fetchPictures.js';
+import { scrollbarOver } from './pageScrollbar.js';
+import { artOf } from './projectArt.js';
 import { holdAt } from './underBars.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
@@ -67,6 +69,7 @@ function newPage() {
 }
 function removePage(page) {
   if (!page) return;
+  page.bar?.destroy();
   page.wheel.destroy();
   page.el.remove();
 }
@@ -175,7 +178,7 @@ function fetchAhead(href, priority = 'high') {
   entry.doc = fetchDoc(path, { priority, ...(standalone && { cache: 'default' }) }); // the case study's frame takes it from the cache
   entry.all = entry.doc.then((d) => {
     if (!standalone) {
-      return Promise.all(bannerUrls(d, base).map((url) => new Promise((done) => {
+      return Promise.all([...bannerUrls(d, base), ...(artOf(project.key)?.parts || []).map((p) => p.src)].map((url) => new Promise((done) => {
         const img = new Image();
         entry.pictures.push(img);
         img.fetchPriority = priority;
@@ -225,6 +228,7 @@ function finish(page, doc, path, project) {
   const title = doc.querySelector('title')?.textContent?.trim();
   if (title) document.title = title;
   page.el.dataset.href = path;
+  page.bar = scrollbarOver(page.el);
   fadeAsTheyCome(page.el);
   const next = page.main.querySelector('.pj-nav'), href = next?.querySelector('a').getAttribute('href');
   bannerIn(page.hero).then(() => loadInOrder(page.main)).then(() => next && fetchAhead(href, 'low')).then(async () => {
@@ -365,6 +369,7 @@ function openProject(href, { push = true, link = null } = {}) {
     }
 
     window.__navLock = true;
+    shown?.bar?.hide();
     if (fromHome) lockHome();
     // The cursor may be magnetically locked to something that's about to go.
     window.__cursorApi?.forceUnlock?.();
@@ -418,6 +423,7 @@ function openProject(href, { push = true, link = null } = {}) {
       window.__navLock = false;
       try { page.frame.focus(); } catch {} // keyboard scrolling works straight away
       await flight.leave(0.25);
+      page.bar = scrollbarOver(page.frame);
       hideHome(page);
       // (It builds the rest of its demos now: that would have held the way there up.)
       page.frame.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
@@ -453,6 +459,7 @@ function closeToHome() {
   return exclusive(async () => {
     if (!isOverlayOpen() || !shown) return;
     window.__navLock = true;
+    shown.bar?.hide();
     window.__cursorApi?.forceUnlock?.();
     // Back into its card. After "Next project" that is another one than we came by, further along: the home page goes there meanwhile.
     const page = shown, link = cardOf(openKey), was = getHomeScroll();

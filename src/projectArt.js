@@ -3,6 +3,7 @@
 // drawings. So a card can open into its banner with what it shows moving as one thing (flight.js). wide: the cards side by side and
 // across the page; narrow: phones' (≤768px). ratio: the card's picture, width over height. h: how high it lies there, where that isn't by its
 // ratio: Enterprise's banner has the card's chart stretched, so its places are the chart's (fitted to a third of a pixel).
+// ground: what lies where the picture doesn't reach on the way.
 // wash: the flat grey under the grain (styles.css, --wash, has the same numbers).
 import neu from './assets/neu-banner.webp';
 import song from './assets/song-banner.webp';
@@ -11,8 +12,37 @@ import guardian from './assets/guardian-banner.webp';
 import axis from './assets/axis-full-banner.svg';
 import enterprise from './assets/enterprise-full-banner.webp';
 import enterpriseNarrow from './assets/enterprise-mobile-banner.webp';
+import cells from './assets/cards/enterprise-cells.webp';
+import ranges from './assets/cards/enterprise-ranges.webp';
+import underCells from './assets/cards/enterprise-under-cells.webp';
+import underRanges from './assets/cards/enterprise-under-ranges.webp';
+import underCellsNarrow from './assets/cards/enterprise-under-cells-narrow.webp';
+import underRangesNarrow from './assets/cards/enterprise-under-ranges-narrow.webp';
 
 const NARROW = matchMedia('(width <= 768px)');
+
+// Enterprise's heatmap and time ranges are the same in the card and the banner, but stand elsewhere, so they go by themselves (flight.js)
+// over the ground without them. at: the piece in the banner { x, y, w, h }; card: the part of the card's drawing it is there (of: which,
+// x, y: where in it, w: how wide); from: where it comes in from, where the card (phones') has none; crop: what of its picture it is, from
+// the left, and how wide that is. (tools/cards/flight.mjs makes them.)
+const cellsAt = (x) => ({ src: cells, at: { x, y: 466, w: 640, h: 245 } });
+const rangesAt = (y, places, ofCard) => places.map((x, i) => {
+  const [left, w] = [[0, 60], [96, 62], [192, 60], [284, 68], [384, 52], [470, 54]][i], INK = 373 + left; // (each with a little room round it)
+  return { src: ranges, crop: [left, w, 524], at: { x: INK + x - [378.662, 475.398, 571.443, 663.913, 766.412, 854.506][i], y, w, h: 36 }, ...ofCard(i, INK, w) };
+});
+const CARD_RANGES = [227.162, 281.305, 334.74, 384.617, 444.506, 490.006], BANNER_RANGES = [378.662, 475.398, 571.443, 663.913, 766.412, 854.506];
+const PARTS = {
+  wide: [
+    { src: underCells, ground: true, at: { x: 1533, y: 458, w: 655, h: 242 } }, { src: underRanges, ground: true, at: { x: 365, y: 542, w: 540, h: 52 } },
+    { ...cellsAt(1541), card: { of: '.ent-cells', x: 0, y: 0, w: 640 } },
+    ...rangesAt(550, BANNER_RANGES, (i, ink, w) => ({ card: { of: '.ent-range', x: ink + CARD_RANGES[i] - BANNER_RANGES[i] - 215, y: 0, w } })),
+  ],
+  narrow: [
+    { src: underCellsNarrow, ground: true, at: { x: 935, y: 458, w: 454, h: 242 } }, { src: underRangesNarrow, ground: true, at: { x: 515, y: 578, w: 376, h: 52 } },
+    { ...cellsAt(943), from: 'right' },
+    ...rangesAt(586, [528.662, 592.602, 655.842, 715.515, 785.209, 840.506], () => ({ from: 'foot' })),
+  ],
+};
 
 const ART = {
   'tata-neu': {
@@ -41,7 +71,7 @@ const ART = {
     wide: { drawn: '.axis-art', w: 1899, x: 901, y: 968, ratio: 1899 / 700 }, narrow: { w: 598.1, x: 1019, y: 1019, ratio: 1 },
   },
   enterprise: {
-    ground: '#030700', hero: 'project-details-hero--enterprise', wash: 0.022,
+    ground: 'linear-gradient(#020501 50%, #040802)', eye: [0, 350], hero: 'project-details-hero--enterprise', partsWide: PARTS.wide, partsNarrow: PARTS.narrow, wash: 0.022,
     banner: { src: enterprise, size: [2188, 700] }, bannerNarrow: { src: enterpriseNarrow, size: [1389, 700] },
     wide: { drawn: '.ent-art', w: 3232, h: 700, x: 11.5, y: 0, ratio: 1899 / 700 }, narrow: { w: 1364.6, h: 555, x: -77.5, y: 59.6, ratio: 361 / 250 },
   },
@@ -55,7 +85,7 @@ const withHeight = (c) => c && { h: c.w / c.ratio, ...c };
 export function artOf(key) {
   const a = ART[key];
   if (!a) return null;
-  return { ...a, banner: (NARROW.matches && a.bannerNarrow) || a.banner, card: withHeight(NARROW.matches ? a.narrow : a.wide) };
+  return { ...a, banner: (NARROW.matches && a.bannerNarrow) || a.banner, parts: NARROW.matches ? a.partsNarrow : a.partsWide, card: withHeight(NARROW.matches ? a.narrow : a.wide) };
 }
 
 /** Where a picture of this ratio lies in a box it covers (or as wide as `width` says, a share of the box): { x, y, w, h }. */

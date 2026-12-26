@@ -21,6 +21,8 @@
   <script>
     // ?motion=reduced (animations.md §2); set before first paint.
     if (new URLSearchParams(location.search).get("motion") === "reduced") document.documentElement.dataset.motion = "reduced";
+    // Over the home page its scrollbar is the home page's, which lies over it and takes no width (src/pageScrollbar.js there, article.css).
+    if (window.parent !== window) document.documentElement.classList.add("in-frame");
     // On iPhones the home page lays the article's frame behind Safari's bars too (src/underBars.js there): how much of it is under them,
     // above and below, from the first paint on. What stands in the middle of the screen keeps to what is between (article.css, --edge-top).
     if (window.parent !== window) try {
