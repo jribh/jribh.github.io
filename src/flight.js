@@ -8,7 +8,6 @@
 import { gsap } from 'gsap';
 import { artOf, covering } from './projectArt.js';
 import { SCENES } from './flightScenes.js';
-import { pressOf } from './cardPress.js';
 import { screenBox } from './underBars.js';
 
 export const TAKES = 0.5; // s
@@ -158,7 +157,6 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
     // The card itself without its picture: its title, its shade. It fades as the way begins.
     shell = element('flight__card', inner);
     const nest = card ? element('work-cards', shell) : shell, row = card && link.closest('.work-card-row') ? element('work-card-row', nest) : nest, copy = link.cloneNode(true);
-    copy.classList.remove('is-pressed');
     copy.querySelectorAll('.wc-art, .work-card-background, .work-card-nexus-demo, .work-card-nexus-mobile-demo, .pj-next__art, template').forEach((e) => e.remove());
     copy.querySelectorAll('.work-card-mobile-banner').forEach((e) => { e.style.background = 'none'; e.replaceChildren(); });
     copy.removeAttribute('href'); copy.inert = true;
@@ -217,8 +215,6 @@ export function createFlight({ link, hero, key, back = false, soft = false, plac
         await run(-1);
         return;
       }
-      const press = pressOf(link);
-      if (press > 0.01) { const e = element('flight__press', inner); fades.push((v) => { e.style.opacity = press * (1 - clamp01(v / 0.3)); }); }
       put(0);
       stage.classList.add('is-on');
       link.classList.add('is-flying');

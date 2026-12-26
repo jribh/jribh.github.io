@@ -4276,13 +4276,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__rule { display: flex; align-items: center; gap: 10px; width: min(100% - 44px, 420px); margin-top: var(--gap); color: rgb(236 230 219 / 0.7); font: 300 18px/1 var(--font-caps), sans-serif; }
 .flight__rule i { flex: 1; height: 1px; background: currentColor; }
 .work-card-link.is-flying .work-card, .pj-next.is-flying > * { visibility: hidden; }
-/* (Pressed, a card darkens a little: cardPress.js. As it opens, the stage goes on from there.) */
-.work-card-link { position: relative; isolation: isolate; -webkit-tap-highlight-color: transparent; }
-.pj-next { -webkit-tap-highlight-color: transparent; }
-.work-card-link::before, .pj-next::before, .flight__press { content: ''; position: absolute; inset: 0; z-index: 5; background: #000; pointer-events: none; }
-.work-card-link::before, .pj-next::before { opacity: 0; transition: opacity 0.32s ease-out; }
-:is(.work-card-link, .pj-next).is-pressed::before { opacity: 0.24; transition-duration: 0.11s; }
-:is(.work-card-link, .pj-next).is-flying::before, .flight__card :is(.work-card-link, .pj-next)::before { display: none; }
+.work-card-link, .pj-next { -webkit-tap-highlight-color: transparent; } /* (a card isn't darkened when it is pressed, by us or by the browser) */
 .project-overlay.is-waiting { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
 .project-overlay.is-waiting.is-next { visibility: visible !important; opacity: 0.01 !important; } /* (painted before the way there begins, all but see-through: its first painting held Safari up on the way) */
 .project-overlay.is-landing > .project-details-hero { visibility: hidden; }

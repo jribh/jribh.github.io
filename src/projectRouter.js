@@ -7,7 +7,6 @@
 //   meanwhile; what of it isn't there yet shows as shapes (projectSkeleton.js), so nothing ever waits for the network to start.
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
-import { watchPresses } from './cardPress.js';
 import { createFlight, dip } from './flight.js';
 import { skeletonPage } from './projectSkeleton.js';
 import { nextBanner } from './projectNext.js';
@@ -223,7 +222,7 @@ function fill(page, { hero, main }) {
 }
 const partsOf = (doc) => ({ hero: document.importNode(doc.querySelector('.project-details-hero'), true), main: document.importNode(doc.querySelector('.project-details-content'), true) });
 
-/** Once the page itself is in the overlay: its strips, its pictures in order, and the next project at its end. */
+/** Once the page itself is in the overlay: its strips' items, its pictures in order, and the next project at its end. */
 function finish(page, doc, path, project) {
   const title = doc.querySelector('title')?.textContent?.trim();
   if (title) document.title = title;
@@ -565,7 +564,6 @@ function scrollHomeToProject(key) {
 
 function init() {
   homeUrl = window.location.href.replace(/#.*$/, '');
-  watchPresses();
 
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
