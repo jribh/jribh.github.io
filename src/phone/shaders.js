@@ -175,6 +175,8 @@ uniform vec4 uVeil;       // Work's veil: its top and bottom edge, a fifth of th
 uniform vec2 uVeilIn;     // the page's area on the canvas: above and below it, behind Safari's bars, the veil is as dark as at its edge
 uniform vec3 uScrim;      // the light shade behind copy: how much, the middle's height, the screen's (as above)
 uniform vec2 uGrain;    // on black, in the midtones (grainStrength)
+uniform vec4 uEdge;       // tablets: the colour of Safari's bar, which the picture runs into at its top, how much,
+uniform float uEdgeHigh;  // over so much of it
 
 vec3 picture(vec2 p) {
   p = clamp(p, vec2(0.0), vec2(1.0));
@@ -238,7 +240,9 @@ void main() {
     col *= 1.0 - uScrim.x * mix(mix(1.0, 0.82, min(d / 0.45, 1.0)), 0.45, clamp((d - 0.45) / 0.55, 0.0, 1.0));
   }
   col *= 1.0 - veil;
-  fragColor = vec4(grain(col, gl_FragCoord.xy, uGrain * (1.0 - foot)), 1.0); // (none by the foot, where the page goes on without)
+  col = grain(col, gl_FragCoord.xy, uGrain * (1.0 - foot)); // (none by the foot, where the page goes on without)
+  if (yTop < uEdgeHigh) col = mix(col, uEdge.rgb, uEdge.a * pow(1.0 - yTop / uEdgeHigh, 1.35));
+  fragColor = vec4(col, 1.0);
 }`;
 
 export const FOOT = BOTTOM_BLUR;

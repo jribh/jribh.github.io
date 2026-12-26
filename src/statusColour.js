@@ -5,6 +5,7 @@
 // - A tablet (barColour.js): Safari's bar goes along with the banner as that scrolls away under it, row by row, then has the page's dark.
 //   Over the home page tablet/projectBar.js asks for it.
 import { barTakes } from './barColour.js';
+import { readable } from './readPicture.js';
 
 // (`object-fit: cover`, as projectArt.js has it. Not taken from there: that file, with its pictures' addresses, then went into a bundle shared by
 // these pages and the home page, and Parcel left the addresses out of the home page's import map, so that didn't start at all.)
@@ -17,10 +18,14 @@ export const DARK = [12, 12, 12]; // (body.project-details-page)
 const TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches, SMALL = Math.min(screen.width, screen.height) <= 500;
 export const css = (c) => `rgb(${c.map(Math.round).join(' ')})`;
 
+const pictureOf = (hero) => hero.querySelector(':scope > img, :scope > picture > img');
+/** Wait for this before asking for its colours. */
+export const bannerRead = (hero) => readable(pictureOf(hero)).catch(() => {});
+
 /** The banner's mean colours from its upper edge down, n of them, under its grey wash (styles.css, --wash). Where no single picture fills it,
  *  --top-edge all the way. deep: only so many px of it. */
 export function bannerRows(hero, n = 1, deep = hero.offsetHeight) {
-  const img = hero.querySelector(':scope > img, :scope > picture > img'), style = getComputedStyle(hero), wash = +style.getPropertyValue('--wash') || 0;
+  const img = pictureOf(hero), style = getComputedStyle(hero), wash = +style.getPropertyValue('--wash') || 0;
   const said = style.getPropertyValue('--top-edge').trim(), hex = /^#([\da-f]{6})$/i.exec(said), given = hex ? [0, 2, 4].map((k) => parseInt(hex[1].slice(k, k + 2), 16)) : (said.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
   if (given.length === 3 || !img?.naturalWidth) return Array(n).fill(given.length === 3 ? given : DARK);
   const box = hero.getBoundingClientRect(), r = img.getBoundingClientRect(), at = covering({ left: r.left, top: r.top, width: r.width, height: r.height }, img.naturalWidth / img.naturalHeight);
@@ -52,8 +57,9 @@ export function alongBanner(hero) {
 }
 
 /** A project's page opened by its own address. */
-export function statusColour(hero) {
+export async function statusColour(hero) {
   if (!TOUCH || !hero) return;
+  await bannerRead(hero);
   const root = document.documentElement, tag = document.querySelector('meta[name=theme-color]'), top = bannerRows(hero, 1, 6)[0];
   let along = SMALL ? null : alongBanner(hero), shown = null;
   const set = () => {
@@ -64,7 +70,7 @@ export function statusColour(hero) {
     if (tag) tag.content = colour;
   };
   root.classList.add('has-status'); // (styles.css: the body takes the colour, and the page's dark lies over it)
-  if (along) { root.classList.add('has-bar'); window.addEventListener('resize', () => setTimeout(() => { along = alongBanner(hero); set(); }, 300), { passive: true }); }
+  if (along) window.addEventListener('resize', () => setTimeout(() => { along = alongBanner(hero); set(); }, 300), { passive: true });
   set();
   window.addEventListener('scroll', set, { passive: true });
 }

@@ -11,12 +11,9 @@ export function begin(kit) {
   const root = document.documentElement;
 
   // (What lies over the live scene as layers of the page is drawn in the phones' one.)
-  for (const sel of ['#dark-overlay', '#blinds-overlay', '.screen-edge', '.home-logo__img--soft', '.performance-hud', '.custom-cursor']) document.querySelectorAll(sel).forEach((el) => el.remove());
+  for (const sel of ['#dark-overlay', '#blinds-overlay', '.screen-edge', '.screen-edge__tint', '.home-logo__img--soft', '.performance-hud', '.custom-cursor']) document.querySelectorAll(sel).forEach((el) => el.remove());
 
-  if (kit.clearEdges) {
-    document.querySelectorAll('.screen-edge__tint').forEach((el) => el.remove());
-    navSize(document.querySelector('.bottom-bar'));
-  } else if (kit.bar) document.querySelector('.screen-edge__tint--bottom')?.remove(); // (Safari has nothing there: barColour.js)
+  if (kit.clearEdges) navSize(document.querySelector('.bottom-bar'));
 
   const intro = createIntro({ reduced });
   const canvas = document.getElementById('artboard');

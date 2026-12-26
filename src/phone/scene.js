@@ -24,7 +24,8 @@ import { program, texture, upload, target } from './gl.js';
 import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
 import { UNDER_BARS } from './edges.js';
-import { barTakes, barShows } from '../barColour.js';
+import { barTakes } from '../barColour.js';
+import { readable } from '../readPicture.js';
 import { sectionWords, talkWords } from './words.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
@@ -144,7 +145,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     canvas.style.height = `${S.all}px`;
     canvas.style.top = track.style.top = `${-S.up}px`;
     document.documentElement.style.setProperty('--scene-h', `${S.h}px`);
-    if (turned && pictures.rooms) { upload(gl, tex.rooms, roomsNow()); readRooms(roomsNow()); if (!kit.moves(!upright) || !moves()) showStill(); }
+    if (turned && pictures.rooms) { upload(gl, tex.rooms, roomsNow()); readRooms(roomsNow()).catch(() => {}); if (!kit.moves(!upright) || !moves()) showStill(); }
     words = talk = null; wordsAt = -1e9;
     resize();
     return true;
@@ -402,7 +403,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const calm = stepSceneCalm(dt), dawn = th.dawn;
     if (calm > 0.0005 && calm < 0.9995) settling = true;
     // (What it writes to the page comes after all that is read from it, or the browser works the page out twice a frame.)
-    queueMicrotask(() => tints(dawn, calm));
+    const tell = topColour(dawn, calm);
+    if (tell) queueMicrotask(tell);
 
     // Nothing of it in sight: under Work's veil, or the page has gone on past it.
     const veil = veilEdges();
@@ -488,6 +490,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
       uVeilIn: [at(0), at(vh)], uVeil: veil.visible ? [at(veil.t * vh / 100), at(veil.b * vh / 100), 0.2 * k, 1] : [0, 0, 1, 0],
       uScrim: [0.15 * calm, at(0.48 * vh), k], uGrain: grainStrength(bright),
+      uEdge: edge ? [...edge.map((v) => v / 255), edged] : [0, 0, 0, 0], uEdgeHigh: edged > 0 ? EDGE / S.all : 0,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     sparks.draw({
@@ -554,56 +557,50 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     return a * state.sparks * state.sparks * (1 - 0.85 * calm);
   }
 
-  // ---- the colours the screen's edges take, and Safari's bars with them (.screen-edge__tint; the live scene reads them off
-  // its picture, screenEdges.js, which stalls it: here they are worked out)
+  // ---- the colour at the top of the picture, for the browser's bar beside it (the live scene reads it off its picture, screenEdges.js, which
+  // stalls it: here it is worked out)
   const barColour = UNDER_BARS ? null : document.querySelector('meta[name=theme-color]'); // (what other browsers colour their bar by)
-  const edgeEls = { top: document.querySelector('.screen-edge__tint--top'), bottom: document.querySelector('.screen-edge__tint--bottom') };
-  const edgeShown = { top: '', bottom: '', page: '' };
+  const topShown = { page: '', bar: '' };
+  let edge = null, edged = 0; // tablets: what the picture runs into there, over EDGE px, and how much
+  const EDGE = 40;
   const rgb = (c, k = 1) => `rgb(${c.map((v) => Math.round(v * k)).join(' ')})`;
-  function tints(dawn, calm) {
+  /** Returns what writes it to the page. */
+  function topColour(dawn, calm) {
     const R = colours.rooms;
-    if (!R) return;
-    for (const edge of ['top', 'bottom']) {
-      const h = edge === 'top' ? 1 : 0, sunHere = sun.none ? 0 : sun.full ? 1 : kit.bar && h ? sunAlong(1 - S.up / S.all) : +(Math.hypot(0.5 * S.w / S.all, 1 - ((1 - h) * S.vh + S.up) / S.all - sun.y) < sun.r);
-      const day = dawn.on ? (dawn.over ? dawnCover(dawn.front, h) : 0) : 0;
-      const [dark, red, light] = R[edge], lit = !S.upright && h === 0 ? R.redFoot : red;
-      let c = dark.map((v, i) => v * state.lit + (lit[i] - v * state.lit) * sunHere);
-      const before = c;
-      let shows = null;
-      if (day > 0) c = day < 1 ? sunrise(c, light, day) : light;
-      const keep = (1 - 0.65 * 0.15 * calm * (1 - day)) * (1 - veilDarkAt(edge === 'top' ? 0 : 100));
-      // (The page's own colour goes from one light's to the other's in one step: Safari paints the whole page again for it.
-      // It shows only past the page's ends, and under the status bar before iOS 26.)
-      // On tablets it is the colour of Safari's bar, at every frame (barColour.js). Where the bar won't take the light room's, it stays as it
-      // was until that has all of the top, or it would go through peach and drop to black on the way.
-      if (edge === 'top' && kit.bar) {
-        const full = day >= 0.999, on = (full ? light : day > 0 && !barTakes(light) ? before : c).map((v) => v * (full ? 1 : keep)), page = rgb(on);
-        if (page !== edgeShown.page) { edgeShown.page = page; document.body.style.backgroundColor = page; }
-        shows = barShows(on); // (the soft edge under it)
-      } else if (edge === 'top') {
-        const page = rgb(day > 0.5 ? light : sunHere ? red : dark);
-        if (page !== edgeShown.page) { edgeShown.page = page; document.body.style.backgroundColor = page; }
-      }
-      const css = shows ? rgb(shows) : rgb(c, keep);
-      if (css === edgeShown[edge]) continue;
-      edgeShown[edge] = css;
-      if (edgeEls[edge]) edgeEls[edge].style.backgroundColor = css;
-      if (edge === 'top' && barColour) barColour.content = css;
-    }
+    if (!R) return null;
+    const [dark, red, light] = R, day = dawn.on ? (dawn.over ? dawnCover(dawn.front, 1) : 0) : 0;
+    const sunHere = sun.none ? 0 : sun.full ? 1 : kit.bar ? sunAlong(1 - S.up / S.all) : +(Math.hypot(0.5 * S.w / S.all, 1 - S.up / S.all - sun.y) < sun.r);
+    const before = dark.map((v, i) => v * state.lit + (red[i] - v * state.lit) * sunHere), c = day > 0 ? (day < 1 ? sunrise(before, light, day) : light) : before;
+    const keep = (1 - 0.65 * 0.15 * calm * (1 - day)) * (1 - veilDarkAt(0));
+    let page, bar = rgb(c, keep);
+    if (kit.bar) {
+      // The colour of Safari's bar, at every frame (barColour.js). Where the bar won't take the light room's, it stays as it was until that has
+      // all of the top, or it would go through peach and drop to black on the way.
+      const full = day >= 0.999, on = (full ? light : day > 0 && !barTakes(light) ? before : c).map((v) => v * (full ? 1 : keep));
+      page = bar = rgb(on);
+      edge = on;
+      edged = barTakes(light) ? 1 : 1 - day; // (Safari's own black bar then lies beside the light room, with nothing dark over that)
+    } else page = rgb(day > 0.5 ? light : sunHere ? red : dark); // (in one step: Safari paints the whole page again for it. It shows only past the page's ends, and under the status bar before iOS 26.)
+    return () => {
+      if (page !== topShown.page) { topShown.page = page; document.body.style.backgroundColor = page; }
+      if (bar !== topShown.bar) { topShown.bar = bar; if (barColour) barColour.content = bar; }
+    };
   }
   /** How much of the width the sun has at a height on the canvas. */
   function sunAlong(at) {
     const off = at - sun.y;
     return clamp01(Math.sqrt(Math.max(0, sun.r * sun.r - off * off)) / (0.5 * S.w / S.all));
   }
-  function readRooms(img) {
+  async function readRooms(img) {
+    await readable(img);
+    if (img !== roomsNow()) return; // (turned since)
     const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     x.drawImage(img, 0, 0);
     const w = c.width / 3, at = (i, row) => { const d = x.getImageData(Math.round((i + 0.5) * w), row, 1, 1).data; return [0, 1, 2].map((k) => d[k] / (i === 0 ? 3 : 1)); };
     // (Beside Safari's bar, along all of its width.)
     const along = (i, row) => { const d = x.getImageData(Math.round(i * w), row, Math.floor(w), 1).data, s = [0, 0, 0]; for (let j = 0; j < d.length; j += 4) for (let k = 0; k < 3; k++) s[k] += d[j + k]; return s.map((v) => v / (d.length / 4) / (i === 0 ? 3 : 1)); };
-    colours.rooms = { top: [0, 1, 2].map((i) => (kit.bar ? along : at)(i, 2)), bottom: [[4, 3, 9], [3, 1, 1], IVORY], redFoot: at(1, Math.round(c.height * 0.86)) }; // (upright, the foot is the sweater)
+    colours.rooms = [0, 1, 2].map((i) => (kit.bar ? along : at)(i, 2)); // (the dark room, the red, the light)
   }
 
   // ---- when
@@ -641,7 +638,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
-  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; edgeShown.top = ''; } if (away) rest(); else { last = 0; covered = true; kick(); } });
+  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; topShown.bar = ''; } if (away) rest(); else { last = 0; covered = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } }); // (not built yet: that comes, below)
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
@@ -669,7 +666,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(r, RISE_WAIT));
     found.then(() => { told('hdri', 1); told('files', 1); });
     await Promise.all([grain, drawn]);
-    readRooms(roomsNow());
+    readRooms(roomsNow()).catch(() => {});
     build();
     // Without the film (it may not play, or is slow to come), the head is level from the start. It has as long as the loading screen
     // is up anyway (until: the logo's drawing), and RISE_WAIT at least.

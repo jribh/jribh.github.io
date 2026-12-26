@@ -1,7 +1,7 @@
 // Tablets: the colour of Safari's bar (barColour.js) while a project lies over the home page. It goes along with the project's banner
 // (statusColour.js), and in Nexus with the article's red and paper, which the article tells itself (case-studies/nexus, portfolio.ts). The home
 // page's scene has it otherwise (phone/scene.js, tints).
-import { alongBanner, DARK, css } from '../statusColour.js';
+import { alongBanner, bannerRead, DARK, css } from '../statusColour.js';
 
 const RED = [216, 19, 42]; // Nexus's opening
 let page = null, along = null, shown = '';
@@ -10,11 +10,13 @@ function set(c) {
   const colour = css(c);
   if (colour === shown) return;
   shown = colour;
-  for (const e of [document.body, page]) e?.style.setProperty('--bar', colour); // (tablet.css)
+  document.body.style.setProperty('--bar', colour); // (tablet.css)
 }
 const follow = () => { if (page && along) set(along(page.scrollTop)); };
-function measure() {
-  const hero = page?.querySelector(':scope > .project-details-hero:not(.is-behind)');
+async function measure() {
+  const at = page, hero = page?.querySelector(':scope > .project-details-hero:not(.is-behind)');
+  if (hero) await bannerRead(hero);
+  if (at !== page || (hero && !hero.isConnected)) return; // (another page by now)
   along = hero ? alongBanner(hero) : page?.querySelector('iframe') ? null : () => DARK;
   if (along) follow();
 }

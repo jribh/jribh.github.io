@@ -4591,6 +4591,10 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 /* Under a project its blur layers would still cost GPU memory. */
 body.project-overlay-open .screen-edge,
 body.project-overlay-open .screen-edge__tint { display: none !important; }
+/* On tablets Safari's bar goes by the body's colour, but once something pinned lies along the top it keeps the colour it had (barColour.js). */
+html.is-tablet .screen-edge,
+html.is-tablet .screen-edge__tint { display: none !important; }
+html.is-tablet .loading-overlay { position: absolute; inset: 0 0 auto; box-sizing: border-box; height: 100lvh; padding-bottom: calc(100lvh - 100svh); }
 /* screenEdges.js gives the body the top edge's colour; a project keeps the page's own. */
 body.project-overlay-open { background-color: var(--bg-canvas) !important; }
 
@@ -5176,5 +5180,4 @@ html.theme-anim #dark-overlay {
 /* A project's page opened by its own address, on a phone (statusColour.js): the status bar shows the body's colour at the page's top. */
 html.has-status body.project-details-page { position: relative; isolation: isolate; background-color: var(--status, #0C0C0C); }
 html.has-status body.project-details-page::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #0C0C0C; }
-/* (On a tablet that colours Safari's bar, and the page runs into it over a short way: barColour.js, tablet/tablet.css.) */
-html.has-bar body.project-details-page::after { content: ''; position: fixed; inset: 0 0 auto; z-index: 5; height: 40px; pointer-events: none; background-color: var(--status); -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%); mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%); }
+/* (On a tablet that colours Safari's bar: barColour.js.) */
