@@ -7,7 +7,7 @@
 // each light) and head.json (what the page needs to know about them: phone/scene.js).
 //
 //   1. a dev server of the site:  npm run start:fast
-//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,lids,wide,unlit,rise,rooms,stills] [--kit tablet] [--out dir] [--size 768]
+//   2. node tools/phone/film.mjs [http://localhost:1234] [--only loop,turn,lids,wide,unlit,rise,rooms,stills] [--kit tablet] [--out dir] [--size 768]
 //
 // --kit tablet: the tablets' (src/assets/tablet): one wide frame for both ways they are held, in the computer's room, which is framed
 // for each (rooms.webp upright, rooms-wide.webp on its side); no wide stills.
@@ -15,6 +15,10 @@
 // --fine, with --kit tablet: the finer footage tablets show while the page rests (head-fine-dark, -red and -light.mp4, one light each over
 // its depth and the hair's clearness, head-lids-fine.webp: HEVC only, half as fine again; tablet/kit.js). Shoot it whenever the usual
 // one is, about ten minutes: ... --kit tablet --fine
+//
+// turn, with --kit tablet: iPads' film for Contact on their side, where the head turns toward the form (head-turn.mp4: headFilm.js turn(), phone/shaders.js
+// TURNING), and with --fine the turned head at rest there (head-fine-turned.mp4) and its blink (head-lids-turned.webp). HEVC only. Part of the usual runs;
+// alone: --kit tablet --only turn, and again with --fine (about four minutes each).
 //
 // It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
 // metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
@@ -34,7 +38,7 @@ const site = args[0] && !args[0].startsWith('--') ? args[0] : 'http://localhost:
 const tablet = opt('kit') === 'tablet';
 const out = opt('out') || path.join(root, tablet ? 'src/assets/tablet' : 'src/assets/phone');
 const fine = tablet && args.includes('--fine'); // (the usual pictures and head.json go with it)
-const only = opt('only')?.split(',') || (fine ? ['loop', 'lids'] : undefined);
+const only = opt('only')?.split(',') || (fine ? ['loop', 'turn', 'lids'] : undefined);
 const wants = (name) => !only || only.includes(name);
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
 
@@ -69,6 +73,8 @@ const LIGHTS = {
 const BLINK = [0.35, 0.85, 1, 0.9, 0.62, 0.34, 0.12]; // how far shut, over the loop's first frames
 const EYES = 0.23 * 26 / FRAME[2];
 const LIDS = [0.5 - EYES, 0.335, 0.5 + EYES, 0.465].map((v) => +v.toFixed(4)); // where the eyes are in the frame: left, top, right, bottom
+// Contact beside the form: how far he turns (degrees: main.js updateSection6Effects), and the depths its reliefs span.
+const TURN = { by: 18, reach: [172, 212] };
 // The intro's rise, as desktop has it (main.js startStartupSequence, initialChinLiftRad): from the lights on, the eyes open and
 // the head comes up from looking down. It runs on in the loop, from this second of it, which is well clear of the look aside.
 const RISE = { from: 4.5, lead: 0.25, wait: 0.175, takes: 1.2, tail: 0.3, down: 0.25 * 180 / Math.PI, shut: 0.8, opens: 0.35, fps: 60 };
@@ -150,6 +156,26 @@ try {
     if (!fine) await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
     for (const f of files) keep(f);
     meta({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
+  }
+  if (wants('turn') && tablet) {
+    const count = SECONDS * FPS, raw = path.join(tmp, 'turn.mkv'), turned = (s) => ({ ...s, orbit: -TURN.by });
+    const eyes = await p.evaluate(([s, o]) => window.__headFilm.eyes(s, o), [turned(LOOP(0)), shot]), middle = (eyes[0][0] + eyes[1][0]) / 2;
+    const box = [middle - EYES, LIDS[1], middle + EYES, LIDS[3]].map((v) => +v.toFixed(4)), light = { light: LIGHTS.light };
+    await run(['-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-', '-c:v', 'libx264rgb', '-preset', 'ultrafast', '-qp', '0', raw], async (pipe) => {
+      for (let i = 0; i < count; i++) {
+        const s = LOOP(i / FPS);
+        const png = bytes(await p.evaluate(([f, s, o]) => window.__headFilm[f](s, o), fine ? ['sheet', turned(s), { ...shot, lights: light }] : ['turn', s, { ...shot, ...TURN }]));
+        if (!pipe.write(png)) await new Promise((r) => pipe.once('drain', r));
+        if (i % 60 === 59) console.log(`  turn: ${i + 1} of ${count}`);
+      }
+      pipe.end();
+    });
+    const file = path.join(tmp, fine ? 'head-fine-turned.mp4' : 'head-turn.mp4'), [vf, ...rest] = colour.slice(1);
+    const lay = fine ? `[0]split=2[a][b];[a]crop=${W}:${H}:0:${H}[p];[b]crop=${W}:${H}:${W}:${H},scale=${W / 2}:${H / 2}:flags=area,pad=${W}:${H / 2}:0:0[q];[p][q]vstack,${vf}` : vf;
+    await run(['-i', raw, '-filter_complex', lay, ...rest, '-c:v', 'libx265', '-preset', 'slow', '-crf', opt('crf') || (fine ? '26' : '27'), '-tag:v', 'hvc1', '-x265-params', `log-level=error:keyint=${fine ? 45 : 90}:bframes=4`, file]);
+    keep(file);
+    if (fine) await webp('head-lids-turned', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => turned({ ...LOOP(i / FPS), blink })), { ...shot, lights: light, box }])), 80);
+    meta({ turn: { by: TURN.by, lids: box } });
   }
   if (wants('lids')) await webp(fine ? 'head-lids-fine' : 'head-lids', bytes(await p.evaluate(([f, o]) => window.__headFilm.lids(f, o), [BLINK.map((blink, i) => ({ ...LOOP(i / FPS), blink })), { ...shot, box: LIDS }])), 80);
   if (wants('wide') && !tablet) await webp('head-wide', bytes(await p.evaluate(([s, o]) => window.__headFilm.sheet(s, o), [WIDE_POSE, { ...shot, frame: WIDE }])), 72);

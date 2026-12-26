@@ -7,7 +7,7 @@
 //   3. finish    the glass (effects/glassGLSL.js: desktop's own), the words behind the head, Work's veil, the grain;
 //                then the sparks
 //
-// The head faces the visitor throughout; only its look wanders a few degrees, in the footage. All that lay over the live scene
+// The head faces the visitor throughout (but at Contact on an iPad on its side: TURN); only its look wanders a few degrees, in the footage. All that lay over the live scene
 // on phones as layers of the page (the scrim, the veil, the words) is drawn in here: each such layer had Safari blend, and
 // often blur, the whole screen once more.
 //
@@ -51,6 +51,7 @@ const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 // While the page rests it is drawn at the screen's own sharpness, where the kit says so (rest): only the film moves then, at 30 frames
 // a second, so that costs no more than a scroll at less. It goes back as a finger comes down, before the scroll has begun.
 const REST_AFTER = 350, SHARP_AFTER = 900; // (ms: the canvas; the finer film, which takes a moment's work to set down)
+const TURN = 18;        // degrees: how far the head turns at Contact, beside the form (kit.turn), as desktop's does (main.js updateSection6Effects)
 const FINE_FROM = 6;    // Mbit/s: the finer film (kit.fine) on lines at least this quick, as the pictures before it came in
 
 // Between dark and light, as the room goes there (COMPOSE in shaders.js): by way of ember and peach. (0..255; t: how far.)
@@ -104,18 +105,19 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   let parts = null, sparks = null, tex = null, composed = null, sizes = null, smaller = null, steps = null, half = null, lost = false, pebble = null;
   const pictures = {};
   function ask() {
-    parts = { compose: program(gl, COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
+    parts = { compose: program(gl, TURNS ? COMPOSE.replace('\n', '\n#define TURNS\n') : COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
     sparks = createSparks(gl);
   }
   function build() {
     for (const k in parts) parts[k] = parts[k]();
     sparks.build();
     gl.bindVertexArray(null);
-    tex = { film: texture(gl), fine: texture(gl), fineLids: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
+    tex = { film: texture(gl), turn: texture(gl), turnLids: texture(gl), fine: texture(gl), fineLids: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
     sizes = [target(gl), target(gl)]; // (the head's picture in motion and at rest: each keeps its size)
     composed = sizes[0];
     smaller = target(gl);
-    sharp.lidsIn = false;
+    sharp.lidsIn = turn.drawn = false;
+    if (turn.v) drawTurn();
     steps = [0, 1, 2, 3].map(() => target(gl));
     half = [0, 1, 2, 3].map(() => target(gl));
     const { data, size } = pebble;
@@ -177,8 +179,9 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     v.className = 'phone-film';
     return v;
   };
-  const video = reel();
-  video.loop = true;
+  const usual = reel();
+  usual.loop = true;
+  let video = usual; // (the one that plays: at Contact on its side, turn.v)
   const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
   let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
   function load() {
@@ -193,12 +196,13 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (!video.paused) nextFrame();
   }
   const frameIn = (t) => { if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); } };
-  let asked = false;
+  const asked = new Set();
   const nextFrame = () => {
-    if (asked) return;
-    asked = true;
-    const go = (a, b) => { asked = false; onFrame(a, b); };
-    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(go); else requestAnimationFrame(() => go());
+    const v = video;
+    if (asked.has(v)) return;
+    asked.add(v);
+    const go = (a, b) => { asked.delete(v); if (v === video) onFrame(a, b); };
+    if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(go); else requestAnimationFrame(() => go());
   };
   function play() {
     wanted = true;
@@ -223,6 +227,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (navigator.connection?.saveData || !navigator.mediaCapabilities) return;
     const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: kit.fine.asks }).catch(() => null);
     sharp.may = !!can?.supported && can.powerEfficient; // (in hardware. Safari calls no film smooth: keepsUp looks for itself)
+    turn.may = sharp.may;
     if (sharp.may) picture(kit.fine.lids).then((i) => { sharp.lids = i; }, () => {});
   }
   /** The film of a light, or null while it is on its way. */
@@ -275,6 +280,46 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (now - was.at < 4000) return true;
     sharp.from = null;
     return (n - was.n) / ((now - was.at) / 1000) > 0.7 * META.fps;
+  }
+
+  // ---- the film for Contact, where the form stands beside the head (kit.turn: iPads on their side). There the head turns toward the form as it
+  // makes room for it, with the scroll, as desktop's does (shaders.js TURNING). It is as large as the usual film, has the same nine seconds and plays in its
+  // place, so there is still one film to decode; at rest a finer one of the turned head shows, as elsewhere. On an M1 iPad Pro it cost no frames.
+  // The two change places behind Work's cards or an open project, where nothing of them is seen. It comes last, on a quick line, while the page
+  // rests, and whole before it is used, so it can't stall. Without it (late, failed, Low Power Mode) the head faces us, as in portrait.
+  const turn = { v: null, coming: false, drawn: false, by: -1 }; // (by: degrees now; -1: the usual film)
+  const TURNS = !!kit.turn && !!hevc && !reduced && CSS.supports('-webkit-touch-callout', 'none');
+  const turnable = () => TURNS && turn.may && !stage() && moves();
+  async function fetchTurn() {
+    turn.coming = true;
+    const line = new AbortController(), late = setTimeout(() => line.abort(), 9e4);
+    const v = reel();
+    try {
+      const [film, lids] = await Promise.all([fetch(kit.turn.film, { signal: line.signal, priority: 'low' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }), picture(kit.turn.lids)]);
+      v.loop = true;
+      v.src = URL.createObjectURL(film);
+      document.body.append(v);
+      await Promise.race([prime(v), new Promise((_, no) => setTimeout(no, 1e4))]); // (a broken one may never say so)
+      v.addEventListener('error', () => { turn.v = null; });
+      turn.lids = lids;
+      turn.v = v;
+    } catch { v.remove(); } finally { clearTimeout(late); }
+  }
+  /** Gets it, and its first picture onto the graphics chip, while the page rests: at the earliest once it has left the top. */
+  function readyTurn(now, vh) {
+    if (!turnable() || turn.drawn || !playing || !resting || now - movedAt < SHARP_AFTER || page < 0.5 * vh) return;
+    if (!turn.coming) fetchTurn(); else if (turn.v) drawTurn();
+  }
+  function drawTurn() { upload(gl, tex.turn, turn.v); upload(gl, tex.turnLids, turn.lids); turn.drawn = true; }
+  /** Which of the two the page is at; whether it changed. unseen: they may change places. (Above Work they always may: the usual one has the red light.) */
+  function pickFilm(L, unseen) {
+    const to = y > L.top[3] + 0.5 * L.height[3] && turnable() && turn.v && turn.drawn ? turn.v : usual;
+    if (to === video || !(unseen || (to === usual && y < L.top[3]))) return false;
+    dull();
+    if (!video.paused) video.pause();
+    video = to;
+    fresh = wrapped = false; seen = blink = -1;
+    return true;
   }
 
   // ---- the intro's film: as the lights come on the head comes up from looking down and opens its eyes, as desktop's does
@@ -356,6 +401,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   // ---- a frame
   const state = { lit: 1, lid: -1, zoom: 1, sparks: 0 }; // (lit, lid, zoom: the intro's: intro.js)
   let y = 0, page = 0, movedAt = -1e9, time = 0, last = 0, covered = false, settling = true;
+  let unseen = false; // (it was behind an open project)
   const colours = { rooms: null };
 
   /** Where the edge of Contact's light is: just behind the scroll. */
@@ -413,17 +459,20 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (gone || hidden) {
       if (!gone && !covered) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
       covered = true;
+      if (!gone) { pickFilm(L, true); readyTurn(now, vh); }
       if (state.lit >= 1) { endRise(); rest(); }
       return;
     }
-    if (covered || !wanted) { covered = false; if (!rise && (state.lit > 0 || state.lid < 0)) play(); }
+    const other = pickFilm(L, unseen);
+    unseen = false;
+    if (covered || other || !wanted) { covered = false; if (!rise && (state.lit > 0 || state.lid < 0)) play(); }
 
     // ---- the picture's frame: the scene's units on the canvas
     const p = progressForScroll(y, L, vh);
     const end1 = L.top[0] + L.height[0], end2 = L.top[1] + L.height[1];
     const zoom = state.zoom * (y <= end1 ? 1 - 0.05 * y / end1 : y <= end2 ? 0.95 + 0.05 * (y - end1) / (end2 - end1) : 1);
     const { span, low } = kit.view(S.upright), wide = span / zoom * S.w / S.h;
-    const aside = stage() ? 0 : contactShift(y, L, vh) * contactShiftUnits(wide); // (the head makes room for the form beside it)
+    const shift = stage() ? 0 : contactShift(y, L, vh), aside = shift * contactShiftUnits(wide); // (the head makes room for the form beside it)
     const each = span / zoom / S.h, tallAll = each * S.all; // (units: a px of the page, the whole canvas)
     const view = { h: tallAll, w: wide, cx: -aside, cy: low + span / 2 - span / zoom / 2 - S.down * each + tallAll / 2 };
     const f = frameOf(), fh = tall(f);
@@ -441,18 +490,20 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const bright = dawning ? (dawnCover(dawn.front, 0.15) + dawnCover(dawn.front, 0.5) + dawnCover(dawn.front, 0.85)) / 3 : 0;
     const red = sun.share * (1 - bright);
 
+    const turned = turn.by = video === usual ? -1 : TURN * shift;
+
     // ---- 1. the room and the head
     // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
-    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, sharp.on ? tex.fine : tex.film, sharp.on ? sharp.v : video); fresh = false; }
+    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, sharp.on ? sharp.v : video); fresh = false; }
     if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; }
-    const film = sharp.on ? tex.fine : tex.film, lids = sharp.on && sharp.lidsIn ? tex.fineLids : tex.lids;
+    const film = sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, aturn = turned >= TURN / 2, lids = aturn ? tex.turnLids : sharp.on && sharp.lidsIn ? tex.fineLids : tex.lids;
     composed = sizes[+resting];
     composed.size(S.pw, S.ph);
     composed.into();
     parts.compose.use({
-      ...cover, uFilm: film, uSolo: +sharp.on, uRooms: tex.rooms, uRoomAt: [S.all / S.h, -S.down / S.h], uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      ...cover, uFilm: film, uSolo: +sharp.on, uTurn: sharp.on ? -1 : turned, uRooms: tex.rooms, uRoomAt: [S.all / S.h, -S.down / S.h], uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
       uLit: state.lit,
-      uLids: META.lids, uLid: lidNow(now), uLidRows: META.blink,
+      uLids: aturn ? META.turn.lids : META.lids, uLid: lidNow(now), uLidRows: META.blink, uLidCols: aturn ? 1 : 3,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -504,12 +555,14 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     }
 
     if (sharp.may) {
-      const light = dawning ? (dawn.over === 1 && dawnCover(dawn.front, 1.1) >= 1 ? 2 : -1) : sun.full ? 1 : sun.none ? 0 : -1;
+      let light = dawning ? (dawn.over === 1 && dawnCover(dawn.front, 1.1) >= 1 ? 2 : -1) : sun.full ? 1 : sun.none ? 0 : -1;
+      if (turned > 0) light = light === 2 && turned === TURN ? 3 : -1;
       if ((sharp.on || sharp.busy) && light !== sharp.light) dull();
       if (light >= 0 && !sharp.busy && !sharp.on && resting && now - movedAt > SHARP_AFTER && playing && !rise) {
         const v = sharpFilm(light);
         if (v) { sharp.v = v; sharp.light = light; sharpen(); }
       }
+      readyTurn(now, vh);
     }
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
@@ -639,7 +692,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
-  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; topShown.bar = ''; } if (away) rest(); else { last = 0; covered = true; kick(); } });
+  window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; topShown.bar = ''; } if (away) rest(); else { last = 0; covered = unseen = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } }); // (not built yet: that comes, below)
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
@@ -689,6 +742,6 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     play, kick,
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
-    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, fine: sharp.on ? ['dark', 'red', 'light'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, error: gl.getError() }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
   };
 }

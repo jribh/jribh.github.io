@@ -37,13 +37,60 @@ float depthIn(vec2 t) {
 float matte(float depth) { return smoothstep(0.06, 0.26, depth); }
 `;
 
+// iPads' film for Contact on their side (scene.js, TURN; TURNS is defined for them alone), where the head turns as it makes room for the form: dark facing | light facing over
+// light half turned | light turned, and below, half size, the light ones' depths and two maps. A map is the head's relief halfway between
+// two of them (0..1: 40 units, the axis it turns on at 12), coarse and run on past its outline: it says how far each place moves aside, so
+// any turn between is the two on either side of it, each moved the rest of the way, and one faded into the other.
+const TURNING = /* glsl */`
+uniform float uTurn;  // how far it has turned (degrees); -1: the usual film
+const float EACH = 9.0, AXIS = 0.5208, WIDE = 36.0; // (degrees from one to the next; the frame's units)
+vec2 at, tA, tB, t0;  // this place; where to look in the two, and in the one that faces
+float wB, first, zAt; // how much of the second; which the first is; the relief here
+vec2 moved(vec2 t, float z, float by) { float f = radians(by); return vec2(clamp(AXIS + (t.x - AXIS) * cos(f) + z / WIDE * sin(f), uTexel.x, 1.0 - uTexel.x), t.y); }
+float relief(vec2 t) { return textureLod(uFilm, vec2(0.75 + 0.25 * clamp(t.x, 0.004, 0.996), 2.0 * ROW + 0.1 * (first + clamp(t.y, 0.006, 0.994))), 0.0).r * 40.0 - 12.0; }
+// The map stands halfway: which point of it is seen here, the nearest first (from behind, the hair beside the cheek tore into it).
+float reliefFrom(vec2 t, float by) {
+  float z = 22.0, off = relief(moved(t, z, by)) - z;
+  for (int i = 0; i < 4; i++) {
+    float next = z - 8.5, more = relief(moved(t, next, by)) - next;
+    if (more >= 0.0) return relief(moved(t, mix(z, next, clamp(off / (off - more), 0.0, 1.0)), by));
+    z = next; off = more;
+  }
+  return relief(moved(t, z, by));
+}
+void turnTo(vec2 t) {
+  at = t;
+  first = uTurn < EACH ? 0.0 : 1.0;
+  float a = EACH * first, z = reliefFrom(t, uTurn - a - 0.5 * EACH);
+  zAt = z;
+  tA = moved(t, z, uTurn - a); tB = moved(t, z, uTurn - a - EACH); t0 = moved(t, z, uTurn);
+  wB = smoothstep(0.08, 0.92, (uTurn - a) / EACH);
+}
+// The depth picture's value for this place, turned back by so much.
+float heldAt(float by) { float f = radians(by); return (40.0 + zAt * cos(f) - (at.x - AXIS) * WIDE * sin(f)) / 90.0; }
+float turnedDepth() {
+  vec2 e = 3.0 * uTexel, k = vec2(0.25, 0.2);
+  float a = texture(uFilm, (vec2(first, 4.0) + clamp(tA, e, 1.0 - e)) * k).r, b = texture(uFilm, (vec2(first + 1.0, 4.0) + clamp(tB, e, 1.0 - e)) * k).r;
+  // Where one of them has something else in front of this place (or it is out of sight there), the other counts.
+  float now = uTurn - EACH * first;
+  vec2 sees = vec2(1.0) - smoothstep(vec2(0.025), vec2(0.07), abs(vec2(a, b) - vec2(heldAt(now), heldAt(now - EACH))));
+  sees = (sees + 0.02) * vec2(1.0 - wB, wB);
+  wB = sees.y / (sees.x + sees.y);
+  return mix(a, b, wB);
+}
+vec3 turnedDay() {
+  vec3 a = first < 0.5 ? tile(tA, 1.0, 0.0) : tile(tA, 0.0, 1.0), b = first < 0.5 ? tile(tB, 0.0, 1.0) : tile(tB, 1.0, 1.0);
+  return mix(a, b, wB);
+}
+`;
+
 export const COMPOSE = HEAD + IRID_COVER_GLSL + DITHER_GLSL + TILES + /* glsl */`
 uniform sampler2D uRooms, uLidsMap;
 uniform vec2 uRoomAt;         // the canvas's height to the room's picture's, which its ends run on from: scale, offset
 uniform sampler2D uUnlit;     // the head in the intro's dark, twice as bright
 uniform float uLit;           // the lights: 0 off (the intro), 1 on
 uniform vec4 uLids;           // the box the lids' pictures cover: left, top, right, bottom (y down)
-uniform float uLid, uLidRows; // which of them (-1: none), how many
+uniform float uLid, uLidRows, uLidCols; // which of them (-1: none), how many; one for each light, or the light one's alone (the turned head's)
 vec3 toOklab(vec3 c) {
   c = pow(max(c, 0.0), vec3(2.2));
   vec3 l = pow(vec3(dot(c, vec3(0.4122214708, 0.5363325363, 0.0514459929)), dot(c, vec3(0.2119034982, 0.6806995451, 0.1073969566)), dot(c, vec3(0.0883024619, 0.2817188376, 0.6299787005))), vec3(1.0 / 3.0));
@@ -55,21 +102,32 @@ vec3 fromOklab(vec3 c) {
   return pow(max(vec3(dot(l, vec3(4.0767416621, -3.3077115913, 0.2309699292)), dot(l, vec3(-1.2684380046, 2.6097574011, -0.3413193965)), dot(l, vec3(-0.0041960863, -0.7034186147, 1.7076147010))), 0.0), vec3(1.0 / 2.2));
 }
 vec3 room(vec2 uv, float i) { return texture(uRooms, vec2((i + clamp(uv.x, 0.011, 0.989)) / 3.0, 1.0 - clamp(uv.y * uRoomAt.x + uRoomAt.y, 0.0, 1.0))).rgb; }
-// The head's picture in a light (0 dark, 1 red, 2 light), its lids over it while it blinks.
-vec3 look(vec2 t, float light) {
-  vec3 c = headIn(t, light);
-  if (uLid < -0.5) return c;
+// The lids over a picture of the head in a light (0 dark, 1 red, 2 light), while it blinks.
+vec3 lidded(vec3 c, vec2 t, float light) {
+  if (uLid < -0.5 || light < 2.0 - uLidCols * 0.99) return c;
   vec2 q = (t - uLids.xy) / (uLids.zw - uLids.xy);
   vec2 e = smoothstep(vec2(0.0), vec2(0.08), q) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), q));
   float a = e.x * e.y;
   if (a <= 0.0) return c;
-  vec2 m = 0.5 * vec2(3.0, uLidRows) / vec2(textureSize(uLidsMap, 0));
+  vec2 m = 0.5 * vec2(uLidCols, uLidRows) / vec2(textureSize(uLidsMap, 0));
   q = clamp(q, m, 1.0 - m);
-  return mix(c, texture(uLidsMap, vec2((light + q.x) / 3.0, (uLid + q.y) / uLidRows)).rgb, a);
+  return mix(c, texture(uLidsMap, vec2((min(light, uLidCols - 1.0) + q.x) / uLidCols, (uLid + q.y) / uLidRows)).rgb, a);
 }
+vec3 look(vec2 t, float light) { return lidded(headIn(t, light), t, light); }
+#ifdef TURNS
+${TURNING}vec3 darkHead(vec2 t) { return uTurn < 0.0 ? look(t, 0.0) : lidded(tile(t0, 0.0, 0.0), t0, 0.0); }
+vec3 dayHead(vec2 t) { return uTurn < 0.0 ? look(t, 2.0) : lidded(turnedDay(), first < 0.5 ? t0 : tB, 2.0); }
+#else
+vec3 darkHead(vec2 t) { return look(t, 0.0); }
+vec3 dayHead(vec2 t) { return look(t, 2.0); }
+#endif
 void main() {
   vec2 t = tileAt(vUv);
-  float depth = depthIn(t);
+  float depth;
+#ifdef TURNS
+  if (uTurn >= 0.0) { turnTo(t); depth = turnedDepth(); } else
+#endif
+  depth = depthIn(t);
   // Where the screen shows more than the frame's width (short phones), the hair that leaves the frame thins out at its
   // sides rather than run on; the shoulders do run on.
   float side = (vUv.x * uView.x + uView.y - 0.5) * 2.0;
@@ -97,11 +155,11 @@ void main() {
     float w = iridCover(gl_FragCoord.xy, ${HEAD_LAG.toFixed(2)}, edge), dd = dawnAt(gl_FragCoord.xy, ${DAWN_LAG.toFixed(2)});
     vec3 head = vec3(0.0);
     if (w < 0.999 && dd < 0.999) {
-      head = look(t, 0.0);
+      head = darkHead(t);
       if (uLit < 0.999) head = mix(texture(uUnlit, t).rgb * 0.5, head, uLit);
     }
     if (dd > 0.001) {
-      vec3 day = look(t, 2.0);
+      vec3 day = dayHead(t);
       head = dd > 0.999 ? day : mix(head, day, dd) + 4.0 * dd * (1.0 - dd) * vec3(0.10, 0.015, -0.03);
     }
     if (w > 0.001) head = mix(head, look(t, 1.0), w);
