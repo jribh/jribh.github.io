@@ -217,10 +217,11 @@ function finish(page, doc, path, project) {
   setRailContext(scrollerContext(page.el, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(page.el)), { delay: 250 });
 }
 
-/** The page's text comes in under its banner, one part just behind the other. flown: its heading is there already (flight.js). */
-function arrive(page, flown) {
+/** The page's text comes in under its banner, one part just behind the other. flown: its heading is there already (flight.js).
+ *  onStage: the flight's stage still lies over the banner. The page's coloured glow reaches up over that, so it waits (glowIn). */
+function arrive(page, flown, onStage) {
   const { el, main } = page, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const back = main.querySelectorAll('.pd-back-button, .project-details-gradient');
+  const back = main.querySelectorAll('.pd-back-button, .project-details-gradient'), glow = main.querySelectorAll('.project-details-gradient');
   // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be moved whole.)
   const parts = [], gather = (e) => {
     if ([...back].includes(e) || (flown && e === page.heading)) return;
@@ -230,10 +231,12 @@ function arrive(page, flown) {
   };
   [...main.children].forEach(gather);
   if (flown) gsap.set(page.heading, { autoAlpha: 0 }); // (until the words that flew are taken away)
-  gsap.fromTo(back, { autoAlpha: 0 }, { autoAlpha: 1, duration: still ? 0.01 : 0.7, ease: 'power1.out', clearProps: 'opacity,visibility' });
+  if (onStage) gsap.set(glow, { autoAlpha: 0 });
+  gsap.fromTo(onStage ? main.querySelectorAll('.pd-back-button') : back, { autoAlpha: 0 }, { autoAlpha: 1, duration: still ? 0.01 : 0.7, ease: 'power1.out', clearProps: 'opacity,visibility' });
   gsap.fromTo(parts, { autoAlpha: 0, y: still ? 0 : 30 }, { autoAlpha: 1, y: 0, duration: still ? 0.01 : 0.95, ease: 'expo.out', stagger: 0.07, clearProps: 'opacity,visibility,transform' });
   el.classList.remove('is-arriving');
 }
+const glowIn = (page) => gsap.to(page.main.querySelectorAll('.project-details-gradient'), { autoAlpha: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 0.9, ease: 'power1.inOut', clearProps: 'opacity,visibility' });
 
 
 /** Loads the case study into its page's frame; resolves when its first screen is ready to show, which it says itself (portfolio.ts): its
@@ -371,7 +374,7 @@ function openProject(href, { push = true, link = null } = {}) {
       landing() {
         if (standalone) return;
         page.el.classList.add('is-landing'); // (its banner is still on the stage)
-        arrive(page, flight.flown);
+        arrive(page, flight.flown, true);
         window.__navLock = false;
       },
     });
@@ -399,6 +402,7 @@ function openProject(href, { push = true, link = null } = {}) {
     if (flight.flown) gsap.set(page.heading, { clearProps: 'opacity,visibility' });
     page.el.classList.remove('is-landing');
     await flight.leave();
+    glowIn(page);
     if (doc) { finish(page, doc, path, project); return; }
     // Its skeleton shows: the page itself, as soon as it is there.
     doc = await coming;

@@ -85,6 +85,19 @@
     height: 1.6em;
 }
 
+/* The loading screen: a small, faint dot, there from the first paint. It is a picture given to the system's own pointer, so it needs no
+   script and moves evenly while the scene is prepared. As the screen lifts, the circle takes over where it is and grows (cursor.js);
+   if the page hasn't been told where the mouse is, the picture of the whole circle (.is-cursor-still) stands there until it moves. */
+html.is-cursor-loading, html.is-cursor-loading *, html.is-cursor-loading *::before, html.is-cursor-loading *::after { cursor: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAASUlEQVQ4y2NgGAU4wf////mAWBuK+UjVrAnEGUCcDcUgtgYpNiNrRjaEjxgDtLFohmEtuhhAmReghmiQHYhoLtGCYt7RhI0bAADKjqsR9LUQwAAAAABJRU5ErkJggg==") 8 8, default !important; }
+html.is-cursor-still, html.is-cursor-still * { cursor: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAg0lEQVQ4y2NgoAX4//8/IxAbAXE0FBuCxIjVHALEd/9jgttAHERIc+N/wqAen83EgkBsfr5DggG3UMIEyDH+TzowRDYgigwDIpENiCTDgAhkA4zIMMAAPRBvk6D5JkbCAiUSEgwIwJUW6onQXEsoNQZC4xmbswNIyUwG0OiNRAkwagMADqVOmgC5FKIAAAAASUVORK5CYII=") 8 8, default !important; }
+@supports (cursor: image-set(url("a.png") 1x) 8 8, default) {
+    html.is-cursor-loading, html.is-cursor-loading *, html.is-cursor-loading *::before, html.is-cursor-loading *::after { cursor: image-set(url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAASUlEQVQ4y2NgGAU4wf////mAWBuK+UjVrAnEGUCcDcUgtgYpNiNrRjaEjxgDtLFohmEtuhhAmReghmiQHYhoLtGCYt7RhI0bAADKjqsR9LUQwAAAAABJRU5ErkJggg==") 1x, url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAAAiUlEQVRYw2NgGAWjYBSMgqEG/v//zwnE5kAcDsRpUBwGFeOkteUqUAuzcWCQnDItLc8mEivTItjTSHBAKlWjAxq/2SRic2o6IJwMB4RR0wFpZDggbaAdkDqsooCcRGg20NmQg9plgTIJDlCiVWmoDPUdPp8r0asyCkOrjMyoHuyjYBSMglFADwAAjz1CEbQIXO8AAAAASUVORK5CYII=") 2x) 8 8, default !important; }
+    html.is-cursor-still, html.is-cursor-still * { cursor: image-set(url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAg0lEQVQ4y2NgoAX4//8/IxAbAXE0FBuCxIjVHALEd/9jgttAHERIc+N/wqAen83EgkBsfr5DggG3UMIEyDH+TzowRDYgigwDIpENiCTDgAhkA4zIMMAAPRBvk6D5JkbCAiUSEgwIwJUW6onQXEsoNQZC4xmbswNIyUwG0OiNRAkwagMADqVOmgC5FKIAAAAASUVORK5CYII=") 1x, url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAACXBIWXMAAAsTAAALEwEAmpwYAAABFklEQVRYw+2XWw6CMBBFMcFPcEkGdQfGuB0evtgHGFehshvl4RIYZ5J+GD/aUjs1Jt7k/lDKnJQ+bj3vr18SAPjoOTpHl+hKuBTPqM3nKDxBb9EPUIve2aBDW8XX6AaGi/qsPik8QmfoHsxFfVP6lglABvaUmAx7bxGg1/4dYsK1YF+N1sTEl3bAp0xVfKy51EzVSfcJbFwAvyIZQO4AYC8DODkAKGUAlQOAiwzg6gDgLAM4OgAoZACHb0/CmQOAqSpwtIzFW2VgEWGCS4nOWRCgbwzFa+2UREcnw3G8HJoJUosAsWkkSy1Estgokr39jtqg+H3wsEsgQpERO82lRiMXcF1MItrNaEt9uZgU4lnEcjH5i1NPLoSHpSO7VHgAAAAASUVORK5CYII=") 2x) 8 8, default !important; }
+}
+html.is-cursor-loading .custom-cursor { visibility: hidden; }
+.custom-cursor--faint .custom-cursor__circle { width: 7px; height: 7px; opacity: 0.42; transition: none; }
+.custom-cursor--waking .custom-cursor__circle { transition-duration: 0.5s; }
+
 /* Phones and tablets: no custom cursor (a tap would otherwise show the circle under the finger). */
 @media (hover: none) and (pointer: coarse) {
     .custom-cursor { display: none !important; }

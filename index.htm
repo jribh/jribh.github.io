@@ -38,6 +38,12 @@
             var touch = matchMedia('(hover: none) and (pointer: coarse)').matches, small = Math.min(screen.width, screen.height) <= 500;
             root.classList.add(!touch ? 'is-desktop' : small ? 'is-phone' : 'is-tablet');
             if (touch) root.classList.add('is-film');
+            if (!touch) {
+                // The loading screen's cursor is a small, faint dot (cursor.css). Where the mouse is, for the site's own to take over there.
+                var at = function (e) { if (!root.classList.contains('is-cursor-loading')) return removeEventListener(e.type, at, true); window.__mouseAt = e.type === 'mouseout' ? (e.relatedTarget ? window.__mouseAt : null) : { x: e.clientX, y: e.clientY }; };
+                root.classList.add('is-cursor-loading');
+                ['mousemove', 'mouseover', 'mouseout'].forEach(function (type) { addEventListener(type, at, { capture: true, passive: true }); });
+            }
             root.classList.add('head-first'); // the page's large pictures wait for the head (main.js, fetchPictures; phone/index.js)
             if (!touch || small) return;
             // Tablets have two layouts, landscape and portrait. One a little too small for them (an iPad mini, the older iPads) gets the

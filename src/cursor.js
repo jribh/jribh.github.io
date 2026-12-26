@@ -44,6 +44,9 @@ function initCustomCursor() {
     let mouseX = 0;
     let mouseY = 0;
     
+    // After the loading screen, with nothing heard of the mouse yet: a picture of the circle stands in for it (wake())
+    let still = false;
+    
     // Track if text field is focused
     let isTextFieldFocused = false;
     
@@ -98,6 +101,8 @@ function initCustomCursor() {
             isVisible = true;
         }
         
+        if (still) { still = false; document.documentElement.classList.remove('is-cursor-still'); }
+
         // Re-hide default cursor on every move to ensure it stays hidden
         document.body.style.cursor = 'none';
     });
@@ -206,6 +211,26 @@ function initCustomCursor() {
             } catch {
                 // no-op
             }
+        },
+        // The loading screen lifts: its faint dot (cursor.css) becomes the circle, in the same place.
+        wake: () => {
+            const root = document.documentElement, at = window.__mouseAt;
+            if (!root.classList.contains('is-cursor-loading')) return;
+            root.classList.remove('is-cursor-loading');
+            if (touchActive) return;
+            if (!at) { if (!isVisible) { still = true; root.classList.add('is-cursor-still'); } return; }
+            if (isCursorLocked) unlockTarget();
+            mouseX = at.x; mouseY = at.y;
+            mouseHasEnteredViewport = true;
+            cursor.style.transform = `translate(${mouseX}px, ${mouseY}px)`;
+            cursor.classList.add('custom-cursor--faint');
+            cursor.style.opacity = '1';
+            isVisible = true;
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                cursor.classList.add('custom-cursor--waking');
+                cursor.classList.remove('custom-cursor--faint');
+                setTimeout(() => cursor.classList.remove('custom-cursor--waking'), 520);
+            }));
         },
         ensureVisible: () => {
             // If the cursor was hidden due to a leave/visibility edge case,

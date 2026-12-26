@@ -3590,6 +3590,7 @@ async function startStartupSequence(){
   // Fade out loading overlay completely (including logo) while canvas and background fade in
   // Total duration of 0.8s for smooth, continuous transition
   tl.to(blackoutEl, { opacity: 0, duration: 0.8, ease: 'power2.inOut' }, 0);
+  window.__cursorApi?.wake(); // (its faint dot becomes the site's cursor)
   // Canvas fades in from transparent to opaque during same period
   tl.to(theCanvas, { opacity: 1, duration: 0.8, ease: 'power2.inOut' }, 0);
   // Remove DOM element after fade completes and re-enable scrolling
