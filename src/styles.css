@@ -2264,7 +2264,6 @@ body.standalone-open .custom-cursor {
     height: clamp(24em, 30vw, 42em);
     overflow: hidden;
     position: relative;
-    background: linear-gradient(90deg, var(--until, #111, #111)); /* the banner's own colours, until it is in */
 }
 picture { display: contents; } /* (only a choice of files: its picture is laid out as if it stood alone) */
 picture > source { display: none; } /* (or it is an item of its own in a row, with a gap) */
@@ -2275,6 +2274,8 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 :is(#work-card-tata-neu, #work-card-song-lyrics, #work-card-remote-touch) .work-card-background::after,
 :is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner::after { --grain: 0.08; border-radius: inherit; }
 :is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner { position: relative; }
+/* (Until such a banner is in, its own colours. Not on the others: Space and Time's sky lies behind its frame, and would be covered.) */
+.project-details-hero--grain { background: linear-gradient(90deg, var(--until)); }
 .project-details-hero--grain::after,
 :is(#work-card-tata-neu, #work-card-song-lyrics, #work-card-remote-touch) .work-card-background::after,
 :is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner::after {
