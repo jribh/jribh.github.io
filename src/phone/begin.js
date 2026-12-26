@@ -1,7 +1,7 @@
 // Phones' and tablets' page from here on: the footage scene, the opening and what waits for them.
 import { createScene } from './scene.js';
 import { createIntro } from './intro.js';
-import { logoAnimationComplete } from '../logoTestAnim.js';
+import { logoAnimationComplete, logoDrawn } from '../logoTestAnim.js';
 import { fetchPictures } from '../fetchPictures.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
@@ -14,7 +14,7 @@ export function begin(kit) {
 
   const intro = createIntro({ reduced });
   const canvas = document.getElementById('artboard');
-  const scene = createScene({ canvas, kit, reduced, until: logoAnimationComplete }) || stillPicture(canvas, root);
+  const scene = createScene({ canvas, kit, reduced, drawn: logoDrawn, until: logoAnimationComplete, told: intro.bar.set }) || stillPicture(canvas, root);
   window.__phoneScene = scene; // (console: .status)
 
   // The fonts too: the words behind the head are drawn from them once.

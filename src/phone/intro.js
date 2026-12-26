@@ -3,7 +3,7 @@
 // them and comes up from looking down (a film: scene.js rise), and the page's navigation comes in.
 import { gsap } from 'gsap';
 import { createLoadBar } from '../loadProgress.js';
-import { logoAnimationComplete, logoProgress } from '../logoTestAnim.js';
+import { logoDrawn, logoProgress, logoIsDrawn } from '../logoTestAnim.js';
 
 const DARK = 0.87;      // s in the dark before the lights (INTRO_DARK in main.js: at + hold)
 const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as the eyes open (head-lids.webp: shut to open)
@@ -17,15 +17,16 @@ export function createIntro({ reduced }) {
   screen.style.opacity = '1';
   screen.style.pointerEvents = 'auto';
   // (The logo is in there, drawing itself since the first paint: index.htm.)
-  const bar = createLoadBar(screen.querySelector('.loading-overlay__content') || screen, { reducedMotion: reduced, gate: logoProgress });
+  const bar = createLoadBar(screen.querySelector('.loading-overlay__content') || screen, { reducedMotion: reduced, gate: logoProgress, drawn: logoIsDrawn });
 
   const root = document.documentElement;
   root.classList.add('is-loading'); // (the page can't be scrolled: phone.css)
 
   /** Runs once the scene has its pictures (loaded: a promise). open(): its first frame may be drawn. */
   async function run({ loaded, open, scene }) {
-    loaded.then(() => { bar.set('model', 1); bar.set('hdri', 1); bar.set('files', 1); bar.set('ready', 1); });
-    await Promise.all([loaded, logoAnimationComplete]);
+    // (The scene feeds the bar as its files come in: begin.js. It is built once the logo is drawn, and its first picture made: only
+    // then does the bar run into the end, so the opening follows without a wait at a full bar.)
+    await Promise.all([loaded, logoDrawn]);
     const { state } = scene;
     const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelector('.home-logo__img');
     gsap.set(links, { opacity: 0, y: 8 });
@@ -33,9 +34,10 @@ export function createIntro({ reduced }) {
     const rise = scene.rise;
     if (!reduced) { state.lit = 0; state.lid = rise ? -1 : LIDS[0]; state.zoom = ZOOM; }
     open();
-    await bar.whenFull;
     // (Two frames for the first picture to be on the screen.)
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    for (const part of ['model', 'hdri', 'files', 'ready']) bar.set(part, 1);
+    await bar.whenFull;
     window.scrollTo(0, 0);
     const tl = gsap.timeline({ onUpdate: scene.kick });
     screen.style.pointerEvents = 'none';

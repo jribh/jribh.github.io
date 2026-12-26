@@ -1,5 +1,6 @@
 // The home page's side-strip context: its sections, followed through the smooth scroll (or the window on touch).
 import { docOffsetTop } from './sideRail.js';
+import { contactTop } from './contactPlace.js';
 
 export function homeRailContext() {
   const q = (s) => document.querySelector(s);
@@ -22,6 +23,7 @@ export function homeRailContext() {
     getScroll: () => (smooth() ? ss().scrollCurrent : window.scrollY),
     getMax: () => (smooth() ? ss().content.scrollHeight : document.documentElement.scrollHeight) - window.innerHeight,
     topOf: (n) => docOffsetTop(n),
+    placeOf: (n) => (n.id === 'contact' ? contactTop() : docOffsetTop(n)),
     scrollTo: (y) => {
       if (ss() && typeof ss().scrollTo === 'function') ss().scrollTo(y, 1100);
       else window.scrollTo({ top: y, behavior: 'smooth' });

@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { afterLogo } from './logoTestAnim.js';
 import { uncover } from './workCardsAnimation.js';
 import { FILMED } from './layout.js';
 
@@ -55,10 +56,10 @@ function initBigCatsReveal() {
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         // Small delay to ensure smooth scroll is initialized
-        setTimeout(initBigCatsReveal, 100);
+        afterLogo(initBigCatsReveal, 100);
     });
 } else {
-    setTimeout(initBigCatsReveal, 100);
+    afterLogo(initBigCatsReveal, 100);
 }
 
 export { initBigCatsReveal };

@@ -13,7 +13,7 @@
 //
 // The canvas is a little taller than the screen, so the bars of Safari sliding away uncover more of it, and it is stuck to the
 // screen by CSS (position: sticky) until LET'S TALK is in place. From there it leaves with the page, by itself.
-import { reededParams as GLASS, computeFluteWidthPx, pebblePixels } from '../effects/glassGLSL.js';
+import { reededParams as GLASS, computeFluteWidthPx, pebbleRows } from '../effects/glassGLSL.js';
 import { smooth, clamp01, pageLayout, progressForScroll, frostForScroll, fluteScaleForScroll, getGlassModeForProgress, afterWorkTimeline, newSun, sunForScroll, contactShift, contactShiftUnits } from '../scrollScore.js';
 import { DAWN, dawnFront, dawnCover } from '../dawn.js';
 import { createSceneTheme } from '../sceneTheme.js';
@@ -27,7 +27,10 @@ import { sectionWords, talkWords } from './words.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
-const TALK = { from: 0.34, to: 0.08, rise: 0.05, blur: 9 }; // LET'S TALK comes in above the head: screens before it is in place, its rise (screens), its blur (px)
+// LET'S TALK comes in above the head, on its own, as the page's other headings do: once the page is this close to where it is in place
+// (from: screens; gone again a little further back, off), in so many seconds, rising (screens) out of a blur (px). Tied to the scroll,
+// as it was, it crept along at a fifth of the finger's speed, stood, then left with the page, in a phone's uneven steps: it read as lag.
+const TALK = { from: 0.28, off: 0.4, takes: 0.7, leaves: 0.35, rise: 0.05, blur: 9 };
 const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
 // The light at Contact follows the scroll this closely (s), and never further behind than this (screens). Its edge goes 2.3
 // times as fast as the page (dawn.js), so the uneven steps in which a phone reports a scroll showed as jerks. At most this
@@ -36,6 +39,8 @@ const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
 const EASE = 0.06, BEHIND = 0.3;
 const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up
+const LEISURE = 3;      // ms at a time, for work done while the logo draws itself
+const A_PICTURE = 7e4;  // bytes: one's size until its server has said
 // A device that can't hold SLOW ms a frame while scrolling takes the next of its densities (pixels per CSS pixel, kit.js).
 const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 
@@ -56,10 +61,29 @@ function sunrise(dark, light, t) {
 }
 
 const picture = (url) => new Promise((done, fail) => { const i = new Image(); i.onload = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()).then(() => done(i)); i.onerror = () => fail(new Error('no ' + url)); i.src = url; });
+/** The same, telling how many of its bytes are in (told(so far, all of them or 0)): the loading bar goes by them. */
+const pictureTold = (url, told) => new Promise((done, fail) => {
+  const x = new XMLHttpRequest();
+  x.open('GET', url);
+  x.responseType = 'blob';
+  x.onprogress = (e) => told(e.loaded, e.lengthComputable ? e.total : 0);
+  x.onload = () => { if (x.status >= 400 || !x.response) { fail(); return; } told(x.response.size, x.response.size); const u = URL.createObjectURL(x.response); picture(u).finally(() => URL.revokeObjectURL(u)).then(done, fail); };
+  x.onerror = fail;
+  x.send();
+}).catch(() => picture(url));
+/** Does a generator's work in the time frames leave over: LEISURE ms of it at a time, all the rest at once when `hurry` says so. */
+async function atLeisure(work, hurry) {
+  for (;;) {
+    const from = performance.now();
+    do { const { done, value } = work.next(); if (done) return value; } while (hurry() || performance.now() - from < LEISURE);
+    await new Promise((r) => setTimeout(r, 12));
+  }
+}
 const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
 
-/** kit: the device's footage and how it frames it (kit.js, tablet/kit.js). */
-export function createScene({ canvas, kit, reduced = false, until = Promise.resolve() }) {
+/** kit: the device's footage and how it frames it (kit.js, tablet/kit.js). drawn: the logo is, until: the loading screen may go.
+ *  told(part, share): how far the files are in (loadProgress.js). */
+export function createScene({ canvas, kit, reduced = false, drawn = Promise.resolve(), until = Promise.resolve(), told = () => {} }) {
   const META = kit.meta;
   const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
@@ -68,7 +92,7 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
   const sun = newSun();
 
   // ---- what is drawn with
-  let parts = null, sparks = null, tex = null, composed = null, steps = null, half = null, lost = false;
+  let parts = null, sparks = null, tex = null, composed = null, steps = null, half = null, lost = false, pebble = null;
   const pictures = {};
   function ask() {
     parts = { compose: program(gl, COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
@@ -82,7 +106,7 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
     composed = target(gl);
     steps = [0, 1, 2, 3].map(() => target(gl));
     half = [0, 1, 2, 3].map(() => target(gl));
-    const { data, size } = pebblePixels();
+    const { data, size } = pebble;
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     if (pictures.rooms) { upload(gl, tex.rooms, roomsNow()); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
@@ -257,6 +281,16 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
     return front;
   }
 
+  /** How far LET'S TALK has come in, 0..1. */
+  let talkIn = false, talkAt = 0;
+  function talkStep(dt, vh) {
+    const near = (S.stuckTo - page) / vh;
+    talkIn = near < (talkIn ? TALK.off : TALK.from);
+    talkAt = reduced ? +talkIn : clamp01(talkAt + (talkIn ? dt / TALK.takes : -dt / TALK.leaves));
+    if (talkAt > 0 && talkAt < 1) settling = true;
+    return 1 - (1 - talkAt) ** 3;
+  }
+
   function step(now) {
     const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
     last = now; time += dt;
@@ -337,7 +371,7 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
     const stuck = Math.min(y, S.stuckTo); // (past there the words leave with the canvas)
     const near = (w) => w && w.top + w.height > stuck && w.top < stuck + S.h;
     // (LET'S TALK doesn't climb behind the head: it comes in where it stays, above it, once the light is there.)
-    const talking = talk ? smooth(S.stuckTo - TALK.from * vh, S.stuckTo - TALK.to * vh, page) : 0;
+    const talking = talk ? talkStep(dt, vh) : 0;
     const shown = near(words) ? words : talking > 0 ? talk : null;
     const isTalk = shown === talk && !!shown;
     const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
@@ -478,7 +512,7 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
   window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (away) rest(); else { last = 0; covered = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); build(); kick(); });
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (pebble) { build(); kick(); } });
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
   setInterval(kick, 500);
 
@@ -490,14 +524,24 @@ export function createScene({ canvas, kit, reduced = false, until = Promise.reso
   const ready = (async () => {
     const upright = S.upright, rooms = kit.rooms(true), roomsWide = kit.rooms(false);
     const names = { rooms, roomsWide: roomsWide !== rooms && roomsWide, lids: kit.lids, first: kit.first, wide: !moves() && kit.still, unlit: kit.down(upright), level: !reduced && kit.level(upright) };
-    await Promise.all(Object.entries(names).filter(([, url]) => url).map(async ([k, url]) => { pictures[k] = await picture(url); }));
-    const found = reduced ? Promise.resolve(null) : findRise();
+    // The logo draws itself on this thread (Safari has no other for it), so until it is done nothing here takes longer than a frame has
+    // to spare: the glass's grain is worked out a little at a time, the rest is put off till then. It lost the logo 0.1 to 0.9 s.
+    let logo = false;
+    drawn.then(() => { logo = true; });
+    const grain = atLeisure(pebbleRows(), () => logo).then((p) => { pebble = p; });
+    const files = Object.entries(names).filter(([, url]) => url), bytes = files.map(() => [0, 0]);
+    const tell = () => { const sum = (i) => bytes.reduce((s, b) => s + (b[i] || (i ? A_PICTURE : 0)), 0); told('model', sum(0) / sum(1)); };
+    await Promise.all(files.map(async ([k, url], i) => { pictures[k] = await pictureTold(url, (so, all) => { bytes[i] = [so, all]; tell(); }); }));
+    told('model', 1);
+    const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(r, RISE_WAIT));
+    found.then(() => { told('hdri', 1); told('files', 1); });
+    await Promise.all([grain, drawn]);
     readRooms(roomsNow());
     build();
     // Without the film (it may not play, or is slow to come), the head is level from the start. It has as long as the loading screen
     // is up anyway (until: the logo's drawing), and RISE_WAIT at least.
     let late = false;
-    const v = await Promise.race([found, Promise.all([until, new Promise((r) => setTimeout(r, RISE_WAIT))]).then(() => { late = true; return null; })]);
+    const v = await Promise.race([found, Promise.all([until, waited]).then(() => { late = true; return null; })]);
     if (late) giveUpRise();
     load();
     if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});

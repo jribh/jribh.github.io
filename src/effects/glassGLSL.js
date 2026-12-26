@@ -105,8 +105,8 @@ vec3 pyramid(vec3 sharp, vec2 p, float level) {
 // The pebble texture (the glass's frosted grain): PEBBLE_CELLS grain cells across, PEBBLE_TEXELS texels per cell,
 // slopes stored in ±PEBBLE_RANGE.
 const PEBBLE_CELLS = 64, PEBBLE_TEXELS = 4, PEBBLE_RANGE = 1.0; // the slopes stay within ±0.9
-/** Its pixels, RGBA, and its side. */
-export function pebblePixels() {
+/** Its pixels, RGBA, and its side, worked out a row at a time (a generator: the phones' page leaves time for frames in between). */
+export function* pebbleRows() {
   const hash = (x, y) => {
     let a = (x * 0.1031) % 1, b = (y * 0.1031) % 1, c = (x * 0.1031) % 1;
     a = a < 0 ? a + 1 : a; b = b < 0 ? b + 1 : b; c = c < 0 ? c + 1 : c;
@@ -115,34 +115,51 @@ export function pebblePixels() {
     const v = ((a + b) * c) % 1;
     return v < 0 ? v + 1 : v;
   };
-  // Value noise whose lattice wraps every `period` cells, so the texture tiles.
-  const vnoise = (x, y, period) => {
+  // Value noise whose lattice wraps every `period` cells, so the texture tiles. (The lattice is worked out once: asked for anew
+  // at every pixel, it took a phone 140 ms, in the middle of the logo's drawing.)
+  const lattice = (period) => {
+    const at = new Float64Array(period * period);
+    for (let j = 0; j < period; j++) for (let i = 0; i < period; i++) at[i + j * period] = hash(i, j);
+    return at;
+  };
+  const vnoise = (x, y, period, at) => {
     const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
     const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
-    const m = (n) => ((n % period) + period) % period;
-    const h = (i, j) => hash(m(ix + i), m(iy + j));
-    const a = h(0, 0) + (h(1, 0) - h(0, 0)) * ux, b = h(0, 1) + (h(1, 1) - h(0, 1)) * ux;
+    const wrap = (n) => ((n % period) + period) % period;
+    const x0 = wrap(ix), x1 = wrap(ix + 1), y0 = wrap(iy) * period, y1 = wrap(iy + 1) * period;
+    const a = at[x0 + y0] + (at[x1 + y0] - at[x0 + y0]) * ux, b = at[x0 + y1] + (at[x1 + y1] - at[x0 + y1]) * ux;
     return a + (b - a) * uy;
   };
   const e = 0.3;
-  const grad = (x, y, period) => [
-    (vnoise(x + e, y, period) - vnoise(x - e, y, period)) / (2 * e),
-    (vnoise(x, y + e, period) - vnoise(x, y - e, period)) / (2 * e),
+  const grad = (x, y, period, at) => [
+    (vnoise(x + e, y, period, at) - vnoise(x - e, y, period, at)) / (2 * e),
+    (vnoise(x, y + e, period, at) - vnoise(x, y - e, period, at)) / (2 * e),
   ];
   const n = PEBBLE_CELLS * PEBBLE_TEXELS;
   const data = new Uint8Array(n * n * 4);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = (i + 0.5) / PEBBLE_TEXELS, y = (j + 0.5) / PEBBLE_TEXELS;
-    const g = grad(x, y, PEBBLE_CELLS);
-    const g2 = grad(x * 2 + 17, y * 2 + 17, PEBBLE_CELLS * 2); // the finer octave, twice the frequency
-    const k = (i + j * n) * 4;
-    for (let c = 0; c < 2; c++) {
-      const v = (g[c] + 0.5 * g2[c]) * 0.55;
-      data[k + c] = Math.round(Math.max(0, Math.min(1, v / PEBBLE_RANGE * 0.5 + 0.5)) * 255);
+  const coarse = lattice(PEBBLE_CELLS);
+  yield;
+  const fine = lattice(PEBBLE_CELLS * 2);
+  for (let j = 0; j < n; j++) {
+    yield;
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) / PEBBLE_TEXELS, y = (j + 0.5) / PEBBLE_TEXELS;
+      const g = grad(x, y, PEBBLE_CELLS, coarse);
+      const g2 = grad(x * 2 + 17, y * 2 + 17, PEBBLE_CELLS * 2, fine); // the finer octave, twice the frequency
+      const k = (i + j * n) * 4;
+      for (let c = 0; c < 2; c++) {
+        const v = (g[c] + 0.5 * g2[c]) * 0.55;
+        data[k + c] = Math.round(Math.max(0, Math.min(1, v / PEBBLE_RANGE * 0.5 + 0.5)) * 255);
+      }
+      data[k + 2] = 0; data[k + 3] = 255;
     }
-    data[k + 2] = 0; data[k + 3] = 255;
   }
   return { data, size: n };
+}
+/** All of it at once. */
+export function pebblePixels() {
+  const rows = pebbleRows();
+  for (;;) { const { done, value } = rows.next(); if (done) return value; }
 }
 
 /**

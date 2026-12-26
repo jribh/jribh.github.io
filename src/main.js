@@ -16,7 +16,7 @@ import { createSceneText } from './sceneText.js';
 import { createEmbers } from './embers.js';
 import { gsap } from 'gsap';
 import { music } from './music.js';
-import { logoAnimationComplete, logoDrawn, logoProgress } from './logoTestAnim.js';
+import { logoAnimationComplete, logoDrawn, logoProgress, logoIsDrawn } from './logoTestAnim.js';
 import { createLoadBar } from './loadProgress.js';
 import { compileAhead } from './shaderWarmup.js';
 import { warmPaint } from './warmPaint.js';
@@ -155,7 +155,7 @@ let blackoutEl = bootOverlay || document.createElement('div');
 blackoutEl.className = 'loading-overlay';
 if (!bootOverlay) document.body.appendChild(blackoutEl);
 // The logo is in there, drawing itself since the first paint (index.htm); the bar under it is filled as the scene loads (loadProgress.js).
-const loadBar = createLoadBar(blackoutEl.querySelector('.loading-overlay__content') || blackoutEl, { reducedMotion: PREFERS_REDUCED_MOTION, gate: logoProgress });
+const loadBar = createLoadBar(blackoutEl.querySelector('.loading-overlay__content') || blackoutEl, { reducedMotion: PREFERS_REDUCED_MOTION, gate: logoProgress, drawn: logoIsDrawn });
 gsap.set(blackoutEl, { opacity: 1 }); // (already covering the page: stays black)
 
 // Helper: build a fullscreen "vertical blinds" overlay for curtain-style transitions

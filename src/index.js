@@ -144,6 +144,7 @@ import { setSceneCalmTarget } from './sceneCalm.js';
 import { setRailContext, holdRail, releaseRail } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import { ONE_COLUMN, FILMED } from './layout.js';
+import { contactTop } from './contactPlace.js';
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const docTop = (node) => { let y = 0; for (let n = node; n; n = n.offsetParent) y += n.offsetTop || 0; return y; };
@@ -273,7 +274,7 @@ function initContactButton() {
 				window.contactReturnButton.hasBeenClicked = false;
 			}
 			
-			const targetPosition = contactSection.offsetTop;
+			const targetPosition = contactTop();
 			if (window.smoothScroll && typeof window.smoothScroll.scrollTo === 'function') {
 				window.smoothScroll.scrollTo(targetPosition, 1200);
 			} else {

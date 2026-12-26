@@ -1564,10 +1564,10 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     transform: scaleX(0);
     transform-origin: left center;
     will-change: transform;
-    animation: loading-bar-first 2.5s cubic-bezier(0.33, 1, 0.68, 1) 0.3s forwards; /* (until the scripts take it over) */
+    animation: loading-bar-first 8s cubic-bezier(0.3, 0.5, 0.6, 1) 0.3s forwards; /* (until the scripts take it over: 5 s on a poor line) */
 }
 @keyframes loading-bar-first {
-    to { transform: scaleX(0.06); }
+    to { transform: scaleX(0.3); }
 }
 
 /* Startup blinds overlay (curtain/blinds transition) */
@@ -2023,6 +2023,13 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     resize: none;
     min-height: 8em;
     font-family: inherit;
+}
+
+/* Short laptop windows: a lower form, so all of it stands above the navigation (contactPlace.js). */
+@media (width > 1024px) and (height <= 740px) {
+    .contact-form { gap: 1.1em; margin-top: 0.6em; }
+    .contact-form-field { gap: 0.3em; }
+    .contact-form-textarea { min-height: 0; height: 5.6em; }
 }
 
 .contact-form-submit {

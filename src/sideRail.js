@@ -38,6 +38,7 @@ function build() {
  *   items: { label: string, el: Element }[],
  *   getScroll(): number, getMax(): number,
  *   topOf(el): number,            // element's top in the scroller's coordinates
+ *   placeOf?(el): number,         // where the page goes for its dot, if not there
  *   scrollTo(y): void,
  *   observe?: Element,            // re-measure when this element resizes
  * }
@@ -61,7 +62,7 @@ export function setRailContext(ctx, { delay = 0 } = {}) {
     b.append(el('span', 'site-rail__halo'), el('span', 'site-rail__dot'), el('span', 'site-rail__tip', item.label));
     b.addEventListener('click', () => {
       const top = rail.tops[i];
-      if (typeof top === 'number') ctx.scrollTo(Math.max(0, top));
+      if (typeof top === 'number') ctx.scrollTo(Math.max(0, ctx.placeOf ? ctx.placeOf(item.el) : top));
     });
     rail.dots.appendChild(b);
     return b;

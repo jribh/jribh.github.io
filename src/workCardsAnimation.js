@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { afterLogo } from './logoTestAnim.js';
 import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -103,9 +104,9 @@ function initWorkCardsAnimation() {
 
 // After smooth scroll has set up its scroller (as bigCatsReveal does).
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => setTimeout(initWorkCardsAnimation, 100));
+  document.addEventListener('DOMContentLoaded', () => afterLogo(initWorkCardsAnimation, 100));
 } else {
-  setTimeout(initWorkCardsAnimation, 100);
+  afterLogo(initWorkCardsAnimation, 100);
 }
 
 export { initWorkCardsAnimation };

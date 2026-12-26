@@ -1,8 +1,12 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { scrollAlpha, wheelDeltaPx } from './scrollFeel.js';
+import { contactTop } from './contactPlace.js';
 
 gsap.registerPlugin(ScrollTrigger);
+
+/** Where the page goes for a link to one of its sections. */
+const placeOf = (el) => (el.id === 'contact' ? contactTop() : el.offsetTop);
 
 /**
  * Custom Smooth Scrolling Implementation
@@ -516,7 +520,7 @@ class SmoothScroll {
         e.preventDefault();
         const target = document.querySelector(href);
         if (target) {
-          const targetTop = target.offsetTop;
+          const targetTop = placeOf(target);
           
           // Use custom smooth animation for both touch and non-touch devices
           if (this.isTouchDevice) {
@@ -579,7 +583,7 @@ class SmoothScroll {
       e.preventDefault();
       // Mark so per-anchor listeners don't also run animateScrollTo.
       e.__smoothScrollHandled = true;
-      const targetTop = target.offsetTop;
+      const targetTop = placeOf(target);
       instance.animateScrollTo(targetTop, 1000);
     }, true); // capture to intercept before default
   }

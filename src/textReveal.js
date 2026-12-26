@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { afterLogo } from './logoTestAnim.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -20,16 +21,16 @@ class TextReveal {
       document.addEventListener('DOMContentLoaded', () => {
         window.addEventListener('load', () => {
           // Wait for smooth scroll to initialize
-          setTimeout(() => this.setup(), 800);
+          afterLogo(() => this.setup(), 800);
         });
       });
     } else if (document.readyState === 'interactive') {
       window.addEventListener('load', () => {
-        setTimeout(() => this.setup(), 800);
+        afterLogo(() => this.setup(), 800);
       });
     } else {
       // Page already loaded, setup with delay for smooth scroll
-      setTimeout(() => this.setup(), 800);
+      afterLogo(() => this.setup(), 800);
     }
   }
 

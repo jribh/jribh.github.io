@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { afterLogo } from './logoTestAnim.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -37,10 +38,10 @@ class TextAnimations {
     // Wait for DOM to be ready and smooth scroll to initialize
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', () => {
-        setTimeout(() => this.setupSplits(), 100);
+        afterLogo(() => this.setupSplits(), 100);
       });
     } else {
-      setTimeout(() => this.setupSplits(), 100);
+      afterLogo(() => this.setupSplits(), 100);
     }
   }
 
