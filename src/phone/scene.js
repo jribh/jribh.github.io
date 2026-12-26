@@ -122,6 +122,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     if (pictures.rooms) { upload(gl, tex.rooms, roomsNow()); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
+    if (!video.paused) { dull(); playing = fresh = true; } // (after a lost context: the film never stopped, and without this the head stayed away)
     words = talk = null;
   }
 
