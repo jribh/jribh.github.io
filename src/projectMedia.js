@@ -6,8 +6,12 @@ const there = (img) => img.complete && img.naturalWidth > 0;
 const arrived = (img) => (img.complete ? Promise.resolve() : new Promise((done) => { for (const type of ['load', 'error']) img.addEventListener(type, done, { once: true }); }))
   .then(() => (there(img) && img.decode ? img.decode().catch(() => {}) : null));
 
+/** The same, but no longer than this: on a poor line a request can stall for good, and what comes after it mustn't wait for that. */
+const PATIENCE = 8000; // ms
+const arrivedOrNot = (img) => Promise.race([arrived(img), new Promise((done) => setTimeout(done, PATIENCE))]);
+
 /** Resolves when all of the banner that shows is in. */
-export const bannerIn = (hero) => Promise.all([...hero.querySelectorAll('img')].filter(shows).map(arrived));
+export const bannerIn = (hero) => Promise.all([...hero.querySelectorAll('img')].filter(shows).map(arrivedOrNot));
 
 /** Whatever isn't in yet fades in as it comes. */
 export function fadeAsTheyCome(root) {
@@ -27,7 +31,7 @@ export function loadInOrder(root) {
     const img = rest.shift();
     if (!img || !img.isConnected) return;
     img.loading = 'eager';
-    await arrived(img);
+    await arrivedOrNot(img);
     await next();
   };
   return Promise.all([next(), next(), next()]);

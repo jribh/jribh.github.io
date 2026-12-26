@@ -28,6 +28,10 @@ export function skeletonPage(key, link) {
   const text = document.createElement('div');
   text.className = 'sk-text';
   text.append(bar('sk--h2'), bar(''), bar(''), bar(''), bar('sk--short'), bar('sk--picture'));
-  main.append(all, h1, bar('sk--date'), text);
+  const note = document.createElement('p');
+  note.className = 'sk-note';
+  note.setAttribute('role', 'status');
+  note.textContent = 'Still loading. Your connection seems slow.';
+  main.append(all, h1, bar('sk--date'), note, text);
   return { hero, main };
 }

@@ -120,7 +120,7 @@ function unlockHome(y) {
 
 async function fetchDoc(path, options) {
   const res = await fetch(path, { cache: 'no-store', ...options });
-  if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
+  if (!res.ok) throw Object.assign(new Error(`Failed to load ${path}: ${res.status}`), { answered: true });
   return new DOMParser().parseFromString(await res.text(), 'text/html');
 }
 
@@ -129,9 +129,22 @@ async function fetchDoc(path, options) {
 const AHEAD_MS = 600000; // older than this, it is fetched again
 const ahead = new Map();
 
-function fetchProjectDoc(path) {
+/** The page that was asked for. On a poor line a request may stall for good, while a new one comes at once, so it is asked again after a
+ *  while; and without a line, once there is one again. Only an answer that isn't the page ends it. wanted(): whether it still is. */
+async function fetchProjectDoc(path, wanted = () => true) {
   const early = ahead.get(path);
-  return early && performance.now() - early.at < AHEAD_MS ? early.doc.catch(() => fetchDoc(path)) : fetchDoc(path);
+  let tries = [early && performance.now() - early.at < AHEAD_MS ? early.doc.catch(() => fetchDoc(path)) : fetchDoc(path)];
+  while (wanted()) {
+    const came = await Promise.race([Promise.any(tries).catch((e) => e), after(4000)]);
+    if (came instanceof Document) return came;
+    if (came?.errors?.some((e) => e.answered)) throw came;
+    if (came) { // (all of them failed: no line)
+      await Promise.race([after(2500), new Promise((r) => window.addEventListener('online', r, { once: true }))]);
+      tries = [];
+    }
+    if (tries.length < 3) tries.push(fetchDoc(path));
+  }
+  return null;
 }
 
 /** The banner's pictures, as this window shows them. */
@@ -181,7 +194,7 @@ function fetchAsTheyComeNear() {
   const pump = async () => {
     if (busy) return;
     busy = true;
-    while (waiting.length) await fetchAhead(waiting.shift(), 'low');
+    while (waiting.length) await Promise.race([fetchAhead(waiting.shift(), 'low'), after(8000)]); // (one that stalls doesn't hold the others up)
     busy = false;
   };
   const near = new IntersectionObserver((entries) => {
@@ -227,11 +240,13 @@ function arrive(page, onStage, again) {
   const parts = [], gather = (e) => {
     if ([...glow].includes(e) || (again && e.matches('.pd-back-button'))) return;
     const r = e.getBoundingClientRect();
+    if (e.tagName === 'PICTURE') { gather(e.querySelector('img')); return; } // (it has no box of its own)
     if (r.top > window.innerHeight || r.height === 0) return;
     if (r.height > 0.7 * window.innerHeight && e.children.length) [...e.children].forEach(gather); else parts.push(e);
   };
   [...main.children].forEach(gather);
-  gsap.fromTo(parts, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: 'power1.out', stagger: 0.03, clearProps: 'opacity' });
+  // (Pictures have a fade of their own, for when they come late: against this one it showed them at once.)
+  gsap.fromTo(parts, { opacity: 0, transition: 'none' }, { opacity: 1, duration: 0.45, ease: 'power1.out', stagger: 0.03, clearProps: 'opacity,transition' });
   if (onStage) gsap.set(glow, { opacity: 0 }); else glowIn(page);
   el.classList.remove('is-arriving');
 }
@@ -253,6 +268,9 @@ function loadFrame(path, page) {
     frame.addEventListener('load', async () => {
       let doc = null;
       try { doc = frame.contentDocument; } catch {}
+      if (done) return;
+      // (The browser's own page about a missing connection: asked again.)
+      if (!doc?.body?.childElementCount) { setTimeout(() => { if (!done && frame.isConnected) frame.src = path; }, 2500); return; }
       // If the server answered with something other than the case study (e.g. the home page, which a dev
       // server started before .proxyrc.js existed returns for /nexus/), don't show it in the frame.
       if (doc && !doc.querySelector('#app')) {
@@ -262,7 +280,7 @@ function loadFrame(path, page) {
       }
       try { await doc.fonts.ready; } catch {}
       requestAnimationFrame(() => requestAnimationFrame(() => say(true)));
-    }, { once: true });
+    });
     frame.src = path;
     page.el.appendChild(frame);
   });
@@ -350,7 +368,7 @@ function openProject(href, { push = true, link = null } = {}) {
     let doc = null, coming = null, frameReady = null;
     // (Nexus: started on the way there, it would hold that up for a moment, so that waits; but not if its files are still to come.)
     if (standalone) { if (warm?.path === path) frameReady = warm.ready; else if (!ahead.get(path)?.here) frameReady = loadFrame(path, page); } else {
-      coming = fetchProjectDoc(path).catch(() => null);
+      coming = fetchProjectDoc(path, () => !off).catch(() => null);
       doc = await Promise.race([coming, after(50)]);
       if (doc && !doc.querySelector('.project-details-hero')) doc = null;
       fill(page, doc ? partsOf(doc) : skeletonPage(project?.key, from));
@@ -401,7 +419,9 @@ function openProject(href, { push = true, link = null } = {}) {
     glowIn(page);
     if (doc) { finish(page, doc, path, project); return; }
     // Its skeleton shows: the page itself, as soon as it is there.
+    const slow = setTimeout(() => page.main.classList.add('is-slow'), 5000);
     doc = await Promise.race([coming, calledOff]);
+    clearTimeout(slow);
     if (doc === 'called off') return;
     if (!doc || !doc.querySelector('.project-details-hero')) { giveUp(); return; }
     if (shown !== page) return;
@@ -446,14 +466,16 @@ function closeToHome() {
     if (page.flight) {
       await page.flight.undo({ covered() { removePage(page); home(); } });
     } else if (link && bannerInSight(page)) {
-      const flight = createFlight({ link, hero: page.hero, key: openKey, back: true, place });
+      const flight = createFlight({ link, hero: page.hero, key: openKey, back: true, soft: FILMED, place });
       if (page.frame) flight.headline(page.frame.contentDocument, { still: true, scrolled: page.frame.contentWindow.scrollY });
       await flight.ready();
-      await flight.go({ covered() { removePage(page); home(); } });
+      page.el.classList.add('is-leaving'); // (it stays over the home page until it is dark)
+      await flight.go({ covered: () => removePage(page), under: home });
       await flight.leave(0);
     } else {
       // Scrolled down, there is no banner on the screen to go back with: the page dips into the dark, and its card comes out of it.
-      await dip(() => { removePage(page); home(); });
+      page.el.classList.add('is-leaving');
+      await dip({ under: home, gone: () => removePage(page), soft: FILMED });
     }
     window.__navLock = false;
     window.__cursorApi?.ensureVisible?.();

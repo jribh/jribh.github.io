@@ -31,7 +31,7 @@ export const SCENES = {
         if (!fades) e.classList.add('flight__sky');
         Object.assign(e.style, { position: 'absolute', inset: 'auto', left: 0, top: 0, width: `${size.width}px`, height: `${size.height}px`, margin: 0, transition: 'none', overflow: 'visible', visibility: 'visible', zIndex: 'auto', background: '#000c50' });
         nest.appendChild(e);
-        e.querySelectorAll('.spacetime-stars-container, .spacetime-wave-svgs').forEach((x) => { x.style.height = `${tall}px`; x.style.bottom = 'auto'; });
+        e.querySelectorAll('.spacetime-wave-svgs').forEach((x) => { x.style.height = `${tall}px`; x.style.bottom = 'auto'; }); // (the stars go by their box's height: made taller, they stood elsewhere than on the page)
         // (Its waves drift on from where they are.)
         const real = of.querySelectorAll(SKY);
         e.querySelectorAll(SKY).forEach((x, i) => { const a = real[i]?.getAnimations()[0], b = x.getAnimations()[0]; if (a && b) { b.currentTime = a.currentTime; ctx.pairs.push([real[i], x]); } });
@@ -85,6 +85,15 @@ export const SCENES = {
       const wide = Math.min(1120, w - 2 * (w <= 600 ? 22 : within(72, 0.08 * w, 120))), high = 0.625 * wide, top = pad + 98.8 + 4 * type + gap + 18 + within(32, 0.05 * h, 60);
       const p = clamp01((h - top - up) / (0.45 * (h + high))), k = 0.93 + 0.07 * p;
       ctx.goal = { x: (w - wide * k) / 2 + k, y: top + 0.06 * high * (1 - p) + k, w: (wide - 2) * k };
+      // Below the red the article's paper begins, on screens tall enough to show it (phones, tablets held upright): it comes up from the
+      // frame's foot as that opens. Left out, the lower part of the screen turned from red to white all at once, when the article came.
+      const line = top + high - 0.27 * wide - 10, foot = to.top + h;
+      if (line < foot - 1) {
+        const paper = ctx.paper = element('flight__paper', hold), ground = element('', paper);
+        paper.style.height = `${foot - line}px`;
+        Object.assign(ground.style, { top: `${to.top - line}px`, width: `${w}px`, height: `${h}px` }); // (its shading is the whole screen's)
+        ctx.line = line;
+      }
       // The article's "All projects", in its place: on a slow line this is the page for a while, and there has to be a way back.
       if (!back) {
         const a = document.createElement('a');
@@ -117,12 +126,13 @@ export const SCENES = {
       lines.forEach((l) => { element('', title).textContent = l.textContent; });
       const rule = element('flight__rule', o);
       rule.innerHTML = '<span>+</span><i></i><span>+</span>';
-      if (scrolled) { o.style.translate = `0 ${-scrolled}px`; ctx.goal.y -= scrolled; }
+      if (scrolled) { for (const e of [o, ctx.paper]) if (e) e.style.translate = `0 ${-scrolled}px`; ctx.goal.y -= scrolled; }
       if (still) o.classList.add('is-on');
       ctx.hold.insertBefore(o, ctx.shot || null);
       if (!still) { o.getBoundingClientRect(); o.classList.add('is-on'); }
     },
     frame(ctx, v) {
+      if (ctx.paper) ctx.paper.style.transform = `translate3d(0, ${mix(ctx.from.top + ctx.from.height, ctx.line, v)}px, 0)`;
       if (ctx.shot) { const a = ctx.start, b = ctx.goal; ctx.shot.style.transform = `translate3d(${mix(a.x, b.x, v)}px, ${mix(a.y, b.y, v)}px, 0) scale(${mix(a.w, b.w, v) / ctx.size})`; }
       if (ctx.back && v < 0.97) ctx.opening?.classList.remove('is-on');
     },

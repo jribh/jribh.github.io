@@ -23,14 +23,29 @@ const box = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height
 const painted = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 const fade = (e, from, to, takes) => new Promise((done) => gsap.fromTo(e, { opacity: from }, { opacity: to, duration: takes, ease: 'power1.inOut', onComplete: done }));
 
-/** From one page to another through the dark both have, so they never show through each other. change(): called in the dark. */
-export async function dip(change) {
-  const stage = element('flight is-on', document.body);
-  element('flight__dark', stage);
-  await fade(stage, 0, 1, 0.12);
-  change();
+/** Phones and tablets, going back: the page goes into the dark at once, and meanwhile the home page is made ready under it (under()), so
+ *  the way back follows straight on. One after the other, as a computer does it, they stood in the dark for a sixth of a second. */
+async function darken(stage, dark, under, gone) {
+  dark.style.opacity = 0;
+  stage.classList.add('is-on');
+  dark.getBoundingClientRect();
+  dark.style.transition = 'opacity 0.1s linear'; // (by the browser itself, which goes on while the page is busy)
+  dark.style.opacity = 1;
+  const down = new Promise((done) => setTimeout(done, 100));
   await painted();
-  await fade(stage, 1, 0, 0.2);
+  under();
+  await down;
+  gone();
+  dark.style.transition = '';
+}
+
+/** From one page to another through the dark both have, so they never show through each other. under() makes the other one ready, gone()
+ *  takes the first away. soft: on phones and tablets. */
+export async function dip({ under, gone, soft }) {
+  const stage = element('flight', document.body), dark = element('flight__dark', stage);
+  if (soft) await darken(stage, dark, under, gone);
+  else { stage.classList.add('is-on'); await fade(stage, 0, 1, 0.12); gone(); under(); await painted(); }
+  await fade(stage, 1, 0, soft ? 0.24 : 0.2);
   stage.remove();
 }
 
@@ -55,9 +70,10 @@ function readCard(link, art) {
 /**
  * link: the card (on the home page, or the one at the end of a project's page: .pj-next). Without one, or with reduced motion, the
  * banner only fades in. hero: the page's banner, laid out, seen or not. key: the project's. place: how far the home page will have moved.
- * go(): the card opens into the banner, or, back, the banner closes into the card. covered(): called once the page behind can't be seen (then it may be changed).
+ * go(): the card opens into the banner, or, back, the banner closes into the card. covered(): called once the page behind can't be seen (then it may be changed);
+ * going back, under() before it: the home page is made ready while the page still lies over it. soft: on phones and tablets, going back.
  */
-export function createFlight({ link, hero, key, back = false, place = 0 }) {
+export function createFlight({ link, hero, key, back = false, soft = false, place = 0 }) {
   const W = document.documentElement.clientWidth, whole = screenBox(), art = artOf(key), scene = SCENES[key] || {};
   const plain = !link || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const stage = element('flight', document.body);
@@ -98,11 +114,12 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
     };
     const picture = (src, size, high) => { const i = new Image(); i.alt = ''; i.decoding = 'sync'; i.src = src; i.style.width = `${size}px`; i.style.height = `${high}px`; return i; };
     // The banner's picture (laid out at the larger of the sizes it is shown at, so it is never stretched beyond that), and, where the card
-    // shows a little more than the banner has, above or below: the same again, mirrored at its edge.
+    // shows a little more than the banner has, above or below: the same again, mirrored at its edge (a pixel over it, or a hairline of light
+    // showed between them).
     const size = bw * Math.max(start.sx, end.sx), high = size * bh / bw;
     hold.style.background = art.until ? `linear-gradient(90deg, ${art.until})` : art.ground || '';
     lay(picture(art.banner.src, size, high), { w: bw, h: bh, size, high });
-    if (art.until) for (const y of [0, 2 * bh]) lay(picture(art.banner.src, size, high), { y, w: bw, h: bh, size, high, flip: true });
+    if (art.until) for (const y of [1, 2 * bh - 1]) lay(picture(art.banner.src, size, high), { y, w: bw, h: bh, size, high, flip: true });
     // The card's own over it, for what little of it the banner lacks.
     let over = null;
     if (card?.drawn) {
@@ -128,19 +145,26 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
     copy.querySelectorAll('.wc-art, .work-card-background, .work-card-nexus-demo, .work-card-nexus-mobile-demo, .pj-next__art, template').forEach((e) => e.remove());
     copy.querySelectorAll('.work-card-mobile-banner').forEach((e) => { e.style.background = 'none'; e.replaceChildren(); });
     copy.removeAttribute('href'); copy.inert = true;
+    // (Part of it may lie under Safari's toolbar, which only its place on the page tells it.)
+    if (next) { copy.style.height = '100%'; copy.querySelector('.pj-next__copy').style.bottom = getComputedStyle(link.querySelector('.pj-next__copy')).bottom; }
     row.appendChild(copy);
     Object.assign(shell.style, { width: `${from.width}px`, height: `${from.height}px` });
   }
 
   /** Everything where it is v of the way from the card (0) to the banner (1). */
+  // (On phones the frame's edges keep to the screen's own dots, as the page's do: between two, a hairline of the picture showed under the
+  // card's shade.)
+  const dots = window.devicePixelRatio || 1, phone = card ? card.narrow : next && matchMedia('(width <= 768px)').matches, edge = phone ? (x) => Math.round(x * dots) / dots : (x) => x;
   function put(v) {
-    const l = mix(from.left, to.left, v), t = mix(from.top, to.top, v), r = mix(from.left + from.width, to.left + to.width, v), b = mix(from.top + from.height, to.top + to.height, v);
+    const l = mix(from.left, to.left, v), t = edge(mix(from.top, to.top, v)), r = mix(from.left + from.width, to.left + to.width, v), b = edge(mix(from.top + from.height, to.top + to.height, v));
     outer.style.transform = `translate3d(${l}px, ${t}px, 0)`;
     inner.style.transform = `translate3d(${r - W - l}px, ${b - H - t}px, 0)`;
     hold.style.transform = `translate3d(${W - r}px, ${H - b}px, 0)`;
     // (The page behind is dark well before the frame arrives, and stays so until it is nearly back.)
-    dark.style.opacity = clamp01(v / 0.6);
-    if (shell) { shell.style.transform = `translate3d(${W - r + l}px, ${H - b + t}px, 0)`; shell.style.opacity = 1 - clamp01(v / 0.35); }
+    dark.style.opacity = clamp01(soft ? v : v / 0.6);
+    // (On phones the title stands on a shade at the card's foot, so it goes with the frame's lower edge: hung from the upper one, the shade
+    // slid against the card as that changed its height, and left a bright strip under it.)
+    if (shell) { shell.style.transform = `translate3d(${W - r + l}px, ${H - b + (phone ? b - from.height : t)}px, 0)`; shell.style.opacity = 1 - clamp01(v / 0.35); }
     if (grain) { grain.transform = `translate3d(${l}px, ${t}px, 0)`; if (wash) wash.opacity = mix(washFrom, washTo, v); else grain.opacity = `calc(var(--grain-much) * ${1 - v})`; }
     for (const layer of layers) layer(v);
     for (const f of fades) f(v);
@@ -156,7 +180,13 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
     stage, ctx,
     /** The pictures ready to be shown (they nearly always are). */
     ready: () => Promise.race([Promise.all([...stage.querySelectorAll('img')].map((i) => i.decode?.().catch(() => {}))), new Promise((r) => setTimeout(r, 160))]),
-    async go({ covered } = {}) {
+    async go({ covered, under } = {}) {
+      if (back && soft && !plain) {
+        put(1);
+        await darken(stage, dark, under, () => { link.classList.add('is-flying'); covered(); });
+        await run(-1);
+        return;
+      }
       if (back || plain) {
         // Over the page being left: its banner is where the stage has it, so only the rest of it fades. (Without a way: into the banner.)
         put(1);
@@ -164,6 +194,7 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
         await fade(stage, 0, 1, plain ? 0.24 : 0.08);
         if (link) link.classList.add('is-flying');
         covered?.();
+        under?.();
         if (!back) { if (hero) dark.remove(); return; }
         await painted(); // (what changed)
         await run(-1);
@@ -195,7 +226,7 @@ export function createFlight({ link, hero, key, back = false, place = 0 }) {
     /** The page can be used from here on; what stands on the stage goes along with it if it is scrolled. */
     letThrough(article) {
       stage.style.pointerEvents = 'none';
-      article?.addEventListener('scroll', () => { for (const e of [ctx.shot, ctx.opening]) if (e) e.style.translate = `0 ${-article.scrollY}px`; }, { passive: true });
+      article?.addEventListener('scroll', () => { for (const e of [ctx.shot, ctx.opening, ctx.paper]) if (e) e.style.translate = `0 ${-article.scrollY}px`; }, { passive: true });
     },
     /** The stage goes. */
     async leave(takes = 0.1) {

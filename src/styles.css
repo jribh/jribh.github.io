@@ -2211,6 +2211,7 @@ body.project-overlay-open .project-overlay {
     visibility: visible;
     pointer-events: auto;
 }
+.project-overlay.is-leaving { opacity: 1; visibility: visible; pointer-events: none; } /* (over the home page, until the dark covers it: closeToHome) */
 
 /* A standalone case study fills the overlay and draws its own cursor inside the frame. */
 .project-overlay-frame {
@@ -4263,6 +4264,9 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__card .work-card.work-card::before { display: none; } /* (the stage's own grain lies over all of it) */
 .flight__card .work-card-mobile { height: 100%; }
 .flight__sky, .flight__loose { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform, opacity; }
+/* (And its paper, below the red.) */
+.flight__paper { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; will-change: transform; }
+.flight__paper div { position: absolute; left: 0; background: radial-gradient(120% 100% at 50% 30%, #F3EFE7 0%, #ECE6DB 55%, #E2DBCE 100%); }
 /* (Its "All projects", likewise, only if the article is a while in coming.) */
 .flight__all { position: absolute; top: 28px; left: calc(clamp(16px, 2.6vw, 36px) + 34px); display: inline-flex; align-items: center; gap: 10px; padding: 11px 14px; font: 600 12px/1 var(--font-caps), sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-decoration: none; color: #ece6db; opacity: 0; visibility: hidden; transition: opacity 0.12s linear, visibility 0s 0.12s; -webkit-font-smoothing: antialiased; }
 .flight__all span { font-size: 14px; letter-spacing: 0; }
@@ -4295,11 +4299,13 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .sk--h1 { height: 0.86em; width: min(13em, 100%); margin: 0 auto 0.14em; }
 .sk--h1:last-child { width: min(8em, 70%); }
 .sk--date { width: 8em; margin: 0 auto; }
+.project-details-content .sk-note { margin: 2em auto 0; color: var(--text-secondary); text-align: center; opacity: 0; transition: opacity 0.5s ease; } /* (after a few seconds: projectRouter.js) */
+.is-slow > .sk-note { opacity: 1 !important; }
 .sk-text { max-width: 44em; margin: 6em auto 0; display: grid; gap: 1em; }
 .sk--h2 { height: 2.2em; width: 40%; margin-bottom: 0.8em; }
 .sk--short { width: 62%; }
 .sk--picture { height: auto; aspect-ratio: 1.76; margin-top: 2.6em; border-radius: 10px; }
-@media (width <= 768px) { .sk--h1, .sk--date { margin-left: 0; } }
+@media (width <= 768px) { .sk--h1, .sk--date { margin-left: 0; } .project-details-content .sk-note { text-align: left; } }
 @media (prefers-reduced-motion: reduce) { .sk::after { animation: none; } }
 .project-details-hero.is-behind { position: absolute; left: 0; right: 0; top: 0; opacity: 0; }
 
