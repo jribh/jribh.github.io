@@ -15,14 +15,14 @@ function init() {
   setRailContext(windowContext(label, projectItems(main)), { delay: 300 });
   const hero = document.querySelector('.project-details-hero');
   fadeAsTheyCome(document);
-  const link = main.querySelector('.pj-nav__link--next');
+  const nav = main.querySelector('.pj-nav');
   (hero ? bannerIn(hero) : Promise.resolve()).then(() => loadInOrder(document)).then(async () => {
     // The next project's banner at the end, as over the home page (projectRouter.js). Without it, its plain link stays.
-    if (!link || navigator.connection?.saveData) return;
-    const href = link.getAttribute('href'), page = await fetch(href).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))));
-    const banner = nextBanner(new DOMParser().parseFromString(page, 'text/html'), projectFor(href)?.key, href);
+    if (!nav || navigator.connection?.saveData) return;
+    const href = nav.querySelector('a').getAttribute('href'), page = await fetch(href).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))));
+    const banner = nextBanner(new DOMParser().parseFromString(page, 'text/html'), projectFor(href), href);
     if (!banner) return;
-    link.remove();
+    nav.remove();
     main.after(banner);
     document.body.classList.add('has-next');
     window.__refreshCursorTargets?.(banner);

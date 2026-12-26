@@ -2203,7 +2203,6 @@ body.project-overlay-open .performance-hud {
     opacity: 0;
     visibility: hidden; /* while loading, before it opens: see the note in closeToHome (projectRouter.js) */
     pointer-events: none;
-    transition: opacity 160ms ease-out, visibility 0s linear 160ms;
     overflow-x: hidden;
 }
 
@@ -2211,7 +2210,6 @@ body.project-overlay-open .project-overlay {
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
-    transition: opacity 160ms ease-out, visibility 0s;
 }
 
 /* A standalone case study fills the overlay and draws its own cursor inside the frame. */
@@ -2256,9 +2254,10 @@ body.standalone-open .custom-cursor {
     background-clip: padding-box;
 }
 
+:is(.project-details-hero, .pj-next) { --hero-h: clamp(24em, 30vw, 42em); }
 .project-details-hero {
     width: 100%;
-    height: clamp(24em, 30vw, 42em);
+    height: var(--hero-h);
     overflow: hidden;
     position: relative;
 }
@@ -2768,7 +2767,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .work-subheader-text { font-size: 1.6em; }
 
     /* Project details responsive - medium laptops */
-    .project-details-hero { height: clamp(22em, 32vw, 36em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(22em, 32vw, 36em); }
     .project-details-content {
         max-width: 64em;
         padding: 4.5em 2.5em 6.5em;
@@ -2825,7 +2824,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .work-card-row { gap: 3.2em;}
 
     /* Project details responsive - 1280px and below */
-    .project-details-hero { height: clamp(20em, 34vw, 32em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(20em, 34vw, 32em); }
     .project-details-content {
         max-width: 58em;
         padding: 4em 2.25em 6em;
@@ -2932,7 +2931,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .work-card-row { gap: 2.5em;}
 
     /* Project details responsive - tablets */
-    .project-details-hero { height: clamp(18em, 40vw, 30em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(18em, 40vw, 30em); }
     .project-details-content {
         max-width: 52em;
         padding: 3.5em 2em 5.5em;
@@ -3542,7 +3541,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     }
 
     /* Project details responsive - mobile */
-    .project-details-hero { height: clamp(16em, 56vw, 26em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(16em, 56vw, 26em); }
     .project-details-hero__svg { width: 140%; }
     .project-details-content {
         padding: 3em 1.5em 5em;
@@ -3613,7 +3612,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     }
 
     /* Project details responsive - small phones */
-    .project-details-hero { height: clamp(14em, 80vw, 24em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(14em, 80vw, 24em); }
     .project-details-content {
         padding: 2.6em 1em 4.5em;
         text-align: left;
@@ -3643,7 +3642,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     }
 
     /* Project details responsive - very small phones */
-    .project-details-hero { height: clamp(12.5em, 80vw, 24em); }
+    :is(.project-details-hero, .pj-next) { --hero-h: clamp(12.5em, 80vw, 24em); }
 }
 
 /* =====================================================================================================
@@ -4083,12 +4082,11 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .pj-nav__link:hover .pj-nav__kicker { color: #fff; }
 .pj-nav__link:hover .pj-nav__name { color: var(--primary-main); }
 .pj-nav__link--next:hover .pj-nav__name { transform: translateX(6px); }
-.pj-nav__link--prev:hover .pj-nav__name { transform: translateX(-6px); }
 
 .project-details-content .pd-type-h1 {
     font-family: 'Anton', sans-serif;
     font-weight: 400;
-    font-size: clamp(40px, 5vw, 84px);
+    font-size: clamp(36px, 4vw, 68px);
     line-height: 1;
     letter-spacing: 0.004em;
     text-transform: uppercase;
@@ -4096,7 +4094,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     margin-top: 1.2em;
 }
 @media (width <= 768px) {
-    .project-details-content .pd-type-h1 { font-size: clamp(34px, 10vw, 48px); margin-top: 0.9em; }
+    .project-details-content .pd-type-h1 { font-size: clamp(30px, 8vw, 40px); margin-top: 1em; }
 }
 
 /* Full-bleed card lists: don't let the centred column shift them. */
@@ -4274,17 +4272,15 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__card .work-card.work-card .work-card-mobile-banner::after,
 .flight__card .work-card.work-card::before { display: none; } /* (the stage's own grain lies over all of it) */
 .flight__card .work-card-mobile { height: 100%; }
-.flight__word { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1; transform-origin: 0 0; will-change: transform; transition: color 0.55s ease; }
-.flight__light { border-radius: 50%; opacity: 0; will-change: transform, opacity; }
-.flight__light--violet { background: radial-gradient(closest-side, rgb(236 190 255 / 0.9), rgb(190 150 255 / 0.4) 45%, transparent); }
-.flight__light--neon { background: radial-gradient(closest-side, rgb(206 110 255 / 0.85), rgb(150 60 255 / 0.35) 40%, transparent); }
-.flight__light--lime { background: radial-gradient(closest-side, rgb(214 255 90 / 0.8), rgb(160 230 40 / 0.25) 45%, transparent); }
-.flight__ring { position: absolute; left: 0; top: 0; box-sizing: border-box; border: 1.5px solid #ffbe5c; border-radius: 21.5%; transform-origin: 0 0; will-change: transform, opacity; }
-.flight__ring--round { border: 1.5px solid #d6ff5a; border-radius: 50%; }
-.flight__sky { isolation: isolate; will-change: transform; }
-.flight__sky :is(.spacetime-wave-layer--bottom, .spacetime-planets) { will-change: transform; }
-.flight__planets, .flight__over { position: absolute; left: 0; top: 0; max-width: none; will-change: transform, opacity; }
-.flight__over img { max-width: none; }
+.flight__sky, .flight__loose { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; will-change: transform, opacity; }
+/* (Nexus's headline, as the article has it: case-studies/nexus, article.css, "00 Hero". flightScenes.js has the sizes.) */
+.flight__opening { position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: var(--pad); color: #ece6db; text-align: center; opacity: 0; transition: opacity 0.12s linear; -webkit-font-smoothing: antialiased; }
+.flight__opening.is-on { opacity: 1; transition: opacity 0.34s ease 0.05s; }
+.flight__opening svg { width: 84px; height: 44.8px; display: block; }
+.flight__kicker { margin-top: 20px; font: 600 12px/1 var(--font-caps), sans-serif; letter-spacing: 0.26em; text-transform: uppercase; }
+.flight__title { margin-top: 22px; font: 400 var(--type)/1 'Anton', sans-serif; letter-spacing: 0.004em; text-transform: uppercase; white-space: nowrap; }
+.flight__rule { display: flex; align-items: center; gap: 10px; width: min(100% - 44px, 420px); margin-top: var(--gap); color: rgb(236 230 219 / 0.7); font: 300 18px/1 var(--font-caps), sans-serif; }
+.flight__rule i { flex: 1; height: 1px; background: currentColor; }
 .work-card-link.is-flying .work-card, .pj-next.is-flying > * { visibility: hidden; }
 /* (Pressed, a card darkens a little: cardPress.js. As it opens, the stage goes on from there.) */
 .work-card-link { position: relative; isolation: isolate; -webkit-tap-highlight-color: transparent; }
@@ -4301,41 +4297,34 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .sk { position: relative; overflow: hidden; height: 1em; border-radius: 4px; background: rgb(255 255 255 / 0.06); }
 .sk::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.07), transparent); transform: translateX(-100%); animation: sk-pass 1.7s ease-in-out infinite; }
 @keyframes sk-pass { to { transform: translateX(100%); } }
-.sk--lede { height: 1.5em; width: min(30em, 80%); margin: 0 auto 1.4em; }
+.sk--h1 { height: 0.86em; width: min(13em, 100%); margin: 0 auto 0.14em; }
+.sk--h1:last-child { width: min(8em, 70%); }
 .sk--date { width: 8em; margin: 0 auto; }
 .sk-text { max-width: 44em; margin: 6em auto 0; display: grid; gap: 1em; }
 .sk--h2 { height: 2.2em; width: 40%; margin-bottom: 0.8em; }
 .sk--short { width: 62%; }
 .sk--picture { height: auto; aspect-ratio: 1.76; margin-top: 2.6em; border-radius: 10px; }
-@media (width <= 768px) { .sk--lede, .sk--date { margin-left: 0; } }
+@media (width <= 768px) { .sk--h1, .sk--date { margin-left: 0; } }
 @media (prefers-reduced-motion: reduce) { .sk::after { animation: none; } }
-/* (Nexus's headline, on its red.) */
-.flight__lines { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; padding-top: 19vh; opacity: 0; transition: opacity 0.3s ease; }
-.flight__lines.is-on { opacity: 1; }
-.flight__lines .sk { width: min(66vw, 60em); height: min(6.6vw, 11vh); background: rgb(236 230 219 / 0.16); border-radius: 6px; }
-.flight__lines .sk:nth-child(odd) { width: min(58vw, 52em); }
 .project-details-hero.is-behind { position: absolute; left: 0; right: 0; top: 0; opacity: 0; }
 
-/* ---------- A project page's heading: its name as on its card, and what it is ---------- */
-.project-details-content .pd-type-h1 { letter-spacing: 0.004em; }
-@media (width <= 768px) { .project-details-content .pd-type-h1--two { font-size: clamp(26px, 8vw, 44px) !important; } } /* (on one line, as there: from one to two, its words crossed on the way) */
-@media (width > 768px) { :is(.pd-type-h1--two, .pj-next--two .pj-next__title) .wc-title__lead { display: block; line-height: 1; margin-bottom: 0.1em; } } /* (as on their cards) */
-.pd-lede { max-width: 36ch; margin: 0 auto 1.1em !important; color: var(--text-primary) !important; font-size: clamp(1.15rem, 1.75vw, 1.7rem) !important; line-height: 1.35 !important; text-wrap: balance; }
-@media (width <= 768px) { .pd-lede { margin-left: 0 !important; text-align: left; } }
-
 /* ---------- The next project's banner at the end of a page (projectNext.js) ---------- */
-.pj-next { position: relative; display: block; overflow: hidden; color: #fff; text-decoration: none; }
+/* (Cut off below, so it reads as going on.) */
+.pj-next { position: relative; display: block; height: calc(0.8 * var(--hero-h)); overflow: hidden; color: #fff; text-decoration: none; }
 .pj-next::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(90% 130% at 0% 100%, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.26) 38%, transparent 64%); }
 .pj-next--right::after { background: radial-gradient(90% 130% at 100% 100%, rgb(0 0 0 / 0.66), rgb(0 0 0 / 0.26) 38%, transparent 64%); }
 .pj-next__copy { position: absolute; z-index: 4; left: clamp(20px, 7vw, 132px); bottom: clamp(22px, 3vw, 52px); display: grid; gap: 0.9em; pointer-events: none; }
 .pj-next--right .pj-next__copy { left: auto; right: clamp(20px, 7vw, 132px); }
 .pj-next__kicker { font: 600 clamp(11px, 0.86vw, 15px)/1.2 var(--font-caps), var(--font-body); letter-spacing: 0.22em; text-transform: uppercase; opacity: 0.86; }
 .pj-next__title { font: 400 clamp(30px, 3.6vw, 68px)/1.04 'Anton', sans-serif; letter-spacing: 0.004em; text-transform: uppercase; text-wrap: balance; }
+.pj-next--two .wc-title__lead { display: block; line-height: 1; margin-bottom: 0.1em; }
+.pj-next__arrow { display: inline-block; margin-left: 0.4em; letter-spacing: 0; transition: transform 0.3s ease; }
 .pj-next:focus-visible { outline: 2px solid #fff; outline-offset: -6px; }
 .has-next .project-details-content { padding-bottom: 3em; }
 @media (hover: hover) {
     .pj-next__art { transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1); }
     .pj-next:hover .pj-next__art { transform: scale(1.02); }
+    .pj-next:hover .pj-next__arrow { transform: translateX(4px); }
 }
 @media (width <= 768px) { .pj-next::after { background: linear-gradient(to bottom, transparent 45%, rgb(0 0 0 / 0.74)); } .pj-next .pj-next__copy { left: 20px; right: 20px; } }
 

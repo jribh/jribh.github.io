@@ -1,14 +1,14 @@
-// The projects, in the order of the home page (and of the Previous / Next links on project pages).
+// The projects, in the order of the home page (and of "Next project" on their pages). title: as on the card, its light words first.
 // hrefs are the built page names: Parcel writes project-details-*.htm out as .html.
 export const PROJECTS = [
-  { key: 'nexus', href: 'nexus/', name: 'Nexus', kind: 'Case study' },
-  { key: 'axis', href: 'project-details-axis.html', name: 'AXIS', kind: 'Case study' },
-  { key: 'enterprise', href: 'project-details-enterprise.html', name: 'Enterprise patterns', kind: 'Case study' },
-  { key: 'spacetime', href: 'project-details-spacetime.html', name: 'Space and Time', kind: 'Exploratory' },
-  { key: 'tata-neu', href: 'project-details-tata-neu.html', name: 'TATA Neu', kind: 'Exploratory' },
-  { key: 'song-lyrics', href: 'project-details-song-lyrics.html', name: 'Song Lyrics', kind: 'Exploratory' },
-  { key: 'remote-touch', href: 'project-details-remote-touch.html', name: 'Remote Touch', kind: 'Exploratory' },
-  { key: 'guardian', href: 'project-details-guardian.html', name: 'Guardian', kind: 'Exploratory' },
+  { key: 'nexus', href: 'nexus/', name: 'Nexus', kind: 'Case study', title: ['Redefining', 'Nexus'] },
+  { key: 'axis', href: 'project-details-axis.html', name: 'AXIS', kind: 'Case study', title: ['Designing', 'Axis'] },
+  { key: 'enterprise', href: 'project-details-enterprise.html', name: 'Enterprise patterns', kind: 'Case study', title: ['Data-dense', 'enterprise'] },
+  { key: 'spacetime', href: 'project-details-spacetime.html', name: 'Space and Time', kind: 'Exploratory', title: ['Visualising', 'Space and Time'] },
+  { key: 'tata-neu', href: 'project-details-tata-neu.html', name: 'TATA Neu', kind: 'Exploratory', title: ['', 'TATA Neu'] },
+  { key: 'song-lyrics', href: 'project-details-song-lyrics.html', name: 'Song Lyrics', kind: 'Exploratory', title: ['Visualising', 'Song Lyrics'] },
+  { key: 'remote-touch', href: 'project-details-remote-touch.html', name: 'Remote Touch', kind: 'Exploratory', title: ['', 'Remote Touch'] },
+  { key: 'guardian', href: 'project-details-guardian.html', name: 'Guardian', kind: 'Exploratory', title: ['', 'Guardian'] },
 ];
 
 /**

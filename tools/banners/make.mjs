@@ -41,34 +41,3 @@ await Promise.all(Object.entries(A).map(async ([name, a]) => {
   console.log(name.padEnd(9), `${info.width}x${info.height}`, kb(from), '->', kb(file), '| until it is in:', Array.from({ length: 5 }, (_, i) => '#' + row.subarray(i * 3, i * 3 + 3).toString('hex')).join(', '));
 }));
 fs.rmSync(tmp, { recursive: true, force: true });
-
-// Guardian's three phones apart, and the ground they lie on without them (its shadows stay): they come into the page one after another
-// (src/flightScenes.js). [left, top] in the banner; all three are the same size.
-{
-  const file = path.join(out, 'guardian-banner.webp'), PHONES = [[868, 146], [1151, 90], [1433, 146]], w = 249, h = 532, r = 30;
-  const { data, info } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true }), W = info.width, H = info.height;
-  const shape = Buffer.from(`<svg width="${w}" height="${h}"><rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${r}" fill="#fff"/></svg>`);
-  for (const [i, [left, top]] of PHONES.entries()) {
-    const f = path.join(out, `guardian-phone-${i + 1}.webp`);
-    await sharp(data, { raw: info }).extract({ left, top, width: w, height: h }).ensureAlpha().composite([{ input: shape, blend: 'dest-in' }]).webp({ quality: 90, smartSubsample: true, effort: 6 }).toFile(f);
-    console.log(path.basename(f), kb(f));
-  }
-  // The ground under them, from what is around: blurs of what is known, the finest that reaches.
-  const known = new Float32Array(W * H).fill(1);
-  for (const [left, top] of PHONES) for (let y = top - 4; y < Math.min(H, top + h + 4); y++) known.fill(0, y * W + left - 4, y * W + left + w + 4);
-  const ground = Buffer.from(data), done = Float32Array.from(known);
-  for (const sigma of [6, 14, 30, 60, 110]) {
-    const rgb = Buffer.alloc(W * H * 3), a = Buffer.alloc(W * H);
-    for (let i = 0; i < W * H; i++) if (known[i]) { a[i] = 255; for (let k = 0; k < 3; k++) rgb[i * 3 + k] = data[i * 3 + k]; }
-    const soft = await sharp(rgb, { raw: { width: W, height: H, channels: 3 } }).blur(sigma).raw().toBuffer(), much = await sharp(a, { raw: { width: W, height: H, channels: 1 } }).blur(sigma).raw().toBuffer({ resolveWithObject: true });
-    for (let i = 0; i < W * H; i++) { const m = much.data[i * much.info.channels]; if (!done[i] && m > 40) { done[i] = 1; for (let k = 0; k < 3; k++) ground[i * 3 + k] = Math.min(255, Math.round(soft[i * 3 + k] * 255 / m)); } }
-  }
-  // (Further in than that, the shade between the phones.)
-  const shade = [0, 1, 2].map((k) => data[(420 * W + 1134) * 3 + k]);
-  for (let i = 0; i < W * H; i++) if (!done[i]) for (let k = 0; k < 3; k++) ground[i * 3 + k] = shade[k];
-  const smooth = await sharp(ground, { raw: { width: W, height: H, channels: 3 } }).blur(24).raw().toBuffer();
-  for (let i = 0; i < W * H; i++) if (!known[i]) for (let k = 0; k < 3; k++) ground[i * 3 + k] = smooth[i * 3 + k];
-  const f = path.join(out, 'guardian-plate.webp');
-  await sharp(ground, { raw: { width: W, height: H, channels: 3 } }).webp({ quality: 86, effort: 6 }).toFile(f);
-  console.log(path.basename(f), kb(f));
-}

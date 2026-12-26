@@ -1,23 +1,21 @@
-// The end of a project's page: the next project's own banner, under its name. Clicked, it goes up to the top and the page opens
-// around it (flight.js), as a card on the home page does.
+// The end of a project's page: the next project's own banner, cut off below, under its name. Clicked, it goes up to the top and the page
+// opens around it (flight.js), as a card on the home page does.
 const LEFT = new Set(['tata-neu', 'song-lyrics', 'remote-touch', 'axis']); // (where the words stand clear of the picture)
+const TWO_LINES = new Set(['spacetime', 'song-lyrics']); // (as on their cards)
 
-/** doc: the next project's page; key, href: the project's. Returns the link, to go below the page's text. */
-export function nextBanner(doc, key, href) {
-  const hero = doc.querySelector('.project-details-hero'), title = doc.querySelector('.pd-type-h1');
-  if (!hero || !title) return null;
-  const a = document.createElement('a');
-  a.className = `pj-next pj-next--${LEFT.has(key) ? 'left' : 'right'}${title.classList.contains('pd-type-h1--two') ? ' pj-next--two' : ''}`;
-  a.href = href;
-  const art = document.importNode(hero, true), copy = document.createElement('div'), kicker = document.createElement('div'), name = document.createElement('div');
+/** doc: the next project's page; project: the one of projects.js; href: its address. Returns the link, to go below the page's text. */
+export function nextBanner(doc, project, href) {
+  const hero = doc.querySelector('.project-details-hero');
+  if (!hero || !project) return null;
+  const make = (tag, className, ...children) => { const e = document.createElement(tag); e.className = className; e.append(...children); return e; };
+  const art = document.importNode(hero, true), [light, name] = project.title;
   art.classList.add('pj-next__art');
   art.querySelectorAll('img').forEach((i) => { i.alt = ''; i.removeAttribute('fetchpriority'); });
-  copy.className = 'pj-next__copy';
-  kicker.className = 'pj-next__kicker';
-  kicker.textContent = 'Next project';
-  name.className = 'pj-next__title';
-  name.append(...[...document.importNode(title, true).childNodes]);
-  copy.append(kicker, name);
-  a.append(art, copy);
+  const arrow = make('span', 'pj-next__arrow', '→');
+  arrow.setAttribute('aria-hidden', 'true');
+  const title = make('div', 'pj-next__title', ...(light ? [make('span', 'wc-title__lead', light), ' '] : []), name);
+  const a = make('a', `pj-next pj-next--${LEFT.has(project.key) ? 'left' : 'right'}${TWO_LINES.has(project.key) ? ' pj-next--two' : ''}`, art,
+    make('div', 'pj-next__copy', make('div', 'pj-next__kicker', 'Next project ', arrow), title));
+  a.href = href;
   return a;
 }

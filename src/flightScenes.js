@@ -1,196 +1,121 @@
-// What each project adds to its card's way into its banner (flight.js), out of what its picture shows. All of it moves and fades only.
-//   build(ctx)       puts the pictures on the stage itself, where the card and the banner aren't one picture (Space and Time, Nexus)
-//   over(ctx)        adds to them
-//   frame(ctx, now)  each frame. now.at(a, b, ease): how far something is that goes from a to b of the way, forward or back; now.q
+// The two projects whose card and banner aren't one picture (flight.js has the others). They go by the same one movement.
+//   build(ctx)            puts the pictures on the stage
+//   frame(ctx, v, frame)  each frame: v of the way from the card to the banner, frame: where the frame is by then { top, height }
+//   end(ctx)              the stage is about to go
 import { element, mix } from './flight.js';
-import guardianPlate from './assets/guardian-plate.webp';
-import guardianLeft from './assets/guardian-phone-1.webp';
-import guardianMiddle from './assets/guardian-phone-2.webp';
-import guardianRight from './assets/guardian-phone-3.webp';
+import { covering } from './projectArt.js';
 
-const clamp01 = (x) => Math.min(1, Math.max(0, x)), linear = clamp01;
-/** 0 to 1 and back to 0 over a..b. */
-const swell = (q, a, b) => Math.sin(Math.PI * clamp01((q - a) / (b - a)));
-/** A spot of light in the banner, of its own px: laid out small, drawn large (it is soft). */
-function glow(ctx, className, x, y, w) {
-  const e = element(className);
-  e.style.width = e.style.height = '120px';
-  ctx.lay(e, { x: x - w / 2, y: y - w / 2, w, size: 120 });
-  return e;
-}
+const clamp01 = (x) => Math.min(1, Math.max(0, x));
+const seen = (list) => [...list].find((e) => e.getClientRects().length);
 
 export const SCENES = {
-  // The phone's own violet light spreads over the page as it opens.
-  'tata-neu': {
-    over(ctx) { ctx.light = glow(ctx, 'flight__light flight__light--violet', 1700, 330, 2600); },
-    frame(ctx, now) { ctx.light.style.opacity = 0.75 * swell(now.q, 0.02, 0.98); },
-  },
-
-  // The flower leans against the way it goes and sways upright, from its foot.
-  'song-lyrics': {
-    frame(ctx, now) {
-      const { banner, over } = ctx.standard, away = Math.sign(ctx.end.x + 1511 * ctx.end.s - ctx.start.x - 1511 * ctx.start.s) || 1;
-      const far = Math.min(1, now.q / 0.16) * (1 - now.q) ** 1.4, lean = -away * 3.4 * far * Math.cos(now.q * 7.2);
-      for (const [layer, x, y, w, h] of [[banner, 0, 0, 3002, 700], [over, ctx.art.card.x, ctx.art.card.y, ctx.art.card.w, ctx.art.card.w / ctx.art.card.ratio]]) {
-        if (!layer) continue;
-        const k = parseFloat(layer.e.style.width) / w, fx = (1511 - x) * k, fy = Math.min(700 - y, h) * k;
-        layer.e.style.transform += ` translate(${fx}px, ${fy}px) skewX(${lean}deg) translate(${-fx}px, ${-fy}px)`;
-      }
-    },
-  },
-
-  // Its neon sign comes on as the machine slides into place.
-  'remote-touch': {
-    over(ctx) { ctx.sign = glow(ctx, 'flight__light flight__light--neon', 1316, 394, 420); },
-    frame(ctx, now) {
-      const beats = [0, 0.95, 0.15, 0.8, 0.3, 1, 0.55, 0], t = clamp01((now.q - 0.52) / 0.48) * (beats.length - 1), i = Math.min(beats.length - 2, Math.floor(t));
-      ctx.sign.style.opacity = now.dir > 0 ? mix(beats[i], beats[i + 1], t - i) : 0;
-    },
-  },
-
-  // The three phones go one just after the other, the foremost first, and close up into their row.
-  guardian: {
-    cardFades: [0, 0.12],
-    over(ctx) {
-      const { banner } = ctx.standard, [bw] = ctx.art.banner.size, big = Math.max(ctx.start.s, ctx.end.s);
-      banner.e.src = guardianPlate;
-      const card = ctx.standard.over?.e;
-      // (Going right, the right one is the foremost.)
-      const right = ctx.end.x + 1281 * ctx.end.s > ctx.start.x + 1281 * ctx.start.s + 40, waits = right ? [0.12, 0.06, 0] : [0, 0.06, 0.12];
-      for (const [i, [src, x, y, w, h]] of [[guardianLeft, 868, 146, 249, 532], [guardianMiddle, 1151, 90, 249, 532], [guardianRight, 1433, 146, 249, 532]].entries()) {
-        const wait = waits[i];
-        const e = ctx.picture(src, w, w / h, w * big);
-        ctx.lay(e, { x, y, w, size: w * big, v: (now) => now.at(wait, 0.88 + wait) });
-        if (card) card.parentNode.insertBefore(e, card); // (under the card's picture, which goes)
-      }
-    },
-  },
-
-  // Its rings run outward from the mark, one after another.
-  axis: {
-    over(ctx) {
-      ctx.rings = [0, 1, 2].map(() => { const e = element('flight__ring', ctx.hold); e.style.width = e.style.height = '620px'; return e; });
-    },
-    frame(ctx, now) {
-      const { s, x, y } = ctx.world(now.travel);
-      ctx.rings.forEach((e, i) => {
-        const p = clamp01((now.q - 0.1 - 0.15 * i) / 0.6), out = 1 - (1 - p) ** 2.2, w = 251 * mix(1, 6.4, out) * s;
-        e.style.transform = `translate3d(${x + 1318 * s - w / 2}px, ${y + 1318 * s - w / 2}px, 0) scale(${w / 620})`;
-        e.style.opacity = p > 0 && p < 1 ? 0.5 * (1 - p) ** 1.5 * Math.min(1, p * 8) : 0;
-      });
-    },
-  },
-
-  // The chart runs on, its bright dot in the lead.
-  enterprise: {
-    over(ctx) {
-      const narrow = ctx.art.banner.size[0] < 2000, at = narrow ? [1006.5, 207.5] : [1107.5, 220.5];
-      ctx.dot = glow(ctx, 'flight__light flight__light--lime', ...at, 260);
-      ctx.ping = element('flight__ring flight__ring--round', ctx.hold);
-      ctx.ping.style.width = ctx.ping.style.height = '60px';
-      ctx.dotAt = at;
-    },
-    frame(ctx, now) {
-      const { s, x, y } = ctx.world(now.travel), p = clamp01((now.q - 0.68) / 0.32), w = mix(12, 150, 1 - (1 - p) ** 2) * s;
-      ctx.dot.style.opacity = 0.9 * swell(now.q, 0, 1);
-      ctx.ping.style.transform = `translate3d(${x + ctx.dotAt[0] * s - w / 2}px, ${y + ctx.dotAt[1] * s - w / 2}px, 0) scale(${w / 60})`;
-      ctx.ping.style.opacity = now.dir > 0 && p > 0 ? 0.8 * (1 - p) : 0;
-    },
-  },
-
-  // The rocket flies the scene in: the sky goes with the frame, its waves at the edges, and the rocket runs ahead and falls back into place.
+  // One scene, laid out twice, so it goes in its parts, always in this order: the sky with its waves along the frame's edges (the card's
+  // fades over into the banner's), the rocket, and the planets, which lie before the rocket's trail. These two are the same drawings in
+  // both, so each is one picture that goes straight from the one place to the other.
   spacetime: {
     build(ctx) {
-      const { hero, hold, link, card, next, from, to } = ctx, sky = hero.cloneNode(true), shown = (list) => [...list].find((e) => e.getClientRects().length);
-      Object.assign(sky.style, { position: 'absolute', left: 0, top: 0, width: `${to.width}px`, height: `${to.height}px`, overflow: 'visible', visibility: 'visible' });
-      sky.classList.add('flight__sky');
-      hold.appendChild(sky);
-      const rockets = [...hero.querySelectorAll('.spacetime-rocket')], i = rockets.indexOf(shown(rockets));
-      const end = i >= 0 ? rockets[i].getBoundingClientRect() : null, start = link ? shown(link.querySelectorAll('.spacetime-rocket'))?.getBoundingClientRect() : null;
-      const h = hero.getBoundingClientRect();
-      ctx.sky = sky;
-      ctx.rocket = i >= 0 ? sky.querySelectorAll('.spacetime-rocket')[i] : null;
-      if (ctx.rocket && end) {
-        // (Placed by its corner here, whatever places it in the page.)
-        Object.assign(ctx.rocket.style, { position: 'absolute', left: 0, top: 0, animation: 'none', margin: 0, transformOrigin: '0 0' });
-        ctx.rocket.style.setProperty('width', `${end.width}px`, 'important');
-        ctx.rocket.style.setProperty('height', `${end.height}px`, 'important');
-        ctx.rocketTo = { x: end.left - h.left, y: end.top - h.top, w: end.width };
-        ctx.rocketFrom = start ? { x: start.left - from.left, y: start.top + ctx.place - from.top, w: start.width } : { ...ctx.rocketTo, x: ctx.rocketTo.x - 0.5 * to.width };
-      }
-      // The card's own planets over the banner's, until they are there.
-      const planets = card && shown(link.querySelectorAll('.spacetime-planets'));
-      if (planets) {
-        const r = planets.getBoundingClientRect();
-        ctx.planets = planets.cloneNode(true);
-        ctx.planets.className = 'flight__planets';
-        Object.assign(ctx.planets.style, { width: `${r.width}px`, height: `${r.height}px`, objectFit: getComputedStyle(planets).objectFit });
-        hold.insertBefore(ctx.planets, null);
-        ctx.planetsAt = { x: r.left, y: r.top + ctx.place - from.top };
-        if (ctx.rocket) { ctx.over = element('flight__over', hold); ctx.over.appendChild(ctx.rocket); }
-      }
-      ctx.low = [...sky.querySelectorAll('.spacetime-wave-layer--bottom, .spacetime-planets')];
-      ctx.high = [...sky.querySelectorAll('.spacetime-stars-container, .spacetime-wave-svgs')];
-      ctx.high.forEach((e) => { e.style.height = `${Math.max(from.height, to.height) + 2}px`; e.style.bottom = 'auto'; });
-      ctx.tall = Math.max(from.height, to.height) + 2;
-      ctx.next = next;
+      const { hero, hold, link, next, from, to, place, back } = ctx, card = !!link && !next, SKY = '.spacetime-wave-track, .spacetime-stars-track';
+      const source = link && seen(link.querySelectorAll('.work-card-background, .work-card-mobile-banner, .pj-next__art'));
+      hold.style.background = '#000c50';
+      // (The page's own rockets float: the one we are going to is taken at rest, and starts from there: end().)
+      const rockets = { from: link && seen(link.querySelectorAll('.spacetime-rocket')), to: seen(hero.querySelectorAll('.spacetime-rocket')) };
+      ctx.rests = back ? rockets.from : rockets.to;
+      ctx.skies = []; ctx.pairs = []; ctx.parts = [];
+      if (!rockets.to) return; // (a skeleton without its scene)
+      const tall = Math.max(from.height, to.height) + 2;
+      const sky = (of, size, fades) => {
+        const e = of.cloneNode(true), nest = fades ? element('flight__sky', hold) : hold;
+        if (fades) nest.id = 'work-card-spacetime'; // (what the card's parts have their styles by)
+        e.querySelectorAll('.spacetime-rocket, .spacetime-planets').forEach((x) => x.remove());
+        e.classList.remove('work-card-mobile-banner');
+        if (!fades) e.classList.add('flight__sky');
+        Object.assign(e.style, { position: 'absolute', inset: 'auto', left: 0, top: 0, width: `${size.width}px`, height: `${size.height}px`, margin: 0, transition: 'none', overflow: 'visible', visibility: 'visible', zIndex: 'auto', background: '#000c50' });
+        nest.appendChild(e);
+        e.querySelectorAll('.spacetime-stars-container, .spacetime-wave-svgs').forEach((x) => { x.style.height = `${tall}px`; x.style.bottom = 'auto'; });
+        // (Its waves drift on from where they are.)
+        const real = of.querySelectorAll(SKY);
+        e.querySelectorAll(SKY).forEach((x, i) => { const a = real[i]?.getAnimations()[0], b = x.getAnimations()[0]; if (a && b) { b.currentTime = a.currentTime; ctx.pairs.push([real[i], x]); } });
+        ctx.skies.push({ e, fades: fades && nest, low: [...e.querySelectorAll('.spacetime-wave-layer--bottom')] });
+      };
+      sky(hero, to, false);
+      if (card && source) sky(source, from, true);
+      ctx.tall = tall;
+      // A drawing, where it lies in the card and in the banner: { x, y, w, h } from the frame's corner.
+      const at = (e, o, off = 0) => { const r = e.getBoundingClientRect(); return { ...covering({ left: r.left - o.left, top: r.top + off - o.top, width: r.width, height: r.height }, e.naturalWidth / e.naturalHeight || r.width / r.height) }; };
+      const part = (picture, a, b) => {
+        const e = new Image();
+        e.alt = '';
+        e.src = picture.currentSrc || picture.src;
+        e.className = 'flight__loose';
+        Object.assign(e.style, { width: `${b.w}px`, height: `${b.h}px` });
+        hold.appendChild(e);
+        ctx.parts.push({ e, a: a || b, b });
+      };
+      const home = hero.getBoundingClientRect(), planets = [link && seen(link.querySelectorAll('.spacetime-planets')), seen(hero.querySelectorAll('.spacetime-planets'))];
+      if (ctx.rests) ctx.rests.style.animation = 'none';
+      part(rockets.to, rockets.from && at(rockets.from, from, place), at(rockets.to, home));
+      if (planets[1]) part(planets[1], planets[0] && at(planets[0], from, place), at(planets[1], home));
     },
-    frame(ctx, now) {
-      const { from, to } = ctx, top = mix(from.top, to.top, now.open), h = mix(from.height, to.height, now.open);
-      ctx.sky.style.transform = `translate3d(${to.left}px, ${top}px, 0)`;
-      for (const e of ctx.low) {
-        const wave = e.classList.contains('spacetime-wave-layer');
-        e.style.transform = `translate3d(0, ${wave ? h - ctx.tall : h - to.height}px, 0)`;
-        if (!wave && ctx.planets) e.style.opacity = now.dir > 0 ? now.at(0, 0.24, linear) : now.at(0.7, 0.95, linear);
+    frame(ctx, v, { top, height }) {
+      const { from, to, next } = ctx, left = mix(from.left, to.left, v);
+      for (const { e, fades, low } of ctx.skies) {
+        e.style.transform = `translate3d(${left}px, ${top}px, 0)`;
+        // (translate: they have a transform of their own.) The next project's banner is cut off below, not made lower.
+        for (const l of low) l.style.translate = `0 ${(next ? to.height : height) - ctx.tall}px`;
+        if (fades) fades.style.opacity = 1 - clamp01(v / 0.6);
       }
-      if (ctx.planets) { ctx.planets.style.transform = `translate3d(${ctx.planetsAt.x}px, ${top + ctx.planetsAt.y + (h - from.height)}px, 0)`; ctx.planets.style.opacity = 1 - (now.dir > 0 ? now.at(0, 0.24, linear) : now.at(0.7, 0.95, linear)); }
-      if (ctx.rocket) {
-        const a = ctx.rocketFrom, b = ctx.rocketTo, v = now.travel, w = mix(a.w, b.w, v), ahead = (ctx.next ? 0.16 : 0.1) * to.width * swell(now.q, 0, 1) * (now.dir > 0 ? 1 : -0.6);
-        const at = ctx.over ? top : 0;
-        ctx.rocket.style.setProperty('transform', `translate3d(${mix(a.x, b.x, v) + ahead}px, ${at + mix(a.y, b.y, v)}px, 0) scale(${w / b.w})`, 'important');
-      }
+      for (const { e, a, b } of ctx.parts) e.style.transform = `translate3d(${left + mix(a.x, b.x, v)}px, ${top + mix(a.y, b.y, v)}px, 0) scale(${mix(a.w, b.w, v) / b.w}, ${mix(a.h, b.h, v) / b.h})`;
+    },
+    end(ctx) {
+      for (const [real, copy] of ctx.pairs) { const a = real.getAnimations()[0], b = copy.getAnimations()[0]; if (a && b) a.currentTime = b.currentTime; }
+      if (ctx.rests) ctx.rests.style.animation = '';
     },
   },
 
-  // The card's red floods the screen, and its screenshot goes to where the working demo stands in the article.
+  // The card's red floods the screen, its screenshot goes to where the working demo stands in the article, and the article's headline
+  // comes in above it. The article itself is only started once that has landed (projectRouter.js), so all of this is laid out here, just
+  // as the article does it at the top of its page (case-studies/nexus, article.css, "00 Hero").
   nexus: {
     build(ctx) {
-      const { hold, link, card, from, to } = ctx;
+      const { hold, link, card, to, place } = ctx, w = to.width, h = to.height, within = (lo, x, hi) => Math.min(hi, Math.max(lo, x));
       hold.style.background = '#D8132A';
-      const pictures = link ? [...link.querySelectorAll('.work-card-nexus-demo, .work-card-nexus-mobile-demo')] : [], shot = pictures.find((e) => e.getClientRects().length);
+      const pad = within(40, 0.07 * h, 88), type = w <= 600 ? Math.min(48, (w - 48) / 8.4) : within(48, Math.min(0.084 * w, 0.14 * h), 150), gap = within(20, 0.03 * h, 32);
+      ctx.set = { pad, type, gap };
+      // The demo's frame, and how far it has risen into place by the top of the page (its scroll animation there, "rise").
+      const wide = Math.min(1120, w - 2 * (w <= 600 ? 22 : within(72, 0.08 * w, 120))), high = 0.625 * wide, top = pad + 98.8 + 4 * type + gap + 18 + within(32, 0.05 * h, 60);
+      const p = clamp01((h - top) / (0.45 * (h + high))), k = 0.93 + 0.07 * p;
+      ctx.goal = { x: (w - wide * k) / 2 + k, y: top + 0.06 * high * (1 - p) + k, w: (wide - 2) * k };
+      const shot = link && seen(link.querySelectorAll('.work-card-nexus-demo, .work-card-nexus-mobile-demo'));
       if (!shot || !card) return;
-      const r = shot.getBoundingClientRect();
+      const r = shot.getBoundingClientRect(), size = Math.max(r.width, ctx.goal.w);
       ctx.shot = new Image();
       ctx.shot.alt = '';
       ctx.shot.src = shot.currentSrc || shot.src;
-      ctx.shot.className = 'flight__layer flight__shot';
-      // Until the article has said where its demo is, about there.
-      const wide = to.width > 600, vh = to.height / 100, title = wide ? Math.min(150, Math.max(48, Math.min(0.084 * to.width, 14 * vh))) : Math.min(48, (to.width - 48) / 8.4);
-      const frame = Math.min(1120, to.width * (wide ? 0.84 : 0.888)), guess = frame * (frame > 1000 ? 0.942 : 0.98);
-      ctx.demo = ctx.demo || (() => null);
-      ctx.guess = { x: (to.width - guess) / 2, y: Math.min(88, Math.max(40, 7 * vh)) + 143 + 4 * title + Math.min(60, Math.max(32, 5 * vh)) + (frame > 1000 ? 34 : 6), w: guess };
-      ctx.shotFrom = { x: r.left, y: r.top + ctx.place, w: r.width };
-      ctx.shotSize = Math.max(r.width, guess);
-      ctx.shot.style.width = `${ctx.shotSize}px`;
-      ctx.shot.style.height = `${ctx.shotSize * r.height / r.width}px`;
+      ctx.shot.className = 'flight__layer';
+      Object.assign(ctx.shot.style, { width: `${size}px`, height: `${size * r.height / r.width}px` });
       hold.appendChild(ctx.shot);
-      ctx.goal = null;
+      Object.assign(ctx, { size, start: { x: r.left, y: r.top + place, w: r.width } });
     },
-    // The article has said where its demo is only now: the last of the way.
-    async settle(ctx, gsap) {
-      const there = ctx.shot && ctx.demo();
-      if (!there || !ctx.goal || Math.abs(there.x - ctx.goal.x) + Math.abs(there.y - ctx.goal.y) + Math.abs(there.w - ctx.goal.w) < 1.5) return;
-      const p = { ...ctx.goal };
-      await gsap.to(p, { ...there, duration: 0.35, ease: 'power2.inOut', onUpdate: () => { ctx.shot.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) scale(${p.w / ctx.shotSize})`; } });
+    /** doc: the article's page. still: the article is on the screen (on the way back), scrolled by `scrolled`. */
+    headline(ctx, doc, { still = false, scrolled = 0 } = {}) {
+      const mark = doc.querySelector('.hero-inner svg'), lines = doc.querySelectorAll('.hero-title > span'), kicker = doc.querySelector('.hero .kicker');
+      if (ctx.opening || !lines.length || !ctx.hold.isConnected) return;
+      const o = ctx.opening = element('flight__opening');
+      o.style.cssText = `--pad: ${ctx.set.pad}px; --type: ${ctx.set.type}px; --gap: ${ctx.set.gap}px`;
+      if (mark) o.appendChild(document.importNode(mark, true));
+      element('flight__kicker', o).textContent = kicker?.textContent || '';
+      const title = element('flight__title', o);
+      lines.forEach((l) => { element('', title).textContent = l.textContent; });
+      const rule = element('flight__rule', o);
+      rule.innerHTML = '<span>+</span><i></i><span>+</span>';
+      if (scrolled) { o.style.translate = `0 ${-scrolled}px`; ctx.goal.y -= scrolled; }
+      if (still) o.classList.add('is-on');
+      ctx.hold.insertBefore(o, ctx.shot || null);
+      if (!still) { o.getBoundingClientRect(); o.classList.add('is-on'); }
     },
-    frame(ctx, now) {
-      if (!ctx.shot) return;
-      const there = ctx.demo() || ctx.guess;
-      // (If the article says it on the way, it is steered there, not thrown.)
-      ctx.goal = !ctx.goal || now.q < 0.05 ? { ...there } : { x: mix(ctx.goal.x, there.x, 0.2), y: mix(ctx.goal.y, there.y, 0.2), w: mix(ctx.goal.w, there.w, 0.2) };
-      if (now.q > 0.97) ctx.goal = { ...there };
-      const goal = ctx.goal, v = now.travel, a = ctx.shotFrom, w = mix(a.w, goal.w, v);
-      ctx.shot.style.transform = `translate3d(${mix(a.x, goal.x, v)}px, ${mix(a.y, goal.y, v)}px, 0) scale(${w / ctx.shotSize})`;
+    frame(ctx, v) {
+      if (ctx.shot) { const a = ctx.start, b = ctx.goal; ctx.shot.style.transform = `translate3d(${mix(a.x, b.x, v)}px, ${mix(a.y, b.y, v)}px, 0) scale(${mix(a.w, b.w, v) / ctx.size})`; }
+      if (ctx.back && v < 0.97) ctx.opening?.classList.remove('is-on');
     },
   },
 };

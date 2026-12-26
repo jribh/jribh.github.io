@@ -8,7 +8,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { watchPresses } from './cardPress.js';
-import { createFlight } from './flight.js';
+import { createFlight, dip } from './flight.js';
 import { skeletonPage } from './projectSkeleton.js';
 import { nextBanner } from './projectNext.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
@@ -192,7 +192,6 @@ function fetchAsTheyComeNear() {
 function fill(page, { hero, main }) {
   page.hero = hero;
   page.main = main;
-  page.heading = main.querySelector('.pd-type-h1');
   page.el.replaceChildren(...[hero, main].filter(Boolean));
   page.el.scrollTop = 0;
 }
@@ -204,9 +203,9 @@ function finish(page, doc, path, project) {
   if (title) document.title = title;
   page.el.dataset.href = path;
   fadeAsTheyCome(page.el);
-  const next = page.main.querySelector('.pj-nav__link--next'), href = next?.getAttribute('href');
+  const next = page.main.querySelector('.pj-nav'), href = next?.querySelector('a').getAttribute('href');
   bannerIn(page.hero).then(() => loadInOrder(page.main)).then(() => next && fetchAhead(href, 'low')).then(async () => {
-    const early = next && page.el.isConnected && ahead.get(resolvePath(href)), banner = early && nextBanner(await early.doc, projectFor(href)?.key, href);
+    const early = next && page.el.isConnected && ahead.get(resolvePath(href)), banner = early && nextBanner(await early.doc, projectFor(href), href);
     if (!banner) return;
     next.remove();
     page.el.appendChild(banner);
@@ -217,26 +216,23 @@ function finish(page, doc, path, project) {
   setRailContext(scrollerContext(page.el, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(page.el)), { delay: 250 });
 }
 
-/** The page's text comes in under its banner, one part just behind the other. flown: its heading is there already (flight.js).
- *  onStage: the flight's stage still lies over the banner. The page's coloured glow reaches up over that, so it waits (glowIn). */
-function arrive(page, flown, onStage) {
-  const { el, main } = page, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const back = main.querySelectorAll('.pd-back-button, .project-details-gradient'), glow = main.querySelectorAll('.project-details-gradient');
-  // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be moved whole.)
+/** The page's text fades in under its banner, as that comes to rest. onStage: the flight's stage still lies over the banner. The page's
+ *  coloured glow reaches up over that, so it waits (glowIn). */
+function arrive(page, onStage) {
+  const { el, main } = page, glow = main.querySelectorAll('.project-details-gradient');
+  // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be faded whole.)
   const parts = [], gather = (e) => {
-    if ([...back].includes(e) || (flown && e === page.heading)) return;
+    if ([...glow].includes(e)) return;
     const r = e.getBoundingClientRect();
     if (r.top > window.innerHeight || r.height === 0) return;
     if (r.height > 0.7 * window.innerHeight && e.children.length) [...e.children].forEach(gather); else parts.push(e);
   };
   [...main.children].forEach(gather);
-  if (flown) gsap.set(page.heading, { autoAlpha: 0 }); // (until the words that flew are taken away)
-  if (onStage) gsap.set(glow, { autoAlpha: 0 });
-  gsap.fromTo(onStage ? main.querySelectorAll('.pd-back-button') : back, { autoAlpha: 0 }, { autoAlpha: 1, duration: still ? 0.01 : 0.7, ease: 'power1.out', clearProps: 'opacity,visibility' });
-  gsap.fromTo(parts, { autoAlpha: 0, y: still ? 0 : 30 }, { autoAlpha: 1, y: 0, duration: still ? 0.01 : 0.95, ease: 'expo.out', stagger: 0.07, clearProps: 'opacity,visibility,transform' });
+  gsap.fromTo(parts, { opacity: 0 }, { opacity: 1, duration: 0.45, ease: 'power1.out', stagger: 0.03, clearProps: 'opacity' });
+  if (onStage) gsap.set(glow, { opacity: 0 }); else glowIn(page);
   el.classList.remove('is-arriving');
 }
-const glowIn = (page) => gsap.to(page.main.querySelectorAll('.project-details-gradient'), { autoAlpha: 1, duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.01 : 0.9, ease: 'power1.inOut', clearProps: 'opacity,visibility' });
+const glowIn = (page) => gsap.fromTo(page.main.querySelectorAll('.project-details-gradient'), { opacity: 0 }, { opacity: 1, duration: 0.9, ease: 'power1.inOut', clearProps: 'opacity' });
 
 
 /** Loads the case study into its page's frame; resolves when its first screen is ready to show, which it says itself (portfolio.ts): its
@@ -282,14 +278,6 @@ function warmUp(path) {
 }
 function coolDown() { if (warm) { removePage(warm.page); warm = null; } }
 
-/** Where the working demo stands in the article's first screen, on this one; null if it can't be told (or the article has moved on). */
-function demoBox(frame) {
-  try {
-    const demo = frame.contentDocument.querySelector('[data-demo="HeroDemo"]'), r = demo.getBoundingClientRect(), f = frame.getBoundingClientRect();
-    return r.width > 0 && frame.contentWindow.scrollY < 0.5 * window.innerHeight ? { x: f.left + r.left, y: f.top + r.top, w: r.width } : null;
-  } catch { return null; }
-}
-
 /** The picture that flew stays over the working demo until that is built, and goes along if the article is scrolled. */
 function coverDemo(frame, src) {
   try {
@@ -305,16 +293,20 @@ function coverDemo(frame, src) {
   } catch {}
 }
 
-/** The article's own first words come in as the red that carried the card clears. */
-function arriveInFrame(frame) {
-  try {
-    const parts = [...frame.contentDocument.querySelectorAll('.hero-inner > *:not(.hero-frame), .hero-title > span, .back-link, [data-back]')].filter((e) => !e.matches('.hero-title'));
-    gsap.fromTo(parts, { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 1, ease: 'expo.out', stagger: 0.05, clearProps: 'opacity,transform' });
-  } catch {}
+/** The article's own headline is there at once: the stage has shown it already (flightScenes.js), and goes. */
+function headlineThere(frame) {
+  try { for (const e of frame.contentDocument.querySelectorAll('.hero-inner > *:not(.hero-frame)')) e.style.animation = 'none'; } catch {}
 }
 
 /** The home page's card of a project. */
 const cardOf = (key) => [...document.querySelectorAll('#content a.work-card-link')].find((a) => projectFor(a.getAttribute('href'))?.key === key) || null;
+/** Whether enough of a page's banner is on the screen to close into its card. */
+function bannerInSight({ hero, frame }) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+  if (frame) { try { return frame.contentWindow.scrollY < 0.25 * window.innerHeight; } catch { return false; } }
+  const r = hero?.getBoundingClientRect();
+  return !!r && r.bottom > 0.5 * r.height;
+}
 const inSight = (e) => { const r = e.getBoundingClientRect(); return (Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / Math.min(r.height, window.innerHeight); };
 
 // ---------- Moves ----------
@@ -357,12 +349,11 @@ function openProject(href, { push = true, link = null } = {}) {
       fill(page, doc ? partsOf(doc) : skeletonPage(project?.key, from));
     }
 
-    const flight = createFlight({ link: from, hero: page.hero, heading: page.heading, key: project?.key });
-    let framed = false;
-    if (standalone) flight.ctx.demo = () => (framed ? demoBox(page.frame) : null);
-    frameReady?.then((ok) => { framed = ok; });
+    const flight = createFlight({ link: from, hero: page.hero, key: project?.key });
     await flight.ready();
-    await flight.go(1, {
+    // (Its headline comes in on the way.)
+    if (standalone) (ahead.get(path)?.doc || fetchDoc(path, { cache: 'default' })).then((d) => flight.headline(d)).catch(() => {});
+    await flight.go({
       covered() {
         if (fromHome) window.__music?.pauseForProject();
         openKey = project ? project.key : null;
@@ -370,36 +361,30 @@ function openProject(href, { push = true, link = null } = {}) {
         showPage(page);
         setOverlayOpen(true);
         setRailContext(null);
-      },
-      landing() {
         if (standalone) return;
         page.el.classList.add('is-landing'); // (its banner is still on the stage)
-        arrive(page, flight.flown, true);
+        arrive(page, true);
         window.__navLock = false;
       },
     });
 
     if (standalone) {
       warm = null;
-      if (!frameReady) { frameReady = loadFrame(path, page); frameReady.then((ok) => { framed = ok; }); }
-      const ok = await Promise.race([frameReady, after(450)]);
-      if (ok === undefined) flight.wait();
+      if (!frameReady) frameReady = loadFrame(path, page); // (until it is there, its red, its headline and the picture of its demo stand here)
       if (!(await frameReady)) { giveUp(); return; }
-      await flight.settle?.();
       try { if (page.frame.contentDocument?.title) document.title = page.frame.contentDocument.title; } catch {}
       page.el.dataset.href = path;
       page.el.classList.remove('is-arriving'); // (the frame shows)
       flight.letThrough(page.frame.contentWindow);
       coverDemo(page.frame, flight.ctx.shot?.src);
-      arriveInFrame(page.frame);
+      headlineThere(page.frame);
       window.__navLock = false;
       try { page.frame.focus(); } catch {} // keyboard scrolling works straight away
-      await flight.leave(0.45);
+      await flight.leave(0.25);
       // (It builds the rest of its demos now: that would have held the way there up.)
       page.frame.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
       return;
     }
-    if (flight.flown) gsap.set(page.heading, { clearProps: 'opacity,visibility' });
     page.el.classList.remove('is-landing');
     await flight.leave();
     glowIn(page);
@@ -411,14 +396,12 @@ function openProject(href, { push = true, link = null } = {}) {
     const parts = partsOf(doc);
     page.main.replaceWith(parts.main);
     page.main = parts.main;
-    page.heading = parts.main.querySelector('.pd-type-h1');
     page.hero.after(parts.hero); // (over the known banner once its own pictures are in)
     parts.hero.classList.add('is-behind');
     const known = page.hero;
     page.hero = parts.hero;
     bannerIn(parts.hero).then(() => { parts.hero.classList.remove('is-behind'); known.remove(); });
-    arrive(page, true);
-    gsap.set(page.heading, { clearProps: 'opacity,visibility' });
+    arrive(page);
     finish(page, doc, path, project);
   });
 }
@@ -436,25 +419,27 @@ function closeToHome() {
       if (top < was || top + r.height > was + window.innerHeight) y = Math.max(0, Math.min(most, top - (window.innerHeight - r.height) / 2));
       place = top - y - r.top;
     }
-    const heading = page.heading, seen = heading && heading.getBoundingClientRect().top > 0 && heading.getBoundingClientRect().bottom < window.innerHeight;
-    const flight = createFlight({ link, hero: page.hero, heading: seen ? heading : null, key: openKey, place });
-    if (page.frame) flight.ctx.demo = () => demoBox(page.frame);
-    await flight.ready();
-    await flight.go(-1, {
-      covered() {
-        removePage(shown);
-        shown = null;
-        document.body.classList.remove('standalone-open');
-        document.title = HOME_TITLE;
-        setOverlayOpen(false);
-        homeScroll = y;
-        unlockHome(y);
-        // (The cards' reveals follow the scroll a little behind it: here they are where the page is.)
-        ScrollTrigger.update();
-        for (const t of ScrollTrigger.getAll()) { const behind = t.getTween?.(); if (behind && typeof behind.progress === 'function') behind.progress(1); }
-      },
-    });
-    await flight.leave(0);
+    const home = () => {
+      document.body.classList.remove('standalone-open');
+      document.title = HOME_TITLE;
+      setOverlayOpen(false);
+      homeScroll = y;
+      unlockHome(y);
+      // (The cards' reveals follow the scroll a little behind it: here they are where the page is.)
+      ScrollTrigger.update();
+      for (const t of ScrollTrigger.getAll()) { const behind = t.getTween?.(); if (behind && typeof behind.progress === 'function') behind.progress(1); }
+    };
+    shown = null;
+    if (link && bannerInSight(page)) {
+      const flight = createFlight({ link, hero: page.hero, key: openKey, back: true, place });
+      if (page.frame) flight.headline(page.frame.contentDocument, { still: true, scrolled: page.frame.contentWindow.scrollY });
+      await flight.ready();
+      await flight.go({ covered() { removePage(page); home(); } });
+      await flight.leave(0);
+    } else {
+      // Scrolled down, there is no banner on the screen to go back with: the page dips into the dark, and its card comes out of it.
+      await dip(() => { removePage(page); home(); });
+    }
     window.__navLock = false;
     window.__cursorApi?.ensureVisible?.();
     openKey = null;
