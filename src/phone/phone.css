@@ -45,11 +45,6 @@ html.is-film .enterprise-right .body-default .text-reveal-word { transition: non
     html.is-phone .content-section[data-section="2"] { --cover-top: clamp(44px, 30.6svh - 35vw, 112px); }
 }
 
-/* The loading screen's logo on its way to the page's (logoWay.js): above that screen, and part of the page, as its place is. */
-.logo-way { position: absolute; z-index: 10001; transform-origin: 0 0; pointer-events: none; will-change: transform; }
-.logo-way .loading-overlay__logo { width: 100%; height: 100%; }
-.loading-overlay__logo.is-drawn g path { animation: none !important; stroke-dasharray: none; }
-
 /* The nav is always there, smaller on the way down the page (navSize.js). Its box and its bar's end short of the screen's edge: at the
    edge, Safari would take its colour for its own toolbar's. */
 html.is-phone .bottom-bar {
