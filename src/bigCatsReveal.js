@@ -27,9 +27,10 @@ function initBigCatsReveal() {
         const wrapper = document.createElement('div');
         wrapper.className = 'big-cat-reveal-wrapper';
 
-        // Insert wrapper before image and move image inside
-        img.parentNode.insertBefore(wrapper, img);
-        wrapper.appendChild(img);
+        // Insert wrapper before image (with its <picture>, if it has one) and move it inside
+        const whole = img.closest('picture') || img;
+        whole.parentNode.insertBefore(wrapper, whole);
+        wrapper.appendChild(whole);
 
         // Initial states: hide via vertical clip-path and slight scale
         gsap.set(wrapper, { autoAlpha: 1 });
@@ -45,7 +46,7 @@ function initBigCatsReveal() {
         const when = inRow === 2 || FILMED ? { trigger: first, start: 'top 85%', end: 'top 35%', scrub: 0.8 }
             : i < 4 ? { trigger: '.big-cats-grid', start: 'top 75%', end: 'top 15%', scrub: 1 }
             : { trigger: '.big-cats-grid', start: 'top 45%', end: 'top -25%', scrub: 0.8 };
-        uncover(img, { ...when, scale: 1.12, stagger: 0.08 * at });
+        uncover(img.closest('picture') || img, { ...when, scale: 1.12, stagger: 0.08 * at });
     });
 
     // Ensure ScrollTrigger calculates after DOM mutations

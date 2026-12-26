@@ -9,9 +9,9 @@ import fs from 'node:fs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(path.join(root, 'case-studies/nexus/package.json'))('playwright');
 const from = path.join(root, 'src/assets'), to = path.join(root, 'src/assets/phone');
+// (song-lyrics-image and remote-touch-image, which have grain, come from tools/banners/make.mjs.)
 const LIST = [ // file, the size it is made (width or height), quality
   ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => [`big-cat-${n}.jpg`, { w: 660 }, 0.8]),
-  ['song-lyrics-image.jpg', { h: 900 }, 0.8], ['remote-touch-image.jpg', { h: 1050 }, 0.82],
   ['nexus-card-demo.jpg', { w: 1800 }, 0.86],
   ['axis-mobile-image.svg', { w: 1640 }, 0.9], ['enterprise-mobile-image.svg', { w: 1800 }, 0.9],
 ];

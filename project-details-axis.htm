@@ -68,8 +68,8 @@
             <p class="pd-type-body">
                 A hedge fund app can be a high density trading platform. It can also be a low density leave management app. And everything in between. How do you even design for that?
             </p>
-            <img class="pd-project-image pd-project-image--full-width pd-project-image--axis-density pd-project-image--axis-density-desktop" src="src/assets/axis-project-image-1.svg" alt="Axis design system densities" width="1188" height="473" loading="lazy" decoding="async" />
-            <img class="pd-project-image pd-project-image--full-width pd-project-image--axis-density pd-project-image--axis-density-mobile" src="src/assets/axis-project-image-1-mobile.svg" alt="Axis design system densities" width="571" height="977" loading="lazy" decoding="async" />
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-1.avif" /><img class="pd-project-image pd-project-image--full-width pd-project-image--axis-density pd-project-image--axis-density-desktop" src="src/assets/axis-project-image-1.webp" alt="Axis design system densities" width="1188" height="473" loading="lazy" decoding="async" /></picture>
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-1-mobile.avif" /><img class="pd-project-image pd-project-image--full-width pd-project-image--axis-density pd-project-image--axis-density-mobile" src="src/assets/axis-project-image-1-mobile.webp" alt="Axis design system densities" width="571" height="977" loading="lazy" decoding="async" /></picture>
             <h2 class="pd-type-h2">“I want to see more rows!”</h2>
             <p class="pd-type-body">
                 Visual density for a page, i.e. the amount of information it shows without scroll, can be controlled in two ways- having a density setting at the page level, or a size setting at the component level. We answer the question with a question; would I ever want small and large buttons on the same page? Not implausible.
@@ -77,14 +77,14 @@
             <p class="pd-type-body">
                 Tokenizing spacers for page densities is important. Having sizes for components like buttons and inputs is equally important. The same trading dashboard can have a big button for sending orders while a smaller button deletes items.
             </p>
-            <img class="pd-project-image" src="src/assets/axis-project-image-2.svg" alt="Axis project buttons" width="708" height="294" loading="lazy" decoding="async" />
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-2.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-2.webp" alt="Axis project buttons" width="708" height="294" loading="lazy" decoding="async" /></picture>
             <p class="pd-type-body">
                 To help decide what the sizes could be, we see how things will be used together. Say a chip is in an input (like Autocomplete), and the input is in a data grid cell. Primary research tells us users love seeing many cells without scrolling; meaning we can simply define how big the cell is and everything comes together.
             </p>
             <blockquote class="pd-type-quote">
                 If the grid cell’s height is 30px, the input becomes 26px (26 - 4; leaving 1px on top and bottom for the cell’s border, and another 1px white space), and the chip becomes 22px (26 - 4). The buttons have to be the same as inputs (since they can be next to each other in forms). Add/subtract 4 to 8px to get large and small sizes.
             </blockquote>
-            <img class="pd-project-image" src="src/assets/axis-project-image-3.svg" alt="Axis project buttons" width="708" height="352" loading="lazy" decoding="async" />
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-3.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-3.webp" alt="Axis project buttons" width="708" height="352" loading="lazy" decoding="async" /></picture>
             <p class="pd-type-body">
                 Once the basics are set, we move to the building blocks of the design system- the components themselves.
             </p>
@@ -98,7 +98,7 @@
                 <br><br>
                 Here’s an interesting one - if I search for an item and select its parent’s checkbox, would all the children within that parent be selected, even the ones that weren’t in search results? If not, will my click give the checkbox an indeterminate state?
             </blockquote>
-            <img class="pd-project-image" src="src/assets/axis-project-image-4.svg" alt="Axis project buttons" width="708" height="388" loading="lazy" decoding="async" />
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-4.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-4.webp" alt="Axis project buttons" width="708" height="388" loading="lazy" decoding="async" /></picture>
 
             <p class="pd-type-body">
                 Secondary research helps us understand how other libraries (like MUI and Ant Design) solve similar probolems. We evaluate the variants (eg. button styles can be filled, outlined and more) and the sizes we'd need. Props are defined while evaluating what all application teams can customize, for corner cases even props can’t cover.
@@ -117,7 +117,7 @@
             <blockquote class="pd-type-quote">
                 Generating palettes algorithmically can be a challenge, simply because different hues behave differently. The best way I found was to take the HSL code, increment Lightness by 5-10 to get different shades, and tweak the saturation and lightness further to ensure the colors remain recognizable across the Hue spectrum.
             </blockquote>
-            <img class="pd-project-image" src="src/assets/axis-project-image-5.svg" alt="Axis project buttons" width="708" height="379" loading="lazy" decoding="async" />
+            <picture><source type="image/avif" srcset="src/assets/axis-project-image-5.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-5.webp" alt="Axis project buttons" width="708" height="379" loading="lazy" decoding="async" /></picture>
             <p class="pd-type-body">
                 Products can have different branding by customizing the primary palette, while keeping functional palettes like error, warning and success consistent.
             </p>

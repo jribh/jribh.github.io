@@ -973,20 +973,20 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
 }
 
 /* While the head is on its way it has the line to itself: these are 1.7 MB (fetchPictures in main.js). */
-html.head-first .work-card-background, html.head-first .wc-noise { background: none !important; }
+html.head-first .work-card-background, html.head-first .work-card-background::after, html.head-first .wc-noise { background: none !important; }
 /* (So do two of the fonts, 240 kB, that nothing shows before the page opens.) */
 html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
 
 #work-card-tata-neu .work-card-background {
-    background: url('./assets/tata_neu_image.jpg') center / cover no-repeat;
+    background: url('./assets/tata_neu_image.webp') center / cover no-repeat;
 }
 
 #work-card-song-lyrics .work-card-background {
-    background: url('./assets/song-lyrics-image.jpg') center / cover no-repeat;
+    background: url('./assets/song-lyrics-image.webp') center / cover no-repeat;
 }
 
 #work-card-remote-touch .work-card-background {
-    background: url('./assets/remote-touch-image.jpg') center / cover no-repeat;
+    background: url('./assets/remote-touch-image.webp') center / cover no-repeat;
 }
 
 #work-card-guardian .work-card-background {
@@ -2266,17 +2266,35 @@ body.standalone-open .custom-cursor {
     position: relative;
     background: linear-gradient(90deg, var(--until, #111, #111)); /* the banner's own colours, until it is in */
 }
-.project-details-hero picture { display: contents; }
+picture { display: contents; } /* (only a choice of files: its picture is laid out as if it stood alone) */
+picture > source { display: none; } /* (or it is an item of its own in a row, with a gap) */
+.big-cats-grid picture { display: block; width: 100%; height: 100%; } /* (it is what the reveal moves) */
 
-/* The photo banners' grain: noise at an even strength, one tile for all (tools/banners/make.mjs). In the files it was nine tenths of
-   their weight. (Over grey as light as itself on average, so nothing changes shade as the tile comes in.) */
-.project-details-hero--grain::after {
+/* The photo banners' and three photo cards' grain: noise at an even strength, one tile for all (tools/banners/make.mjs). In the files it
+   was most of their weight. (Over grey as light as itself on average, so nothing changes shade as the tile comes in.) */
+:is(#work-card-tata-neu, #work-card-song-lyrics, #work-card-remote-touch) .work-card-background::after,
+:is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner::after { --grain: 0.08; border-radius: inherit; }
+:is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner { position: relative; }
+.project-details-hero--grain::after,
+:is(#work-card-tata-neu, #work-card-song-lyrics, #work-card-remote-touch) .work-card-background::after,
+:is(#work-card-song-lyrics, #work-card-remote-touch) .work-card-mobile-banner::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: 2;
     background: rgb(186 186 186) url('./assets/banner-grain.webp') 0 0 / 88px;
     opacity: var(--grain, 0.1);
+    pointer-events: none;
+}
+
+/* The enterprise banner's grain is the cards' (.wc-noise). */
+.project-details-hero--enterprise::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: url('./assets/card-grain.webp') 0 0 / max(22.85vw, 14em) auto repeat;
+    opacity: 0.19;
     pointer-events: none;
 }
 
@@ -2586,6 +2604,7 @@ body.standalone-open .custom-cursor {
 
 .pd-project-images-flex .pd-project-image {
     flex: 1;
+    min-width: 372px; /* (its width as drawn: the pictures are twice that) */
     margin: 0;
 }
 
@@ -2830,6 +2849,7 @@ body.standalone-open .custom-cursor {
         padding: 0 6em;
         box-sizing: border-box;
     }
+    .pd-project-images-flex .pd-project-image { min-width: 0; }
 }
 
 /* 1024px and below */
@@ -3502,7 +3522,7 @@ body.standalone-open .custom-cursor {
     }
 
     #work-card-song-lyrics .work-card-mobile-banner {
-        background-image: url('./assets/song-lyrics-image.jpg');
+        background-image: url('./assets/song-lyrics-image.webp');
         background-size: cover;
         background-repeat: no-repeat;
         background-position: center;
@@ -3513,7 +3533,7 @@ body.standalone-open .custom-cursor {
     }
 
     #work-card-remote-touch .work-card-mobile-banner {
-        background-image: url('./assets/remote-touch-image.jpg');
+        background-image: url('./assets/remote-touch-image.webp');
         background-size: cover;
         background-repeat: no-repeat;
         background-position: center;
@@ -5126,3 +5146,13 @@ html.theme-anim #dark-overlay {
 .uncover > * { transition: none; } /* (held still against its box at every step) */
 .work-cards .uncover { height: auto; }
 .big-cat-reveal-wrapper { overflow: hidden; }
+
+/* The same pictures at half the weight, for browsers that can say which they take. (In a rule of their own: within the others the build
+   keeps only the last background, and browsers without image-set(type()) would be left with none.) */
+@supports (background-image: image-set(url('x.avif') type('image/avif'))) {
+    #work-card-guardian .work-card-background { background-image: image-set(url('./assets/guardian-image.avif') type('image/avif'), url('./assets/guardian-image.jpg') type('image/jpeg')); }
+    @media (width <= 768px) {
+        #work-card-tata-neu .work-card-mobile-banner { background-image: image-set(url('./assets/tata_neu_image_mobile.avif') type('image/avif'), url('./assets/tata_neu_image_mobile.png') type('image/png')); }
+        #work-card-guardian .work-card-mobile-banner { background-image: image-set(url('./assets/guardian-image-mobile.avif') type('image/avif'), url('./assets/guardian-image-mobile.jpg') type('image/jpeg')); }
+    }
+}

@@ -10,6 +10,7 @@ import cat7 from '../assets/phone/big-cat-7.webp';
 import cat8 from '../assets/phone/big-cat-8.webp';
 
 // (Before the browser has asked for the page's own: they are loading="lazy", and far down.)
+for (const i of document.querySelectorAll('.work-card-nexus-demo, .work-card-nexus-mobile-demo, .big-cat-image')) i.parentElement.querySelectorAll(':scope > source').forEach((other) => other.remove());
 document.querySelectorAll('.work-card-nexus-demo').forEach((i) => i.removeAttribute('src')); // (the wide layout's; hidden here)
 document.querySelectorAll('.work-card-nexus-mobile-demo').forEach((i) => { i.src = nexus; });
 document.querySelectorAll('.big-cat-image').forEach((i, n) => { i.src = [cat1, cat2, cat3, cat4, cat5, cat6, cat7, cat8][n]; });
