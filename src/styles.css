@@ -2225,7 +2225,9 @@ body.standalone-open .custom-cursor {
     display: none;
 }
 
-/* Style scrollbar for project overlay (match home page scrollbar) */
+/* Style scrollbar for project overlay (match home page scrollbar). Only with a mouse: Safari on iPhones (27) takes its width off the page's as
+   the banner is first laid out, and left that 22px short of the screen's side. */
+@media (hover: hover), (pointer: fine) {
 .project-overlay::-webkit-scrollbar {
     width: var(--scrollbar-track-width);
 }
@@ -2252,6 +2254,7 @@ body.standalone-open .custom-cursor {
 .project-overlay::-webkit-scrollbar-thumb:active {
     background: var(--scrollbar-thumb-active-bg);
     background-clip: padding-box;
+}
 }
 
 :is(.project-details-hero, .pj-next) { --hero-h: clamp(24em, 30vw, 42em); }

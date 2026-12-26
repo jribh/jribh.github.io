@@ -568,6 +568,7 @@ html[data-motion="reduced"] [data-rv] { animation: none !important; }
 
 /* Page scrollbar (portfolio addition): the same slim, inset thumb as the rest of the site, in the article's ink. */
 html { background: #ECE6DB; scrollbar-width: thin; scrollbar-color: rgba(42, 38, 34, .4) #ECE6DB; }
+@media (hover: hover), (pointer: fine) { /* (not on phones: src/styles.css, .project-overlay) */
 @supports selector(::-webkit-scrollbar) { html { scrollbar-width: auto; scrollbar-color: auto; } }
 html::-webkit-scrollbar { width: calc(8px + 2 * .5em); }
 html::-webkit-scrollbar-track { background: #ECE6DB; }
@@ -577,6 +578,7 @@ html::-webkit-scrollbar-thumb {
 }
 html::-webkit-scrollbar-thumb:hover { background: rgba(42, 38, 34, .55); background-clip: padding-box; }
 html::-webkit-scrollbar-thumb:active { background: rgba(216, 19, 42, .7); background-clip: padding-box; }
+}
 /* Phones: the side boxes are too narrow for their labels, so in a tall box the label turns 90°;
    once Filters docks as a wide strip its label lies flat again, centred in the strip. */
 @media (max-width: 768px) {
