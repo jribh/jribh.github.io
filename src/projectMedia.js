@@ -14,7 +14,7 @@ export function fadeAsTheyCome(root) {
   root.querySelectorAll('.project-details-hero img, .pd-project-image').forEach((img) => {
     if (there(img)) return;
     img.classList.add('is-coming');
-    arrived(img).then(() => img.classList.remove('is-coming'));
+    arrived(img).then(() => { img.classList.remove('is-coming'); img.classList.add('has-come'); });
   });
 }
 

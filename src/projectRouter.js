@@ -3,11 +3,16 @@
 //
 // - Project pages (project-details-*.htm) are fetched and their content is placed in the overlay.
 // - The Nexus case study has its own scripts and page scroll, so it runs in a full-screen frame in the overlay.
-// - Every move is one pass of the blinds (pageTransition.js). While they close, the page being left can't
-//   scroll; once they start opening, the destination can.
-import { runPageTransition } from './pageTransition.js';
+// - A card opens into its project's banner, and the banner closes into its card again (flight.js). The page is laid out underneath
+//   meanwhile; what of it isn't there yet shows as shapes (projectSkeleton.js), so nothing ever waits for the network to start.
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
+import { watchPresses } from './cardPress.js';
+import { createFlight } from './flight.js';
+import { skeletonPage } from './projectSkeleton.js';
+import { nextBanner } from './projectNext.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
-import { setRailContext, scrollerContext, projectItems } from './sideRail.js';
+import { setRailContext, scrollerContext, projectItems, docOffsetTop } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
 import { FILMED } from './layout.js';
@@ -21,11 +26,14 @@ const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevic
 let homeScroll = null;
 let homeUrl = null;
 let openKey = null; // the project in the overlay
+let cameBy = null;  // the one it was opened with from the home page
 // Set while "All projects" steps history back itself: that popstate is bookkeeping, not a move.
 let ownBack = false;
 let ownBackTimer = 0;
 
-let overlayWheel = null; // the overlay's smooth wheel scrolling (scrollFeel.js)
+/** The page shown: { el (the overlay), wheel (its smooth scrolling), hero, main, frame }. */
+let shown = null;
+const after = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let navQueue = Promise.resolve();
 function exclusive(task) {
@@ -46,24 +54,34 @@ function isOverlayOpen() {
   return !!window.__projectOverlayOpen;
 }
 
-function ensureOverlay() {
-  let overlay = document.getElementById('project-overlay');
-  if (overlay) return overlay;
-  overlay = document.createElement('div');
-  overlay.id = 'project-overlay';
-  overlay.className = 'project-overlay';
-  overlay.setAttribute('role', 'dialog');
-  overlay.setAttribute('aria-modal', 'true');
-  document.body.appendChild(overlay);
+/** A page to be, laid out under whatever shows and not seen (.is-waiting). */
+function newPage() {
+  const el = document.createElement('div');
+  el.className = 'project-overlay is-waiting is-arriving';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  document.body.appendChild(el);
   // Project pages glide under the wheel like the home page does (the Nexus frame has its own).
-  overlayWheel = smoothWheel(overlay);
-  return overlay;
+  return { el, wheel: smoothWheel(el), hero: null, main: null, frame: null };
+}
+function removePage(page) {
+  if (!page) return;
+  page.wheel.destroy();
+  page.el.remove();
+}
+/** It takes the place of what shows (behind the stage). */
+function showPage(page) {
+  if (shown !== page) removePage(shown);
+  shown = page;
+  page.el.id = 'project-overlay';
+  page.el.classList.remove('is-waiting');
+  document.body.classList.toggle('standalone-open', !!page.frame);
 }
 
 function setOverlayOpen(open) {
   window.__projectOverlayOpen = open;
   document.body.classList.toggle('project-overlay-open', open);
-  window.dispatchEvent(new CustomEvent('portfolio:project-overlay', { detail: { open } })); // sceneTheme.js
+  window.dispatchEvent(new CustomEvent('portfolio:project-overlay', { detail: { open } })); // sceneTheme.js, fetchPictures.js
 }
 
 // ---------- Home scroll ----------
@@ -104,7 +122,7 @@ async function fetchDoc(path, options) {
 }
 
 // A project's first screen (its page, and its banner) is fetched as its card comes near, one after the other and behind whatever else
-// is loading; at the latest as soon as the cursor is on its link (or a finger, or the keyboard's focus). So the blinds rarely wait.
+// is loading; at the latest as soon as the cursor is on its link (or a finger, or the keyboard's focus). So the skeletons are rarely seen.
 const AHEAD_MS = 600000; // older than this, it is fetched again
 const ahead = new Map();
 
@@ -130,6 +148,7 @@ function fetchAhead(href, priority = 'high') {
   if (had && performance.now() - had.at < AHEAD_MS) return had.all;
   const base = new URL(path, window.location.href);
   const entry = { at: performance.now(), pictures: [] }; // (the pictures are held on to: the browser may let go of them otherwise)
+  entry.here = false; // (all of it)
   entry.doc = fetchDoc(path, { priority, ...(standalone && { cache: 'default' }) }); // the case study's frame takes it from the cache
   entry.all = entry.doc.then((d) => {
     if (!standalone) {
@@ -147,7 +166,7 @@ function fetchAhead(href, priority = 'high') {
       .map((n) => new URL(n.getAttribute('src') || n.getAttribute('href'), base))
       .filter((url) => url.origin === window.location.origin)
       .map((url) => fetch(url, { priority }).then((res) => res.blob())));
-  }).catch(() => { ahead.delete(path); });
+  }).then(() => { entry.here = true; }, () => { ahead.delete(path); });
   ahead.set(path, entry);
   return entry.all;
 }
@@ -169,52 +188,67 @@ function fetchAsTheyComeNear() {
   document.querySelectorAll('a.work-card-link').forEach((a) => near.observe(a));
 }
 
-function showProjectDoc(doc, path, project) {
-  const overlay = ensureOverlay();
-  overlay.textContent = '';
-  document.body.classList.remove('standalone-open');
+/** Puts a project's page into the overlay: the page itself, or its skeleton until that is there. */
+function fill(page, { hero, main }) {
+  page.hero = hero;
+  page.main = main;
+  page.heading = main.querySelector('.pd-type-h1');
+  page.el.replaceChildren(...[hero, main].filter(Boolean));
+  page.el.scrollTop = 0;
+}
+const partsOf = (doc) => ({ hero: document.importNode(doc.querySelector('.project-details-hero'), true), main: document.importNode(doc.querySelector('.project-details-content'), true) });
 
-  const hero = doc.querySelector('.project-details-hero');
-  const main = doc.querySelector('.project-details-content');
+/** Once the page itself is in the overlay: its strips, its pictures in order, and the next project at its end. */
+function finish(page, doc, path, project) {
   const title = doc.querySelector('title')?.textContent?.trim();
   if (title) document.title = title;
-
-  const insertedHero = hero ? document.importNode(hero, true) : null;
-  const insertedMain = main ? document.importNode(main, true) : null;
-  if (insertedHero) overlay.appendChild(insertedHero);
-  if (insertedMain) overlay.appendChild(insertedMain);
-
-  window.__refreshCursorTargets?.(overlay);
-  overlay.dataset.href = path;
-  overlayWheel?.reset();
-  overlay.scrollTop = 0;
-
-  // The banner first (the blinds wait for it), then the pictures further down, then the next project's first screen.
-  fadeAsTheyCome(overlay);
-  const ready = insertedHero ? bannerIn(insertedHero) : Promise.resolve();
-  ready.then(() => loadInOrder(overlay)).then(() => {
-    const next = insertedMain?.isConnected && insertedMain.querySelector('.pj-nav__link--next');
-    if (next) fetchAhead(next.getAttribute('href'), 'low');
-  });
-
-  setRailContext(scrollerContext(overlay, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(overlay)), { delay: 250 });
-  return { hero: insertedHero, main: insertedMain, ready };
+  page.el.dataset.href = path;
+  fadeAsTheyCome(page.el);
+  const next = page.main.querySelector('.pj-nav__link--next'), href = next?.getAttribute('href');
+  bannerIn(page.hero).then(() => loadInOrder(page.main)).then(() => next && fetchAhead(href, 'low')).then(async () => {
+    const early = next && page.el.isConnected && ahead.get(resolvePath(href)), banner = early && nextBanner(await early.doc, projectFor(href)?.key, href);
+    if (!banner) return;
+    next.remove();
+    page.el.appendChild(banner);
+    page.el.classList.add('has-next');
+    window.__refreshCursorTargets?.(banner);
+  }).catch(() => {});
+  window.__refreshCursorTargets?.(page.el);
+  setRailContext(scrollerContext(page.el, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(page.el)), { delay: 250 });
 }
 
-/** Loads the case study in a hidden frame inside the overlay; resolves when its first screen is ready to show, which it says itself
- *  (portfolio.ts): its load event comes only after every font of the article. */
-function loadFrame(path, tell) {
-  const overlay = ensureOverlay();
+/** The page's text comes in under its banner, one part just behind the other. flown: its heading is there already (flight.js). */
+function arrive(page, flown) {
+  const { el, main } = page, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const back = main.querySelectorAll('.pd-back-button, .project-details-gradient');
+  // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be moved whole.)
+  const parts = [], gather = (e) => {
+    if ([...back].includes(e) || (flown && e === page.heading)) return;
+    const r = e.getBoundingClientRect();
+    if (r.top > window.innerHeight || r.height === 0) return;
+    if (r.height > 0.7 * window.innerHeight && e.children.length) [...e.children].forEach(gather); else parts.push(e);
+  };
+  [...main.children].forEach(gather);
+  if (flown) gsap.set(page.heading, { autoAlpha: 0 }); // (until the words that flew are taken away)
+  gsap.fromTo(back, { autoAlpha: 0 }, { autoAlpha: 1, duration: still ? 0.01 : 0.7, ease: 'power1.out', clearProps: 'opacity,visibility' });
+  gsap.fromTo(parts, { autoAlpha: 0, y: still ? 0 : 30 }, { autoAlpha: 1, y: 0, duration: still ? 0.01 : 0.95, ease: 'expo.out', stagger: 0.07, clearProps: 'opacity,visibility,transform' });
+  el.classList.remove('is-arriving');
+}
+
+
+/** Loads the case study into its page's frame; resolves when its first screen is ready to show, which it says itself (portfolio.ts): its
+ *  load event comes only after every font of the article. False if what came isn't the case study. */
+function loadFrame(path, page) {
   const frame = document.createElement('iframe');
   frame.className = 'project-overlay-frame';
   frame.title = 'Case study';
-  frame.style.visibility = 'hidden';
+  page.frame = frame;
   return new Promise((resolve) => {
     let done = false;
-    const finish = () => { if (!done) { done = true; clearTimeout(timer); window.removeEventListener('message', heard); resolve(frame); } };
-    const heard = (e) => { if (e.source === frame.contentWindow && e.data?.type === 'portfolio:ready') { tell(1); requestAnimationFrame(finish); } };
+    const say = (ok) => { if (done) return; done = true; clearTimeout(timer); window.removeEventListener('message', heard); resolve(ok); };
+    const heard = (e) => { if (e.source === frame.contentWindow && e.data?.type === 'portfolio:ready') requestAnimationFrame(() => say(true)); };
     window.addEventListener('message', heard);
-    const timer = setTimeout(finish, 8000);
+    const timer = setTimeout(() => say(true), 12000);
     frame.addEventListener('load', async () => {
       let doc = null;
       try { doc = frame.contentDocument; } catch {}
@@ -222,37 +256,68 @@ function loadFrame(path, tell) {
       // server started before .proxyrc.js existed returns for /nexus/), don't show it in the frame.
       if (doc && !doc.querySelector('#app')) {
         console.error(`Project router: ${path} did not return the case study. Is it built? (npm --prefix case-studies/nexus run build)`);
-        frame.remove();
-        done = true;
-        clearTimeout(timer);
-        window.removeEventListener('message', heard);
-        resolve({ failed: true });
+        say(false);
         return;
       }
       try { await doc.fonts.ready; } catch {}
-      requestAnimationFrame(() => requestAnimationFrame(finish));
+      requestAnimationFrame(() => requestAnimationFrame(() => say(true)));
     }, { once: true });
     frame.src = path;
-    overlay.appendChild(frame);
+    page.el.appendChild(frame);
   });
 }
 
-function showFrame(frame, path) {
-  const overlay = ensureOverlay();
-  [...overlay.children].forEach((n) => { if (n !== frame) n.remove(); });
-  document.body.classList.add('standalone-open');
-  overlay.dataset.href = path;
-  overlay.scrollTop = 0;
-  try { if (frame.contentDocument?.title) document.title = frame.contentDocument.title; } catch {}
-  frame.style.visibility = '';
-  try { frame.focus(); } catch {} // keyboard scrolling works straight away
-  setRailContext(null); // the case study draws its own strips
-  return { frame };
+/** The case study, loaded ahead while the cursor rests on its card: starting it takes the page a tenth of a second or two, which would
+ *  hold up the way there. (Without a cursor it is loaded once that is over: the red and the picture of its demo stand there meanwhile.) */
+let warm = null;
+function warmUp(path) {
+  if (warm || isOverlayOpen()) return;
+  const page = newPage();
+  warm = { path, page, ready: loadFrame(path, page) };
+  const mine = warm;
+  setTimeout(() => { if (warm === mine) coolDown(); }, 45000);
 }
+function coolDown() { if (warm) { removePage(warm.page); warm = null; } }
+
+/** Where the working demo stands in the article's first screen, on this one; null if it can't be told (or the article has moved on). */
+function demoBox(frame) {
+  try {
+    const demo = frame.contentDocument.querySelector('[data-demo="HeroDemo"]'), r = demo.getBoundingClientRect(), f = frame.getBoundingClientRect();
+    return r.width > 0 && frame.contentWindow.scrollY < 0.5 * window.innerHeight ? { x: f.left + r.left, y: f.top + r.top, w: r.width } : null;
+  } catch { return null; }
+}
+
+/** The picture that flew stays over the working demo until that is built, and goes along if the article is scrolled. */
+function coverDemo(frame, src) {
+  try {
+    const doc = frame.contentDocument, demo = doc.querySelector('[data-demo="HeroDemo"]');
+    if (!src || !demo || demo.dataset.built) return;
+    const i = doc.createElement('img');
+    i.alt = '';
+    i.src = src;
+    i.style.cssText = 'position:absolute;inset:0;z-index:5;width:100%;height:100%;object-fit:cover;object-position:top;pointer-events:none;transition:opacity .4s ease';
+    demo.after(i);
+    const built = new MutationObserver(() => { if (!demo.dataset.built) return; built.disconnect(); setTimeout(() => { i.style.opacity = 0; setTimeout(() => i.remove(), 450); }, 420); }); // (its own picture fades in meanwhile)
+    built.observe(demo, { attributes: true, attributeFilter: ['data-built'] });
+  } catch {}
+}
+
+/** The article's own first words come in as the red that carried the card clears. */
+function arriveInFrame(frame) {
+  try {
+    const parts = [...frame.contentDocument.querySelectorAll('.hero-inner > *:not(.hero-frame), .hero-title > span, .back-link, [data-back]')].filter((e) => !e.matches('.hero-title'));
+    gsap.fromTo(parts, { opacity: 0, y: 34 }, { opacity: 1, y: 0, duration: 1, ease: 'expo.out', stagger: 0.05, clearProps: 'opacity,transform' });
+  } catch {}
+}
+
+/** The home page's card of a project. */
+const cardOf = (key) => [...document.querySelectorAll('#content a.work-card-link')].find((a) => projectFor(a.getAttribute('href'))?.key === key) || null;
+const inSight = (e) => { const r = e.getBoundingClientRect(); return (Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0)) / Math.min(r.height, window.innerHeight); };
 
 // ---------- Moves ----------
 
-function openProject(href, { push = true } = {}) {
+/** link: what was clicked, if it shows the project's picture (a card, the next project's banner): it opens into the page. */
+function openProject(href, { push = true, link = null } = {}) {
   return exclusive(async () => {
     if (!href || !isSameOrigin(href)) return;
     const project = projectFor(href);
@@ -277,63 +342,120 @@ function openProject(href, { push = true } = {}) {
     // The cursor may be magnetically locked to something that's about to go.
     window.__cursorApi?.forceUnlock?.();
 
-    await runPageTransition({
-      color: project && project.color,
-      label: project && { kind: project.kind, name: project.name },
-      prepare: (tell) => (standalone ? loadFrame(path, tell) : fetchProjectDoc(path)),
-      swap: (payload) => {
-        if (payload && payload.failed) {
-          // The page that came back isn't the case study: stay where we were.
-          window.__navLock = false;
-          if (fromHome) {
-            unlockHome(homeScroll);
-            history.replaceState(history.state, '', homeUrl || './');
-          }
-          return null;
-        }
-        if (!payload) {
-          // Couldn't load it here: go there.
-          window.location.href = path;
-          return null;
-        }
+    if (standalone && warm && warm.path !== path) coolDown();
+    const page = (standalone && warm?.page) || newPage(), from = link?.isConnected && inSight(link) > 0.1 ? link : null;
+    const giveUp = () => { window.location.href = path; };
+    let doc = null, coming = null, frameReady = null;
+    // (Nexus: started on the way there, it would hold that up for a moment, so that waits; but not if its files are still to come.)
+    if (standalone) { if (warm?.path === path) frameReady = warm.ready; else if (!ahead.get(path)?.here) frameReady = loadFrame(path, page); } else {
+      coming = fetchProjectDoc(path).catch(() => null);
+      doc = await Promise.race([coming, after(50)]);
+      if (doc && !doc.querySelector('.project-details-hero')) doc = null;
+      fill(page, doc ? partsOf(doc) : skeletonPage(project?.key, from));
+    }
+
+    const flight = createFlight({ link: from, hero: page.hero, heading: page.heading, key: project?.key });
+    let framed = false;
+    if (standalone) flight.ctx.demo = () => (framed ? demoBox(page.frame) : null);
+    frameReady?.then((ok) => { framed = ok; });
+    await flight.ready();
+    await flight.go(1, {
+      covered() {
         if (fromHome) window.__music?.pauseForProject();
         openKey = project ? project.key : null;
+        if (fromHome) cameBy = openKey;
+        showPage(page);
         setOverlayOpen(true);
+        setRailContext(null);
+      },
+      landing() {
+        if (standalone) return;
+        page.el.classList.add('is-landing'); // (its banner is still on the stage)
+        arrive(page, flight.flown);
         window.__navLock = false;
-        return standalone ? showFrame(payload, path) : showProjectDoc(payload, path, project);
       },
     });
-    // (It builds the rest of its demos now: that would have held the blinds up.)
-    if (standalone) document.querySelector('.project-overlay-frame')?.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
+
+    if (standalone) {
+      warm = null;
+      if (!frameReady) { frameReady = loadFrame(path, page); frameReady.then((ok) => { framed = ok; }); }
+      const ok = await Promise.race([frameReady, after(450)]);
+      if (ok === undefined) flight.wait();
+      if (!(await frameReady)) { giveUp(); return; }
+      await flight.settle?.();
+      try { if (page.frame.contentDocument?.title) document.title = page.frame.contentDocument.title; } catch {}
+      page.el.dataset.href = path;
+      page.el.classList.remove('is-arriving'); // (the frame shows)
+      flight.letThrough(page.frame.contentWindow);
+      coverDemo(page.frame, flight.ctx.shot?.src);
+      arriveInFrame(page.frame);
+      window.__navLock = false;
+      try { page.frame.focus(); } catch {} // keyboard scrolling works straight away
+      await flight.leave(0.45);
+      // (It builds the rest of its demos now: that would have held the way there up.)
+      page.frame.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
+      return;
+    }
+    if (flight.flown) gsap.set(page.heading, { clearProps: 'opacity,visibility' });
+    page.el.classList.remove('is-landing');
+    await flight.leave();
+    if (doc) { finish(page, doc, path, project); return; }
+    // Its skeleton shows: the page itself, as soon as it is there.
+    doc = await coming;
+    if (!doc || !doc.querySelector('.project-details-hero')) { giveUp(); return; }
+    if (shown !== page) return;
+    const parts = partsOf(doc);
+    page.main.replaceWith(parts.main);
+    page.main = parts.main;
+    page.heading = parts.main.querySelector('.pd-type-h1');
+    page.hero.after(parts.hero); // (over the known banner once its own pictures are in)
+    parts.hero.classList.add('is-behind');
+    const known = page.hero;
+    page.hero = parts.hero;
+    bannerIn(parts.hero).then(() => { parts.hero.classList.remove('is-behind'); known.remove(); });
+    arrive(page, true);
+    gsap.set(page.heading, { clearProps: 'opacity,visibility' });
+    finish(page, doc, path, project);
   });
 }
 
 function closeToHome() {
   return exclusive(async () => {
-    if (!isOverlayOpen()) return;
+    if (!isOverlayOpen() || !shown) return;
     window.__navLock = true;
     window.__cursorApi?.forceUnlock?.();
-    // Leaving in the colour we came in with.
-    const leaving = PROJECTS.find((p) => p.key === openKey);
-    await runPageTransition({
-      color: leaving && leaving.color,
-      prepare: () => null,
-      swap: () => {
-        // Remove it, not just empty it: iOS 26 Safari colours the status bar area from the topmost fixed
-        // element at the top edge, and a leftover invisible overlay let the page show through there.
-        document.getElementById('project-overlay')?.remove();
+    // Back into its card. After "Next project" that is another one than we came by, further along: the home page goes there meanwhile.
+    const page = shown, link = cardOf(openKey), was = getHomeScroll();
+    let y = was, place = 0;
+    if (link && openKey !== cameBy) {
+      const r = link.getBoundingClientRect(), top = docOffsetTop(link), ss = window.smoothScroll, most = ss && !ss.isTouchDevice && ss.maxScroll ? ss.maxScroll() : document.documentElement.scrollHeight - window.innerHeight;
+      if (top < was || top + r.height > was + window.innerHeight) y = Math.max(0, Math.min(most, top - (window.innerHeight - r.height) / 2));
+      place = top - y - r.top;
+    }
+    const heading = page.heading, seen = heading && heading.getBoundingClientRect().top > 0 && heading.getBoundingClientRect().bottom < window.innerHeight;
+    const flight = createFlight({ link, hero: page.hero, heading: seen ? heading : null, key: openKey, place });
+    if (page.frame) flight.ctx.demo = () => demoBox(page.frame);
+    await flight.ready();
+    await flight.go(-1, {
+      covered() {
+        removePage(shown);
+        shown = null;
         document.body.classList.remove('standalone-open');
         document.title = HOME_TITLE;
         setOverlayOpen(false);
-        unlockHome(typeof homeScroll === 'number' ? homeScroll : getHomeScroll());
-        window.__navLock = false;
-        window.__cursorApi?.ensureVisible?.();
-        openKey = null;
-        setRailContext(homeRailContext(), { delay: 250 });
-        window.__music?.resumeAfterProject();
-        return null;
+        homeScroll = y;
+        unlockHome(y);
+        // (The cards' reveals follow the scroll a little behind it: here they are where the page is.)
+        ScrollTrigger.update();
+        for (const t of ScrollTrigger.getAll()) { const behind = t.getTween?.(); if (behind && typeof behind.progress === 'function') behind.progress(1); }
       },
     });
+    await flight.leave(0);
+    window.__navLock = false;
+    window.__cursorApi?.ensureVisible?.();
+    openKey = null;
+    setRailContext(homeRailContext(), { delay: 150 });
+    window.__music?.resumeAfterProject();
   });
 }
 
@@ -395,6 +517,7 @@ function scrollHomeToProject(key) {
 
 function init() {
   homeUrl = window.location.href.replace(/#.*$/, '');
+  watchPresses();
 
   document.addEventListener('click', (e) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -414,7 +537,8 @@ function init() {
     if (!isSameOrigin(href) || !projectFor(href)) return;
     e.preventDefault();
     e.stopPropagation();
-    openProject(href, { push: !isOverlayOpen() }).catch((err) => {
+    if (window.__navLock) return; // (on the way already)
+    openProject(href, { push: !isOverlayOpen(), link: a.matches('.work-card-link, .pj-next') ? a : null }).catch((err) => {
       console.warn('Failed to open project:', err);
       window.location.href = href;
     });
@@ -431,7 +555,12 @@ function init() {
     document.addEventListener('pointerdown', (e) => { clearTimeout(tap); tap = setTimeout(() => onIntent(e), 80); }, { passive: true });
     for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => clearTimeout(tap), { passive: true });
     document.addEventListener('focusin', onIntent, { passive: true });
-  } else for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
+  } else {
+    for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
+    let resting = 0;
+    cardOf('nexus')?.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') resting = setTimeout(warmUp, 160, resolvePath(new URL(NEXUS_ENTRY, document.baseURI).href)); });
+    cardOf('nexus')?.addEventListener('pointerleave', () => clearTimeout(resting));
+  }
 
   // (After the home page's own files, and not while it opens.)
   const opened = new Promise((r) => { if (window.__startupDone) r(); else window.addEventListener('portfolio:startup-done', r, { once: true }); });
@@ -458,7 +587,7 @@ function init() {
     }
     if (state && state.__project && state.href) {
       if (typeof state.homeScroll === 'number' && !isOverlayOpen()) homeScroll = state.homeScroll;
-      openProject(state.href, { push: false });
+      openProject(state.href, { push: false, link: isOverlayOpen() ? null : cardOf(projectFor(state.href)?.key) });
       return;
     }
     closeToHome();

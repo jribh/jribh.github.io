@@ -137,7 +137,7 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
 
   // The page's class and the switch's glyph, when what is on screen changes. Project pages stay dark, so light mode's
   // class steps aside while one is open over the home page (its rail, cursor and buttons would otherwise take light
-  // mode's ink on the dark page). projectRouter.js toggles the overlay under the blinds, so the change doesn't show.
+  // mode's ink on the dark page). projectRouter.js toggles the overlay once the flight covers the screen, so the change doesn't show.
   let overlayOpen = false, onRed = false;
   const parts = PARTS.map((p) => ({ ...p, light: false }));
   function showPage() {

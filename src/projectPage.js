@@ -5,6 +5,7 @@ import { projectFor } from './projects.js';
 import './backButtonScroll.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
+import { nextBanner } from './projectNext.js';
 
 function init() {
   const main = document.querySelector('.project-details-content');
@@ -14,7 +15,18 @@ function init() {
   setRailContext(windowContext(label, projectItems(main)), { delay: 300 });
   const hero = document.querySelector('.project-details-hero');
   fadeAsTheyCome(document);
-  (hero ? bannerIn(hero) : Promise.resolve()).then(() => loadInOrder(document));
+  const link = main.querySelector('.pj-nav__link--next');
+  (hero ? bannerIn(hero) : Promise.resolve()).then(() => loadInOrder(document)).then(async () => {
+    // The next project's banner at the end, as over the home page (projectRouter.js). Without it, its plain link stays.
+    if (!link || navigator.connection?.saveData) return;
+    const href = link.getAttribute('href'), page = await fetch(href).then((r) => (r.ok ? r.text() : Promise.reject(new Error(r.status))));
+    const banner = nextBanner(new DOMParser().parseFromString(page, 'text/html'), projectFor(href)?.key, href);
+    if (!banner) return;
+    link.remove();
+    main.after(banner);
+    document.body.classList.add('has-next');
+    window.__refreshCursorTargets?.(banner);
+  }).catch(() => {});
   // The same wheel glide as the home page and the project overlay.
   smoothWheel(window);
 }
