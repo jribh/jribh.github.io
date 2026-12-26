@@ -25,6 +25,25 @@
 <body>
   <div class="custom-cursor" aria-hidden="true"><div class="custom-cursor__circle"></div></div>
   <div id="app"><!--app--></div>
+  <script>
+    // Opened from the home page, the article is in a frame over it, and is shown as soon as it can be read: here its text and styles
+    // are in (a script waits for the stylesheets before it). What makes the first screen whole, its type and its demo, has a moment
+    // (GRACE) to arrive too; on a slow line it comes in after, the demo in place of its outline (article.css, .demo-slot).
+    // So its links have to work before the scripts are in: the home page closes the article, or opens the next project in its place.
+    if (window.parent !== window) (function () {
+      var GRACE = 600;
+      var tell = function (m) { window.parent.postMessage(m, location.origin); };
+      document.addEventListener("click", function (e) {
+        var a = e.target.closest && e.target.closest("[data-back], [data-next]");
+        if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        tell(a.matches("[data-back]") ? { type: "portfolio:close" } : { type: "portfolio:open", key: a.dataset.next, href: a.href });
+      });
+      var type = Promise.all(['400 40px "Anton"', '400 16px "Archivo Variable"'].map(function (f) { return document.fonts.load(f); })).catch(function () {});
+      var started = new Promise(function (done) { document.addEventListener("nexus:started", done, { once: true }); });
+      Promise.race([Promise.all([type, started]), new Promise(function (r) { setTimeout(r, GRACE); })]).then(function () { tell({ type: "portfolio:ready" }); });
+    })();
+  </script>
   <script type="module" src="/src/entry-client.tsx"></script>
 </body>
 </html>

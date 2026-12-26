@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "node tests/hero.mjs ../../.e2e-out && node tests/layout.mjs",
+    "test:e2e": "node tests/hero.mjs ../../.e2e-out && node tests/layout.mjs && node tests/slow.mjs",
     "test:portfolio": "node tests/portfolio.mjs ../../.e2e-out",
     "card-image": "node scripts/card-image.mjs ../../src/assets/nexus-card-demo.jpg"
   },

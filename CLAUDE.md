@@ -176,10 +176,11 @@ Playwright needs its browser once: `npx playwright install chromium`.
 
 **Nexus**
 - The article imports the portfolio's `src/cursor.js`, so cursor changes affect both.
-- Opened from the home page, the article runs in a frame and talks to it with `postMessage` (`src/portfolio.ts`). It must also work when opened directly.
+- Opened from the home page, the article runs in a frame and talks to it with `postMessage` (`src/portfolio.ts`, and what can't wait for the scripts in `index.html`). It must also work when opened directly.
 - Link to the frame as `nexus/index.html` (`NEXUS_ENTRY`), not `nexus/`: Parcel's dev server answers folder URLs with the home page.
 - The article and the demos' Tailwind build share one stylesheet. Don't give article elements class names that are Tailwind utilities (`.ring`, `.container`).
-- The article is prerendered, so rendering must work without `window` or `document`.
+- The article is prerendered, so rendering must work without `window` or `document`. It is not hydrated (that held a phone's scroll as the scripts came, and shipped the article twice), so an event handler or a hook in `src/article/` does nothing on the built site: what moves or answers goes in `effects.ts`.
+- Nothing on a slow line may block reading or scrolling (`npm run test:e2e`, `tests/slow.mjs`). The article is shown once its text and styles are in (an inline script in `index.html` says `portfolio:ready`, after at most `GRACE` for the type and the hero demo, and makes "All projects" and "Next project" work before the scripts). Each demo slot has the outline of its picture until it is built (`src/styles/skeletons/`; keep each under 4 kB, or the build makes a file of it that comes late). Demos are built one at a time and never during a flick (`demos.tsx`). Titles have stand-in fonts of the right width. The before/after pictures are as wide as a phone: `touch-action: pan-y`, never `none`, which stopped the page dead under a finger.
 - Comments cite handoff specs (`layout.md`, `structure.md`, `animations.md`, `demo.md`) that are not in this repo. Ask before changing a spec'd value.
 - In the strips, big numbers drift and card content slides in. The research chain's connector line must stay unbroken, and a number must never drift over its card's line.
 

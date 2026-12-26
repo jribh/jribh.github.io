@@ -165,11 +165,28 @@ function Picture({ name, host }: { name: string; host: HTMLElement }) {
 }
 
 // ---------- Loading rules (demo.md §3) ----------
-// Pictures build ahead of the scroll, nearest first, in idle time. A picture that reaches the screen before
-// its turn builds at once, so nothing (a slider's "after" side included) waits on screen for the queue.
+// Pictures build ahead of the scroll, nearest first, one at a time in idle time. Building one takes a phone up to several frames, so
+// none is built while the page is on its way past at speed: a reader who is faster than the building sees the pictures' outlines
+// (article.css, .demo-slot::before), and the pictures come in where they stop. (They were built as they reached the screen, wherever
+// that was in a flick, and held it up.)
 const queue: HTMLElement[] = [];
 let building = false;
-const idle = (fn: (d?: { timeRemaining(): number }) => void) =>
+
+const FAST = 1.2; // px a ms: a screen in about two thirds of a second
+let lastY = 0, lastT = 0, speed = 0;
+function followScroll() {
+  lastY = window.scrollY;
+  window.addEventListener("scroll", () => {
+    const t = performance.now(), dt = t - lastT, y = window.scrollY;
+    if (dt < 8) return;
+    // (After a rest the first step says nothing about the speed.)
+    speed = dt > 100 ? 0 : Math.max(Math.abs(y - lastY) / dt, speed * 0.6);
+    lastY = y;
+    lastT = t;
+  }, { passive: true });
+}
+const flicking = () => speed > FAST && performance.now() - lastT < 120;
+const idle = (fn: () => void) =>
   "requestIdleCallback" in window ? (window as any).requestIdleCallback(fn, { timeout: 250 }) : setTimeout(fn, 1);
 
 function build(el: HTMLElement) {
@@ -185,45 +202,43 @@ function distance(el: HTMLElement) {
   const r = el.parentElement!.getBoundingClientRect();
   return r.bottom < 0 ? -r.bottom : r.top > innerHeight ? r.top - innerHeight : 0;
 }
+/** What shows comes before what lies under it (the pinned scene's other layers, the other tabs). */
+const turn = (el: HTMLElement) => distance(el) + (el.closest(".scene-layer:not(.is-on), .tab-pane:not(.is-on)") ? 1 : 0);
 
 function pump() {
   if (building || !queue.length) return;
   building = true;
-  idle((deadline) => {
-    // Nearest first; keep building while the idle period lasts (at least one per turn).
-    queue.sort((a, b) => distance(a) - distance(b));
-    do {
+  const again = () => { building = false; pump(); };
+  if (flicking()) { setTimeout(again, 80); return; }
+  idle(() => {
+    if (!flicking()) {
+      queue.sort((a, b) => turn(a) - turn(b));
       const el = queue.shift();
       if (el) build(el);
-    } while (queue.length && deadline && deadline.timeRemaining() > 12);
-    requestAnimationFrame(() => { building = false; pump(); });
+    }
+    requestAnimationFrame(again);
   });
 }
+const enqueue = (entries: IntersectionObserverEntry[]) => {
+  for (const e of entries) {
+    const el = e.target as HTMLElement;
+    if (e.isIntersecting && !el.dataset.built && !queue.includes(el)) queue.push(el);
+  }
+  pump();
+};
 
-/** after: when the pictures ahead of the scroll may be built (those on the screen are at once). */
+/** after: when the pictures ahead of the scroll may be built (those on the screen needn't wait for it). */
 export function mountDemos(after: Promise<void> = Promise.resolve()) {
+  followScroll();
   const slots = [...document.querySelectorAll<HTMLElement>("[data-demo]")].filter((el) => SLOTS[el.dataset.demo!]);
   const hero = slots.find((el) => el.dataset.demo === "HeroDemo");
-  if (hero) build(hero);
-  const near = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) {
-        const el = e.target as HTMLElement;
-        if (e.isIntersecting && !el.dataset.built && !queue.includes(el)) queue.push(el);
-      }
-      pump();
-    },
-    { rootMargin: "250% 0px" },
-  );
-  const onScreen = new IntersectionObserver(
-    (entries) => {
-      for (const e of entries) if (e.isIntersecting) build(e.target as HTMLElement);
-    },
-    { rootMargin: "15% 0px" },
-  );
-  after.then(() => { for (const el of slots) if (el !== hero) near.observe(el); });
+  // (Unless the reader has already gone past it.)
+  if (hero && !distance(hero)) build(hero);
+  const near = new IntersectionObserver(enqueue, { rootMargin: "250% 0px" });
+  const onScreen = new IntersectionObserver(enqueue, { rootMargin: "15% 0px" });
+  after.then(() => { for (const el of slots) near.observe(el); });
   for (const el of slots) {
-    if (el !== hero) onScreen.observe(el);
+    onScreen.observe(el);
     // Hide far-away pictures; observe the slot's parent so a hidden slot can come back.
     const watch = el.parentElement!;
     new IntersectionObserver((entries) => entries.forEach((e) => (el.style.display = e.isIntersecting ? "" : "none")), { rootMargin: "300% 0px" }).observe(watch);

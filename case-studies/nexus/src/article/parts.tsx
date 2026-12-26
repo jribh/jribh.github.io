@@ -77,9 +77,21 @@ export function P({ children, cls = "body", center }: { children: ComponentChild
   );
 }
 
+/** The outline each picture has until it is built (styles/skeletons); the others have the wide chart's. */
+const SKELETONS: Record<string, string> = {
+  HeroDemo: "app",
+  SettingsCompareBefore: "app",
+  SettingsCompareAfter: "app",
+  OldLayoutDemo: "before",
+  LayoutCompareBefore: "before",
+  SceneChatHub: "chat",
+  ChipSpecView: "sheet",
+  ShortcutsView: "sheet",
+};
+
 /** Placeholder host for a Nexus picture; the stage mounts into it on the client (demo.md §3). */
 export function DemoSlot({ name, label, role = "img" }: { name: string; label: string; role?: string }) {
-  return <div class="demo-slot" data-demo={name} role={role as "img"} aria-label={label} />;
+  return <div class="demo-slot" data-demo={name} data-skeleton={SKELETONS[name] ?? "wide"} role={role as "img"} aria-label={label} />;
 }
 
 /** Four `+` corner marks on a framed visual (layout.md §6). */

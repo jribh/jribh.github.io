@@ -3,7 +3,7 @@
  * changes, then writes. Each effect runs only within a screen of its block (IntersectionObserver, 100% margin),
  * plus one settling frame after it leaves.
  */
-import { STEP_LAYERS } from "./blocks/Scene";
+import { STEP_LAYERS } from "./steps";
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -191,14 +191,30 @@ function slider(root: HTMLElement) {
     const r = root.getBoundingClientRect();
     set(((e.clientX - r.left) / r.width) * 100);
   };
+  // A mouse takes hold as it presses. A finger may only be on its way down the page: it takes hold once it moves sideways, or taps;
+  // moving up or down the browser scrolls, and takes the touch back (pointercancel; touch-action in article.css).
   root.addEventListener("pointerdown", (e) => {
-    touched = true;
-    root.setPointerCapture(e.pointerId);
-    fromPointer(e);
-    const move = (ev: PointerEvent) => fromPointer(ev);
-    const up = () => { root.removeEventListener("pointermove", move); root.removeEventListener("pointerup", up); };
+    if (!e.isPrimary) return;
+    let held = false;
+    const hold = (ev: PointerEvent) => {
+      held = touched = true;
+      root.setPointerCapture(ev.pointerId);
+    };
+    const move = (ev: PointerEvent) => {
+      const dx = Math.abs(ev.clientX - e.clientX);
+      if (!held && dx > 5 && dx > Math.abs(ev.clientY - e.clientY)) hold(ev);
+      if (held) fromPointer(ev);
+    };
+    const end = (ev: PointerEvent) => {
+      root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerup", end);
+      root.removeEventListener("pointercancel", end);
+      if (ev.type === "pointerup" && !held) { touched = true; fromPointer(ev); }
+    };
     root.addEventListener("pointermove", move);
-    root.addEventListener("pointerup", up);
+    root.addEventListener("pointerup", end);
+    root.addEventListener("pointercancel", end);
+    if (e.pointerType === "mouse") { hold(e); fromPointer(e); }
   });
   knob.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
@@ -360,7 +376,9 @@ function overRed() {
 function countUps() {
   const els = [...document.querySelectorAll<HTMLElement>("[data-count]")];
   if (reduced()) return;
-  els.forEach((el) => (el.textContent = "0"));
+  // (Not those the reader has reached before the scripts did: they would jump back to 0.)
+  const ahead = els.filter((el) => el.getBoundingClientRect().top > innerHeight);
+  ahead.forEach((el) => (el.textContent = "0"));
   const io = new IntersectionObserver(
     (entries) => {
       for (const e of entries) {
@@ -379,7 +397,7 @@ function countUps() {
     },
     { rootMargin: "0px 0px -16% 0px" },
   );
-  els.forEach((el) => io.observe(el));
+  ahead.forEach((el) => io.observe(el));
 }
 
 // ---------- Tabs ----------

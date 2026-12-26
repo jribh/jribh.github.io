@@ -83,7 +83,7 @@ const steps: Step[] = [
   },
 ];
 
-/** The 9 stacked layers, in order; step → layer indices. */
+/** The 9 stacked layers, in order (which step shows which: ../steps.ts). */
 export const SCENE_LAYERS = [
   ["SceneContentFirst", "The redesigned dashboard: settings and side panel closed, the chart fills the screen"],
   ["SceneGrowing", "A new dashboard that grows controls as it needs them"],
@@ -95,7 +95,6 @@ export const SCENE_LAYERS = [
   ["SceneAskAI", "Ask AI answering which group has the highest profits"],
   ["SceneChatHub", "A live Nexus chart inside a ChatHub reply"],
 ] as const;
-export const STEP_LAYERS = [[0], [1], [2, 3], [4, 5], [6], [7], [8]];
 
 export function Scene() {
   return (
