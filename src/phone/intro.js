@@ -4,6 +4,7 @@
 import { gsap } from 'gsap';
 import { createLoadBar } from '../loadProgress.js';
 import { logoDrawn, logoProgress, logoIsDrawn } from '../logoTestAnim.js';
+import { logoWay } from './logoWay.js';
 
 const DARK = 0.87;      // s in the dark before the lights (INTRO_DARK in main.js: at + hold)
 const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as the eyes open (head-lids.webp: shut to open)
@@ -41,6 +42,7 @@ export function createIntro({ reduced }) {
     window.scrollTo(0, 0);
     const tl = gsap.timeline({ onUpdate: scene.kick });
     screen.style.pointerEvents = 'none';
+    const carried = reduced ? null : logoWay(tl, 0);
     tl.to(screen, { opacity: 0, duration: 0.8, ease: 'power2.inOut' }, 0);
     tl.call(() => { screen.remove(); root.classList.remove('is-loading'); }, null, 0.8);
     const eyes = reduced ? 0.3 : DARK;
@@ -55,7 +57,7 @@ export function createIntro({ reduced }) {
     const reveal = eyes + 1;
     tl.to(nav, { opacity: 1, visibility: 'visible', duration: 1.2, ease: 'power2.out' }, reveal);
     tl.to(links, { opacity: 1, y: 0, duration: 1.2, ease: 'power2.out', stagger: 0.12 }, reveal + 0.24);
-    tl.to(logo, { opacity: 1, duration: 2.4, ease: 'power2.out' }, reveal + 0.36);
+    if (!carried) tl.to(logo, { opacity: 1, duration: 2.4, ease: 'power2.out' }, reveal + 0.36);
     tl.call(() => window.__siteRail?.release(), null, reveal + 0.45);
     tl.call(() => { window.__startupDone = true; window.dispatchEvent(new Event('portfolio:startup-done')); }, null, reveal + 0.5);
     await tl;
