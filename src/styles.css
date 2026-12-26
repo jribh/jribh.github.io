@@ -4327,7 +4327,9 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .pj-next:hover .pj-next__art { transform: scale(1.02); }
     .pj-next:hover .pj-next__arrow { transform: translateX(4px); }
 }
-@media (width <= 768px) { .pj-next::after { background: linear-gradient(to bottom, transparent 45%, rgb(0 0 0 / 0.74)); } .pj-next .pj-next__copy { left: 20px; right: 20px; } }
+@media (width <= 768px) { .pj-next .project-details-hero--spacetime .spacetime-rocket { top: calc(0.31 * var(--hero-h)); } } /* (in the sky above the words, not behind them) */
+/* (The shade goes by what shows of the banner: on iPhones it runs on below that, behind the toolbar. Two lines reach higher.) */
+@media (width <= 768px) { .pj-next::after { --seen: calc(0.8 * var(--hero-h)); background: linear-gradient(to bottom, transparent calc(0.45 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next--two::after { background: linear-gradient(to bottom, transparent calc(0.2 * var(--seen)), rgb(0 0 0 / 0.5) calc(0.6 * var(--seen)), rgb(0 0 0 / 0.74) var(--seen)); } .pj-next .pj-next__copy { left: 20px; right: 20px; } }
 
 /* Side strips fade in (sideRail.js restarts this on every page): the hairlines draw down from the top,
    then the label and the dots, one after another, come in. */
