@@ -145,3 +145,75 @@ html.no-scene .phone-still ~ * { display: none; }
 html.no-scene .content-section[data-section="6"]::before { display: none; }
 html.no-scene .contact-heading-wrapper { height: auto; padding: 4em 0 2em; }
 html.no-scene .contact-email-wrapper { margin-top: 0; }
+
+/* ---------- CURTAINS DOWN, the foot of the page (phones and tablets; computers have it as styles.css says) ----------
+   As wide as the page's margins allow, as LET'S TALK is at the other end of the section, in Anton itself (its bold is made up by the
+   browser). Upright it is two lines, on a phone on its side one, on a tablet on its side two beside the head. Its box ends just above
+   the navigation, so nothing of it lies under that or Safari's bars. How it comes down: curtainsDown.js.
+   The sizes: CURTAINS is 3.428em of ink, DOWN 2.113em, the logo as tall as their capitals (0.859em) 0.993em. */
+html.is-film .curtains-block {
+    --words: 3.428;
+    --wide: 84vw;                                                        /* (for Safari before 16, which can't tell the block's own width) */
+    container-type: inline-size;
+    z-index: 1;
+    margin-top: 6em;
+    padding-bottom: 6.8em;
+}
+html.is-film .curtains-block .heading-h2 {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: space-between;
+    row-gap: 0.12em;
+    margin: 0;
+    font-weight: 400;
+    font-size: calc(var(--wide) / var(--words));
+    line-height: 0.859;
+    letter-spacing: 0;
+}
+html.is-film .content-section[data-section="6"] .curtains-block .heading-h2 { padding: 0; } /* (wide headings have some at the right) */
+@supports (width: 1cqw) { html.is-film .curtains-block .heading-h2 { font-size: calc(100cqw / var(--words)); } }
+html.is-film .curtains-block br { display: none; }
+html.is-film .curtains-block :is(.curtains-text-1, .curtains-text-2) {
+    display: block;
+    height: 0.859em;
+    padding: 0;
+    overflow: visible;
+    white-space: nowrap;
+}
+html.is-film .curtains-text-1 { grid-column: 1 / -1; margin: 0 -0.02em 0 -0.031em; }  /* (without the room Anton leaves beside its letters) */
+html.is-film .curtains-text-2 { margin: 0 -0.038em; }
+html.is-film .curtains-logo-ink { display: block; justify-self: end; width: 0.993em; }
+html.is-film .curtains-logo {                                            /* (what of its box is ink: see .curtains-logo in styles.css) */
+    display: block;
+    top: 0;
+    width: 1.147em;
+    height: auto;
+    margin: -0.148em -0.08em -0.148em -0.075em;
+}
+@media (orientation: landscape) {
+    html.is-phone .curtains-block { --words: 7.03; margin-top: 5em; padding-bottom: 7.6em; }
+    html.is-phone .curtains-block .heading-h2 { grid-template-columns: auto auto auto; }
+    html.is-phone .curtains-text-1 { grid-column: auto; }
+}
+html.is-tablet .curtains-block { margin-top: 9em; padding-bottom: 9.2em; }
+@media (orientation: landscape) and (width > 1024px) {                   /* from the copy's edge to the first of the hair */
+    html.is-tablet .curtains-block { --wide: 40vw; width: 40vw; margin-top: 6em; }
+}
+@media (orientation: landscape) and (width > 1280px) {                   /* (there the copy stands further in: from the bottom bar's edge) */
+    html.is-tablet .curtains-block { width: 41vw; margin-left: calc(4.3em - (100vw - 11em) / 6); }
+}
+
+/* (While it comes down: a box over the words that clips at the rail, a strip for each fold with the words behind it, and the shading that
+   makes cloth of them, which goes once they hang.) */
+.curtains-stage { position: absolute; left: 0; width: 100%; visibility: hidden; pointer-events: none; will-change: opacity; }
+.curtains-stage.is-on { visibility: visible; }
+.curtains-cloth { position: absolute; inset: 0 -2px -4%; overflow: hidden; }
+.curtains-fold { position: absolute; top: 0; height: calc(100% / 1.04); overflow: hidden; transform: translateY(-102%); will-change: transform; }
+.curtains-fold::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgb(110 72 78 / 0.26), rgb(110 72 78 / 0.07) 38%, rgb(255 255 255 / 0.1) 62%, rgb(110 72 78 / 0.18));
+}
+html.is-film .curtains-fold .heading-h2 { position: absolute; }
+.curtains-rail { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--primary-main); transform: scaleX(0); will-change: transform; }

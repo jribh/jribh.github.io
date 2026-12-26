@@ -16,6 +16,7 @@ import '../beyondSvgAnim.js';
 import '../eyeCandyAnim.js';
 import '../contactReturnBtn.js';
 import '../contactArrowAnimation.js';
+import '../curtainsDown.js';
 import { TABLET_KIT } from './kit.js';
 import { begin } from '../phone/begin.js';
 import { playMusic } from './music.js';

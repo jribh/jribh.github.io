@@ -90,11 +90,7 @@ html.is-tablet #content { overflow-x: clip; }
     }
     html.is-tablet .contact-footer .body-default { font-size: 1.35em; line-height: 1.5; }
     html.is-tablet .contact-footer__link { display: inline; }            /* (its full stop stays with it) */
-    html.is-tablet .curtains-block {
-        grid-column: 1 / -1;
-        margin-top: 8em;
-        padding-bottom: 24vh;                                            /* (it comes in three quarters of the way down the screen: the page has to get there) */
-    }
+    html.is-tablet .curtains-block { grid-column: 1 / -1; }              /* (phone.css) */
 }
 /* On its side but too narrow for two columns (a window beside another app): the words stand either side of the head. */
 @media (orientation: landscape) and (width <= 1024px) {

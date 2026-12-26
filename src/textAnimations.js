@@ -1,6 +1,7 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { afterLogo } from './logoTestAnim.js';
+import { FILMED } from './layout.js';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -251,8 +252,9 @@ class TextAnimations {
       }
 
       // Curtains block - split text animation for each text span separately
-      const curtainsText1 = section6.querySelector('.curtains-text-1');
-      const curtainsText2 = section6.querySelector('.curtains-text-2');
+      // (Phones and tablets have it as the page's last statement, with an entrance of its own: curtainsDown.js.)
+      const curtainsText1 = FILMED ? null : section6.querySelector('.curtains-text-1');
+      const curtainsText2 = FILMED ? null : section6.querySelector('.curtains-text-2');
       
       // Responsive start values for smaller screens (<= 1024, as styles.css shortens the room below at that width;
       // with < 1024, a 1024px-wide window never scrolled far enough to reveal CURTAINS DOWN)
@@ -277,7 +279,7 @@ class TextAnimations {
       }
       
       // Curtains logo - smooth fade in (same timing as curtains-text-2)
-      const curtainsLogo = section6.querySelector('.curtains-logo');
+      const curtainsLogo = FILMED ? null : section6.querySelector('.curtains-logo');
       if (curtainsLogo) {
         if (!curtainsLogo._initSet) {
           hide(curtainsLogo);
