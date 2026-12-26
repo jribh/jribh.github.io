@@ -13,6 +13,26 @@ html.is-tablet .screen-edge__tint--top {
     mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%);
 }
 
+/* Over a project (projectBar.js) the bar has the banner's colour, then the page's; the same soft edge runs on under it, above the page and below
+   "All projects". (--bar isn't inherited, so a new colour at every step of the scroll concerns nothing else on the page.) */
+@property --bar { syntax: '<color>'; inherits: false; initial-value: #0c0c0c; }
+html.is-tablet body.project-overlay-open { background-color: var(--bar) !important; }
+html.is-tablet body.bar-turns { transition: background-color 0.4s ease; }
+html.is-tablet .project-overlay::before {
+    --bar: inherit;
+    content: '';
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: block;
+    height: 40px;
+    margin-bottom: -40px;
+    pointer-events: none;
+    background-color: var(--bar);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / 0.74) 22%, rgb(0 0 0 / 0.4) 48%, rgb(0 0 0 / 0.13) 75%, transparent 100%);
+}
+
 /* (What runs past the screen's sides would widen the page, and take the fixed navigation with it.) */
 html.is-tablet #content { overflow-x: clip; }
 

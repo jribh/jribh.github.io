@@ -175,6 +175,13 @@ b.k, strong.k { font-weight: 700; color: #B80F26; }
   .back-link { top: calc(12px + var(--edge-top, 0px)); }
 }
 
+/* Tablets: the article runs into Safari's bar over a short way (portfolio.ts, tellTheBar). */
+.has-bar body::after {
+  content: ""; position: fixed; inset: 0 0 auto; z-index: 35; height: 40px; pointer-events: none; background-color: var(--bar, transparent); transition: background-color .3s ease;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / .74) 22%, rgb(0 0 0 / .4) 48%, rgb(0 0 0 / .13) 75%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgb(0 0 0 / .74) 22%, rgb(0 0 0 / .4) 48%, rgb(0 0 0 / .13) 75%, transparent 100%);
+}
+
 /* "Next Up" (portfolio addition): the same button as "All projects", in the end panel's paper on red. */
 .pj-next {
   display: inline-flex; align-items: center; gap: 10px;

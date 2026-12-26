@@ -2,10 +2,11 @@
 // and telling it that the first screen is ready, can't wait for the scripts: index.html.)
 import "../../../src/cursor.js";
 import { smoothWheel } from "../../../src/scrollFeel.js";
+import { barShows } from "../../../src/barColour.js";
 import { furthest, scrollTurn } from "../../../src/scrollTurn.js";
 
 declare global {
-  interface Window { __refreshCursorTargets?: (root?: ParentNode) => void }
+  interface Window { __refreshCursorTargets?: (root?: ParentNode) => void; __barColour?: (c: number[]) => void }
 }
 
 const framed = window.parent !== window;
@@ -52,4 +53,30 @@ export function startPortfolioShell() {
     window.addEventListener("scroll", sync, { passive: true });
     back.addEventListener("focusin", () => back.classList.remove("is-away"));
   }
+  if (matchMedia("(hover: none) and (pointer: coarse)").matches && Math.min(screen.width, screen.height) > 500) tellTheBar();
+}
+
+/** Tablets: Safari's bar takes the colour of what lies at the top of the article, its red or its paper (src/barColour.js): through the home page
+ *  that has it in a frame, or by its own page's background. The article runs into it over a short way (article.css, .has-bar). */
+function tellTheBar() {
+  const RED = [216, 19, 42], PAPER = [236, 230, 219], root = document.documentElement;
+  const bands = [".hero-band", ".dock"], end = document.querySelector<HTMLElement>(".end");
+  let at: number[][] = [], shown = "";
+  const measure = furthest(() => {
+    at = bands.flatMap((s) => [...document.querySelectorAll(s)]).map((el) => { const r = el.getBoundingClientRect(); return [r.top + window.scrollY, r.bottom + window.scrollY]; });
+    return document.documentElement.scrollHeight - 2 * window.innerHeight;
+  });
+  const sync = () => {
+    // (The last page comes in from the side: once it has half of the screen.)
+    const y = window.scrollY + 1, last = y > measure() && !!end && end.getBoundingClientRect().left < window.innerWidth / 2;
+    const want = last || at.some(([a, b]) => a <= y && b > y) ? RED : PAPER;
+    if (String(want) === shown) return;
+    shown = String(want);
+    root.style.setProperty("--bar", `rgb(${barShows(want).join(" ")})`);
+    if (framed) window.parent.__barColour?.(want); else root.style.backgroundColor = `rgb(${want.join(" ")})`;
+  };
+  root.classList.add("has-bar");
+  sync();
+  let rest = 0; // (what slides sideways gets there a moment after the scroll)
+  window.addEventListener("scroll", () => { sync(); clearTimeout(rest); rest = window.setTimeout(sync, 160); }, { passive: true });
 }

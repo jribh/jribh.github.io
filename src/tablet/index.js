@@ -21,6 +21,7 @@ import { begin } from '../phone/begin.js';
 import { playMusic } from './music.js';
 import '../index.js';
 import '../projectRouter.js';
+import './projectBar.js';
 
 begin(TABLET_KIT);
 playMusic();
