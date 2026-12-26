@@ -200,7 +200,8 @@ function pump() {
   });
 }
 
-export function mountDemos() {
+/** after: when the pictures ahead of the scroll may be built (those on the screen are at once). */
+export function mountDemos(after: Promise<void> = Promise.resolve()) {
   const slots = [...document.querySelectorAll<HTMLElement>("[data-demo]")].filter((el) => SLOTS[el.dataset.demo!]);
   const hero = slots.find((el) => el.dataset.demo === "HeroDemo");
   if (hero) build(hero);
@@ -220,8 +221,9 @@ export function mountDemos() {
     },
     { rootMargin: "15% 0px" },
   );
+  after.then(() => { for (const el of slots) if (el !== hero) near.observe(el); });
   for (const el of slots) {
-    if (el !== hero) { near.observe(el); onScreen.observe(el); }
+    if (el !== hero) onScreen.observe(el);
     // Hide far-away pictures; observe the slot's parent so a hidden slot can come back.
     const watch = el.parentElement!;
     new IntersectionObserver((entries) => entries.forEach((e) => (el.style.display = e.isIntersecting ? "" : "none")), { rootMargin: "300% 0px" }).observe(watch);

@@ -1,10 +1,14 @@
 // Page transition between the home page and a project (and between projects): one pass of vertical blinds.
 // The slats close left to right over the page being left, and without stopping (no logo, no pause beyond
-// what loading needs) open left to right onto the destination, which is already live and scrollable.
+// what loading needs) open left to right onto the destination, which is already live and scrollable. If that takes longer than a
+// moment, the closed blinds say what is coming, over the loading screen's bar: a plain coloured screen looked stuck.
 import gsap from 'gsap';
+import { createLoadBar } from './loadProgress.js';
 
 const ID = 'page-transition-overlay';
 const FAINT = 0.01; // not nothing: what can't be seen at all isn't painted
+const SAY_AFTER = 280;  // ms the blinds stand closed before they say what is coming
+const BANNER_MS = 5000; // the longest they wait for the banner: after that it fades in when it comes
 
 function slatCount() {
   return window.innerWidth <= 768 ? 8 : 14;
@@ -45,13 +49,56 @@ async function painted(els) {
   while (even < 3 && last - from < 600) { const t = await frame(); even = t - last < 24 ? even + 1 : 0; last = t; }
 }
 
+/** What is coming, on the closed blinds: its kind, its name and the bar. tell(share), land() (the bar runs into the end), away(). */
+function waiting(layer, label, reduced) {
+  let el = null, bar = null, share = 0, pace = 0;
+  const timer = label && setTimeout(() => {
+    el = document.createElement('div');
+    el.className = 'pt-wait';
+    el.setAttribute('role', 'status');
+    for (const [part, text] of [['kind', label.kind], ['name', label.name]]) {
+      const line = document.createElement('div');
+      line.className = `pt-wait__${part}`;
+      line.textContent = text;
+      el.appendChild(line);
+    }
+    layer.removeAttribute('aria-hidden');
+    layer.appendChild(el);
+    bar = createLoadBar(el, { reducedMotion: reduced });
+    // (Between one file and the next there is nothing to tell: it goes on by the clock, ever more slowly, or it would stand near the start.)
+    const from = performance.now(), step = () => { const far = 1 - (1 - share) * Math.exp(-(performance.now() - from + 200) / 2600); for (const part of ['model', 'hdri', 'files']) bar?.set(part, far); };
+    step();
+    pace = setInterval(step, 150);
+    requestAnimationFrame(() => el?.classList.add('is-on'));
+  }, SAY_AFTER);
+  return {
+    tell(v) { share = v; },
+    land() {
+      clearTimeout(timer);
+      clearInterval(pace);
+      if (!bar) return null;
+      for (const part of ['model', 'hdri', 'files', 'ready']) bar.set(part, 1);
+      return bar.whenFull;
+    },
+    async away() {
+      clearTimeout(timer);
+      if (!el) return;
+      await tween(el, { autoAlpha: 0, duration: reduced ? 0.01 : 0.16, ease: 'power1.in' });
+      el.remove();
+      el = bar = null;
+      layer.setAttribute('aria-hidden', 'true');
+    },
+  };
+}
+
 /**
- * prepare(): starts at once (fetch the page, load the frame) and resolves with whatever swap() needs.
+ * prepare(tell): starts at once (fetch the page, load the frame) and resolves with whatever swap() needs. tell(share): how far it is.
  * swap(payload): runs when the screen is covered and prepare() is done; shows the destination and returns
- *   elements to fade in ({ hero, main } or { frame }), or nothing.
+ *   elements to fade in ({ hero, main } or { frame }), with a promise for the banner (ready), or nothing.
  * color: the blinds' colour (the project's), or the default near-black.
+ * label: { kind, name }: what is coming, said if it takes a while.
  */
-export async function runPageTransition({ prepare, swap, color }) {
+export async function runPageTransition({ prepare, swap, color, label }) {
   const layer = ensureLayer();
   if (color) layer.style.setProperty('--pt-color', color);
   else layer.style.removeProperty('--pt-color');
@@ -67,14 +114,20 @@ export async function runPageTransition({ prepare, swap, color }) {
   // Covering: the page being left takes no clicks or scrolls.
   layer.style.pointerEvents = 'auto';
 
+  let share = 0, wait = null;
+  const tell = (v) => { share = v; wait?.tell(v); };
   const preparing = Promise.resolve()
-    .then(prepare)
+    .then(() => prepare(tell))
     .catch((err) => { console.warn('Page transition: loading failed', err); return null; });
 
   await tween(slats, { scaleX: 1, duration: dur, ease: 'power2.in', stagger: { each } });
+  wait = waiting(layer, label, reduced);
+  tell(share);
   const payload = await preparing;
   const shown = (await swap(payload)) || {};
-  await painted(Object.values(shown).filter(Boolean));
+  if (shown.ready) { tell(0.6); await Promise.race([shown.ready, new Promise((r) => setTimeout(r, BANNER_MS))]); }
+  await Promise.all([wait.land(), painted([shown.hero, shown.main, shown.frame].filter(Boolean))]);
+  await wait.away();
 
   // Opening: the destination is live, so let scrolls and taps through to it straight away.
   layer.style.pointerEvents = 'none';

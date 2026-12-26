@@ -2264,7 +2264,25 @@ body.standalone-open .custom-cursor {
     height: clamp(24em, 30vw, 42em);
     overflow: hidden;
     position: relative;
+    background: linear-gradient(90deg, var(--until, #111, #111)); /* the banner's own colours, until it is in */
 }
+.project-details-hero picture { display: contents; }
+
+/* The photo banners' grain: noise at an even strength, one tile for all (tools/banners/make.mjs). In the files it was nine tenths of
+   their weight. (Over grey as light as itself on average, so nothing changes shade as the tile comes in.) */
+.project-details-hero--grain::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    background: rgb(186 186 186) url('./assets/banner-grain.webp') 0 0 / 88px;
+    opacity: var(--grain, 0.1);
+    pointer-events: none;
+}
+
+/* A picture that comes late fades in (projectMedia.js), in the room kept for it. */
+.project-details-hero img, .pd-project-image { transition: opacity 0.5s ease-out; }
+.project-details-hero img.is-coming, .pd-project-image.is-coming { opacity: 0; }
 
 .project-details-hero img {
     width: 100%;
@@ -2272,10 +2290,6 @@ body.standalone-open .custom-cursor {
     object-fit: cover;
     display: block;
     z-index: 1;
-}
-
-.project-details-hero--enterprise .project-details-hero__banner--mobile {
-    display: none;
 }
 
 .project-details-hero--spacetime .spacetime-rocket {
@@ -2946,14 +2960,6 @@ body.standalone-open .custom-cursor {
     
     .project-details-hero--axis .project-details-hero__svg {
         transform: scale(3.5);
-    }
-
-    .project-details-hero--enterprise .project-details-hero__banner--desktop {
-        display: none;
-    }
-
-    .project-details-hero--enterprise .project-details-hero__banner--mobile {
-        display: block;
     }
 
     .bottom-bar {
@@ -4266,6 +4272,37 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 
 /* Blinds: the colour of the project being opened (or left), set by pageTransition.js. */
 .pt-slat, .pt-slat:nth-child(even) { background: var(--pt-color, #0c0c0d); }
+
+/* What is coming, on the closed blinds, when it takes a while (pageTransition.js): the project's name over the loading screen's bar. */
+.pt-wait {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 0 24px;
+    color: #fff;
+    text-align: center;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.35s ease-out, transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.pt-wait.is-on { opacity: 1; transform: none; }
+.pt-wait__kind {
+    font: 600 11px/1 var(--font-caps), var(--font-body);
+    letter-spacing: 0.26em;
+    margin-right: -0.26em;
+    text-transform: uppercase;
+    opacity: 0.72;
+}
+.pt-wait__name {
+    font: 400 clamp(34px, 5.2vw, 64px)/1.05 var(--font-heading-sans);
+    text-transform: uppercase;
+}
+.pt-wait .loading-overlay__bar { position: relative; top: auto; left: auto; width: 104px; margin: 14px 0 0; background: rgb(255 255 255 / 0.24); }
+@media (prefers-reduced-motion: reduce) { .pt-wait { transform: none; transition-duration: 0.01ms; } }
 
 /* Side strips fade in (sideRail.js restarts this on every page): the hairlines draw down from the top,
    then the label and the dots, one after another, come in. */

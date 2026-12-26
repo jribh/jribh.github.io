@@ -6,6 +6,22 @@ declare global {
   interface Window { __refreshCursorTargets?: (root?: ParentNode) => void }
 }
 
+const framed = window.parent !== window;
+
+/** Resolves when the page behind the blinds shows (at once when the article is opened directly): what isn't on the first screen waits
+ *  for it, as building it would hold the blinds up. */
+export const shown = new Promise<void>((done) => {
+  if (!framed) return done();
+  window.addEventListener("message", (e) => { if (e.origin === location.origin && e.data?.type === "portfolio:shown") done(); });
+  setTimeout(done, 4000);
+});
+
+/** Tells the home page that the first screen is ready: built, and in its own type. */
+function sayReady() {
+  const type = Promise.all(['400 40px "Anton"', '400 16px "Archivo Variable"'].map((f) => document.fonts.load(f))).catch(() => {});
+  Promise.race([type, new Promise((r) => setTimeout(r, 2500))]).then(() => window.parent.postMessage({ type: "portfolio:ready" }, location.origin));
+}
+
 export function startPortfolioShell() {
   if (matchMedia("(pointer: fine)").matches) document.documentElement.classList.add("has-custom-cursor");
   // The same wheel glide as the rest of the portfolio. The article's effects read scrollY every frame,
@@ -31,7 +47,8 @@ export function startPortfolioShell() {
 
   // Opened from the home page, the article is in a frame over it: the home page closes it, or opens the
   // next project in its place.
-  if (window.parent !== window) {
+  if (framed) {
+    sayReady();
     document.querySelector("[data-back]")?.addEventListener("click", (e) => {
       e.preventDefault();
       window.parent.postMessage({ type: "portfolio:close" }, location.origin);

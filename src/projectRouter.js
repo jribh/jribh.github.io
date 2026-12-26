@@ -12,6 +12,8 @@ import { homeRailContext } from './homeRail.js';
 import './backButtonScroll.js';
 import { FILMED } from './layout.js';
 import { smoothWheel } from './scrollFeel.js';
+import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
+import { picturesWanted } from './fetchPictures.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
@@ -95,51 +97,76 @@ function unlockHome(y) {
 
 // ---------- Building the overlay ----------
 
-async function fetchDoc(path, cache = 'no-store') {
-  const res = await fetch(path, { cache });
+async function fetchDoc(path, options) {
+  const res = await fetch(path, { cache: 'no-store', ...options });
   if (!res.ok) throw new Error(`Failed to load ${path}: ${res.status}`);
   return new DOMParser().parseFromString(await res.text(), 'text/html');
 }
 
-// A project is fetched as soon as the cursor is on its link (or a finger, or the keyboard's focus), so the
-// transition rarely waits for the network: its page, and the picture at its top.
-const AHEAD_MS = 60000; // older than this, it is fetched again
+// A project's first screen (its page, and its banner) is fetched as its card comes near, one after the other and behind whatever else
+// is loading; at the latest as soon as the cursor is on its link (or a finger, or the keyboard's focus). So the blinds rarely wait.
+const AHEAD_MS = 600000; // older than this, it is fetched again
 const ahead = new Map();
 
 function fetchProjectDoc(path) {
   const early = ahead.get(path);
-  ahead.delete(path);
   return early && performance.now() - early.at < AHEAD_MS ? early.doc.catch(() => fetchDoc(path)) : fetchDoc(path);
 }
 
-function fetchAhead(href) {
-  if (!href || !isSameOrigin(href) || navigator.connection?.saveData) return;
+/** The banner's pictures, as this window shows them. */
+const bannerUrls = (doc, base) => [...new Set([...doc.querySelectorAll('.project-details-hero img')].map((img) => {
+  const other = img.parentElement.querySelector(':scope > source[media]');
+  return new URL(other && matchMedia(other.media).matches ? other.getAttribute('srcset') : img.getAttribute('src'), base).href;
+}))];
+
+/** Resolves when it is in. priority: 'low' behind what the page itself needs, 'high' once it has been asked for. */
+function fetchAhead(href, priority = 'high') {
+  if (!href || !isSameOrigin(href) || navigator.connection?.saveData) return Promise.resolve();
   const project = projectFor(href);
-  if (!project || project.key === openKey) return;
+  if (!project || project.key === openKey) return Promise.resolve();
   const standalone = project.key === 'nexus';
   const path = resolvePath(standalone ? new URL(NEXUS_ENTRY, document.baseURI).href : href);
   const had = ahead.get(path);
-  if (had && performance.now() - had.at < AHEAD_MS) return;
-  const doc = fetchDoc(path, standalone ? 'default' : 'no-store'); // the case study's frame takes it from the cache
-  ahead.set(path, { at: performance.now(), doc });
-  doc.then((d) => {
-    const base = new URL(path, window.location.href);
+  if (had && performance.now() - had.at < AHEAD_MS) return had.all;
+  const base = new URL(path, window.location.href);
+  const entry = { at: performance.now(), pictures: [] }; // (the pictures are held on to: the browser may let go of them otherwise)
+  entry.doc = fetchDoc(path, { priority, ...(standalone && { cache: 'default' }) }); // the case study's frame takes it from the cache
+  entry.all = entry.doc.then((d) => {
     if (!standalone) {
-      const hero = d.querySelector('.project-details-hero img, .project-details-content img');
-      const src = hero && hero.getAttribute('src');
-      if (src) new Image().src = new URL(src, base).href;
-      return;
+      return Promise.all(bannerUrls(d, base).map((url) => new Promise((done) => {
+        const img = new Image();
+        entry.pictures.push(img);
+        img.fetchPriority = priority;
+        img.onload = img.onerror = done;
+        img.src = url;
+      })));
     }
-    // The case study runs in a frame of its own, which loads these itself: they only need to be in the cache.
-    d.querySelectorAll('script[src], link[rel="stylesheet"][href], link[rel="modulepreload"][href]').forEach((n) => {
-      const url = new URL(n.getAttribute('src') || n.getAttribute('href'), base);
-      if (url.origin !== window.location.origin) return;
-      const link = document.createElement('link');
-      link.rel = 'prefetch';
-      link.href = url.href;
-      document.head.appendChild(link);
-    });
+    // The case study runs in a frame of its own, which loads these itself: they only need to be in the cache. (Fetched, as
+    // Safari doesn't know rel="prefetch".)
+    return Promise.all([...d.querySelectorAll('script[src], link[rel="stylesheet"][href], link[rel="preload"][href]')]
+      .map((n) => new URL(n.getAttribute('src') || n.getAttribute('href'), base))
+      .filter((url) => url.origin === window.location.origin)
+      .map((url) => fetch(url, { priority }).then((res) => res.blob())));
   }).catch(() => { ahead.delete(path); });
+  ahead.set(path, entry);
+  return entry.all;
+}
+
+/** Each project as its card comes within a screen of the window. */
+function fetchAsTheyComeNear() {
+  const waiting = [];
+  let busy = false;
+  const pump = async () => {
+    if (busy) return;
+    busy = true;
+    while (waiting.length) await fetchAhead(waiting.shift(), 'low');
+    busy = false;
+  };
+  const near = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { near.unobserve(e.target); waiting.push(e.target.getAttribute('href')); }
+    pump();
+  }, { rootMargin: '100% 0px' });
+  document.querySelectorAll('a.work-card-link').forEach((a) => near.observe(a));
 }
 
 function showProjectDoc(doc, path, project) {
@@ -162,12 +189,21 @@ function showProjectDoc(doc, path, project) {
   overlayWheel?.reset();
   overlay.scrollTop = 0;
 
+  // The banner first (the blinds wait for it), then the pictures further down, then the next project's first screen.
+  fadeAsTheyCome(overlay);
+  const ready = insertedHero ? bannerIn(insertedHero) : Promise.resolve();
+  ready.then(() => loadInOrder(overlay)).then(() => {
+    const next = insertedMain?.isConnected && insertedMain.querySelector('.pj-nav__link--next');
+    if (next) fetchAhead(next.getAttribute('href'), 'low');
+  });
+
   setRailContext(scrollerContext(overlay, `${project ? project.name : 'Project'} · ${project ? project.kind : 'Project'}`, projectItems(overlay)), { delay: 250 });
-  return { hero: insertedHero, main: insertedMain };
+  return { hero: insertedHero, main: insertedMain, ready };
 }
 
-/** Loads the case study in a hidden frame inside the overlay; resolves when it's ready to show. */
-function loadFrame(path) {
+/** Loads the case study in a hidden frame inside the overlay; resolves when its first screen is ready to show, which it says itself
+ *  (portfolio.ts): its load event comes only after every font of the article. */
+function loadFrame(path, tell) {
   const overlay = ensureOverlay();
   const frame = document.createElement('iframe');
   frame.className = 'project-overlay-frame';
@@ -175,7 +211,9 @@ function loadFrame(path) {
   frame.style.visibility = 'hidden';
   return new Promise((resolve) => {
     let done = false;
-    const finish = () => { if (!done) { done = true; clearTimeout(timer); resolve(frame); } };
+    const finish = () => { if (!done) { done = true; clearTimeout(timer); window.removeEventListener('message', heard); resolve(frame); } };
+    const heard = (e) => { if (e.source === frame.contentWindow && e.data?.type === 'portfolio:ready') { tell(1); requestAnimationFrame(finish); } };
+    window.addEventListener('message', heard);
     const timer = setTimeout(finish, 8000);
     frame.addEventListener('load', async () => {
       let doc = null;
@@ -187,6 +225,7 @@ function loadFrame(path) {
         frame.remove();
         done = true;
         clearTimeout(timer);
+        window.removeEventListener('message', heard);
         resolve({ failed: true });
         return;
       }
@@ -240,7 +279,8 @@ function openProject(href, { push = true } = {}) {
 
     await runPageTransition({
       color: project && project.color,
-      prepare: () => (standalone ? loadFrame(path) : fetchProjectDoc(path)),
+      label: project && { kind: project.kind, name: project.name },
+      prepare: (tell) => (standalone ? loadFrame(path, tell) : fetchProjectDoc(path)),
       swap: (payload) => {
         if (payload && payload.failed) {
           // The page that came back isn't the case study: stay where we were.
@@ -263,6 +303,8 @@ function openProject(href, { push = true } = {}) {
         return standalone ? showFrame(payload, path) : showProjectDoc(payload, path, project);
       },
     });
+    // (It builds the rest of its demos now: that would have held the blinds up.)
+    if (standalone) document.querySelector('.project-overlay-frame')?.contentWindow?.postMessage({ type: 'portfolio:shown' }, window.location.origin);
   });
 }
 
@@ -390,6 +432,10 @@ function init() {
     for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, () => clearTimeout(tap), { passive: true });
     document.addEventListener('focusin', onIntent, { passive: true });
   } else for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
+
+  // (After the home page's own files, and not while it opens.)
+  const opened = new Promise((r) => { if (window.__startupDone) r(); else window.addEventListener('portfolio:startup-done', r, { once: true }); });
+  Promise.all([picturesWanted, opened]).then(fetchAsTheyComeNear);
 
   // From inside the Nexus frame: "All projects" and "Next project".
   window.addEventListener('message', (e) => {
