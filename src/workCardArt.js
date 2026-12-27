@@ -2,6 +2,8 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 
 import { picturesWanted } from './fetchPictures.js';
+import { FILMED } from './layout.js';
+import rings from './assets/cards/axis-rings.webp';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -12,7 +14,11 @@ gsap.registerPlugin(ScrollTrigger);
  * layers drift at their own depth as the card passes. No zooming inside the card on scroll; the card's own
  * reveal does that. Hover moves are CSS (styles.css, round 6), on
  * inner groups, so they never fight the transforms set here; the heatmap's flicker is the one hover done here.
- * Desktop only: phones show the cards' own mobile pictures.
+ * Not on phones, which show the cards' own mobile pictures.
+ *
+ * On tablets the first drawing of a card has to be light. Safari draws a whole card in one frame, in the middle of a scroll, as the
+ * first sliver of it is uncovered, and decodes its pictures there and then: Axis took 40 to 60 ms of an iPad's, and each of the others
+ * lost it a frame or two. So their pictures are decoded beforehand (decodeAhead), and Axis's rings are one picture (putTogether).
  */
 
 const getScroller = () => ((window.smoothScroll && window.smoothScroll.isRunning) ? '#content' : window);
@@ -100,15 +106,37 @@ function enterpriseCard(card) {
   };
 }
 
-/** The pieces, put in place: not on narrow layouts, which show a picture of their own and would download these for nothing. */
+/** The pieces, put in place: not on narrow layouts, which show a picture of their own and would download these for nothing.
+ *  Axis's six rings, see-through pictures up to the size of the card, only move apart under a mouse: without one they are one, solid. */
 function putTogether() {
-  document.querySelectorAll('template.wc-art-parts').forEach((t) => t.replaceWith(t.content));
+  document.querySelectorAll('template.wc-art-parts').forEach((t) => {
+    const [first, ...others] = FILMED ? t.content.querySelectorAll('.axis-ring') : [];
+    if (first) { first.querySelector('image').setAttribute('href', rings); others.forEach((r) => r.remove()); }
+    t.replaceWith(t.content);
+  });
+}
+
+/** Each card's pictures decoded as it comes within a screen, off the page's thread and one after the other; the card is then drawn from
+ *  that. (They are decoded once either way: it takes no more memory, only sooner.) */
+function decodeAhead() {
+  let last = Promise.resolve();
+  const near = new IntersectionObserver((entries) => {
+    for (const { isIntersecting, target } of entries) {
+      if (!isIntersecting) continue;
+      const photo = target.querySelector('.work-card-background'), url = photo && /url\("?([^")]+)"?\)/.exec(getComputedStyle(photo).backgroundImage)?.[1];
+      for (const src of [...[...target.querySelectorAll('.wc-art image')].map((i) => i.getAttribute('href')), url].filter(Boolean)) {
+        last = last.then(() => { const i = new Image(); i.src = src; return i.decode(); }).catch(() => {});
+      }
+    }
+  }, { rootMargin: '100% 0px' });
+  document.querySelectorAll('.work-cards .work-card-link').forEach((a) => near.observe(a));
+  return () => near.disconnect();
 }
 
 async function initWorkCardArt() {
   await picturesWanted;
   const mm = gsap.matchMedia();
-  mm.add('(width > 768px)', putTogether);
+  mm.add('(width > 768px)', () => { putTogether(); return FILMED ? decodeAhead() : undefined; });
   mm.add('(width > 768px) and (prefers-reduced-motion: no-preference)', () => {
     const cleanups = [
       ...[...document.querySelectorAll('.work-cards .work-card-axis')].map(axisCard),
