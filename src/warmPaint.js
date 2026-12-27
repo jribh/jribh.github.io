@@ -78,6 +78,9 @@ const ALONE = `
 const GLASS = [[16, 20, 40, 40], [16.375, 80.109, 587.25, 72.313]].map(([x, y, w, h]) => [0.5, 1, 1.5, 3, 4, 5, 9, 12]
   .map((n) => `<div style="position:fixed;left:${x}px;bottom:${y}px;z-index:10001;width:${w}px;height:${h}px;border-radius:16.8px;-webkit-backdrop-filter:blur(${n}px);backdrop-filter:blur(${n}px);pointer-events:none"></div>`).join('')).join('');
 
+// The site's cursor inverts what is under it, by a shader of its own (0.09 s at a visitor's first movement of the mouse): a black one, which leaves the black as it is.
+const CURSOR = '<div style="position:fixed;left:80px;bottom:20px;z-index:10002;width:32px;height:32px;border-radius:50%;background:#000;mix-blend-mode:difference;will-change:transform;pointer-events:none"></div>';
+
 // And one of the page's own pieces, which no sample stood in for: the bar at the foot, coming in as it does in the intro (move: how far it is, 0..1).
 function rehearsal() {
   const stage = document.createElement('div'), bar = document.querySelector('.bottom-bar');
@@ -166,7 +169,7 @@ export async function warmPaint() {
   samples.setAttribute('aria-hidden', 'true');
   const style = document.createElement('style');
   style.textContent = STYLE;
-  samples.innerHTML = `<div class="warm-samples">${LAYERS}<div class="sheet">${PAINT}</div><div class="sheet">${DRAWN}</div></div><div class="warm-samples warm-samples--alone">${ALONE}</div>${GLASS}`;
+  samples.innerHTML = `<div class="warm-samples">${LAYERS}<div class="sheet">${PAINT}</div><div class="sheet">${DRAWN}</div></div><div class="warm-samples warm-samples--alone">${ALONE}</div>${GLASS}${CURSOR}`;
   const { stage, move } = rehearsal();
   const ink = samples.querySelector('canvas').getContext('2d');
   if (ink) { ink.fillStyle = '#a20'; ink.fillRect(0, 0, 200, 200); }
