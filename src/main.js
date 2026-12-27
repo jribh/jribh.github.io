@@ -216,6 +216,7 @@ const activateLoadingOverlay = () => {
   if (typeof window.visualViewport !== 'undefined') {
     document.documentElement.style.overflow = 'hidden';
   }
+  document.documentElement.classList.remove('is-held'); // (it held the page until here: index.htm)
   
   // Prevent scroll events
   window.addEventListener('scroll', preventScroll, { passive: false, capture: true });

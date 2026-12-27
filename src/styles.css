@@ -95,6 +95,9 @@ html, body {
     overflow-x: hidden;
 }
 
+/* Computers, from the first paint until the scripts hold the page themselves (index.htm). */
+html.is-held { overflow: hidden; }
+
 body {
     overflow-x: hidden !important;
     overflow-y: auto;
