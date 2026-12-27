@@ -2115,8 +2115,8 @@ function _sizeCanvas(){
   if (theCanvas.width !== w || theCanvas.height !== h) { theCanvas.width = w; theCanvas.height = h; }
   _setGrain();
 }
-/** Light mode has less of it: as much less as it has of the picture. */
-function _setGrain(){ if (!IS_FILM) grainPass.amount = grainStrength(_themeShares.l, window.devicePixelRatio || 1); }
+/** Light mode has less of it: as much less as it has of the picture. And the coarser the canvas, the less. */
+function _setGrain(){ if (!IS_FILM) grainPass.amount = grainStrength(_themeShares.l, theCanvas.width / Math.max(1, _lastCSSW)); }
 
 /** Draws at the level quality.js is at now. */
 function applyLevel(why){

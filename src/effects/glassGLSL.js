@@ -422,15 +422,25 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 // less again on a pale room (light mode, Contact), as paper has it. It never changes how bright a place is on the whole.
 export const GRAIN = {
   // The noise from end to end, as a share of white: on black, and in the midtones.
-  dark: [0.0202, 0.1025],  // dark mode and section 2's red room (the cards' tile goes with it: tools/grain/make.mjs)
-  light: [0.0187, 0.085],  // light mode: less, as the user asked
+  // (At full quality on a MacBook, as the user set it there. Elsewhere it goes by the size of the specks: grainStrength.)
+  dark: [0.0162, 0.082],   // dark mode and section 2's red room (the cards' tile goes with it: tools/grain/make.mjs)
+  light: [0.015, 0.068],   // light mode: less, as the user asked
   onWhite: 0.5,            // the share of the midtones' that white gets
   full: [0.24, 0.62],      // all of it between these brightnesses
 };
 /** How strong it is, [on black, in the midtones]. light: how much of the picture light mode has (0..1; it comes up at Contact, so the
- * one runs into the other with the scroll). dpr: on a screen of large pixels (an ordinary monitor) a speck is about twice the size it
- * is on a sharp one, and stands out as much more. */
-export const grainStrength = (light, dpr = 2) => GRAIN.dark.map((d, i) => (d + (GRAIN.light[i] - d) * light) * Math.min(1, 0.3 + 0.35 * dpr));
+ * one runs into the other with the scroll).
+ * px: how many pixels the grain is drawn with to a point of the page, whatever the screen has. The wider a speck, the more of it the
+ * eye picks up, so it is weaker on an ordinary monitor and wherever the scene is drawn more coarsely (lower quality, a tablet in
+ * motion): there it looked up to a third stronger than at full quality. (By how much was fitted to screenshots blurred as an eye
+ * blurs them: it comes out at 70 to 100% of what a MacBook shows.) Specks wider than a point are seen one by one, so there it goes, to
+ * none at 0.6. near: how much nearer than a computer's the screen is held, which makes them that much larger (HELD: phones, tablets).
+ * (The cards' and banners' follow the same rule: styles.css, --grain-much.) */
+export const HELD = 1.1;
+export const grainStrength = (light, px, near = 1) => {
+  const much = Math.min(1, px / 2 / near) ** 0.9 * Math.max(0, Math.min(1, (px - 0.6) / 0.4));
+  return GRAIN.dark.map((d, i) => (d + (GRAIN.light[i] - d) * light) * much);
+};
 
 export const GRAIN_GLSL = /* glsl */`
 float grainNoise(vec2 p) { // -0.5..0.5, even, and without a sine, which phones work out too coarsely

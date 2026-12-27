@@ -2260,11 +2260,12 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 /* The grain, on every project's card and banner and on what flies between them (flight.js): one tile, a speck to a pixel of the
    screen (tools/grain/make.mjs), as the scene has it (effects/glassGLSL.js, GRAIN). It lies still while the picture under it moves.
    --wash: a flat grey under it, which the pictures' own grain used to carry: without it their colours change. */
-:root { --grain-size: 256px; --grain-much: 0.65; } /* (an ordinary monitor: large pixels, so less of it) */
-@media (min-resolution: 1.2dppx) { :root { --grain-size: 204.8px; --grain-much: 0.74; } }
-@media (min-resolution: 1.4dppx) { :root { --grain-size: 170.667px; --grain-much: 0.83; } }
-@media (min-resolution: 1.7dppx) { :root { --grain-size: 146.286px; --grain-much: 0.91; } }
+:root { --grain-size: 256px; --grain-much: 0.54; } /* (an ordinary monitor: specks twice as wide, so weaker: glassGLSL.js, grainStrength) */
+@media (min-resolution: 1.2dppx) { :root { --grain-size: 204.8px; --grain-much: 0.66; } }
+@media (min-resolution: 1.4dppx) { :root { --grain-size: 170.667px; --grain-much: 0.77; } }
+@media (min-resolution: 1.7dppx) { :root { --grain-size: 146.286px; --grain-much: 0.89; } }
 @media (min-resolution: 1.9dppx) { :root { --grain-size: 128px; --grain-much: 1; } } /* (phones too: two to a point, as their scene) */
+@media (min-resolution: 1.9dppx) and (hover: none) and (pointer: coarse) { :root { --grain-much: 0.92; } } /* (phones and tablets are held nearer: HELD) */
 .work-card::before,
 .work-card-mobile-banner::after,
 .project-details-hero::after,
