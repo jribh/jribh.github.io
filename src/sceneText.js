@@ -493,22 +493,38 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
    * Under the loading screen (main.js): compiles the planes' shader, and draws the words once, half written, on a canvas
    * of no use after, so the browser has made what it draws them with. (The first masked stroke of EYE CANDY held the
    * first scroll to section 2 for a tenth of a second.)
+   * picture: the target they are drawn into. A Mac builds the shader again at its first real draw, for each kind of target,
+   * which held the scroll where it began: 46 ms for the picture, 23 for the hair's layer.
    */
-  function prewarm() {
+  function prewarm(picture) {
     try {
       renderer.compile(textScene, camera);
+      const { mesh } = items[0], shown = mesh.visible, target = renderer.getRenderTarget(), auto = renderer.autoClear, on = iridUniforms.uIridOn.value;
+      mesh.visible = true; renderer.autoClear = false; iridUniforms.uIridOn.value = 1;
+      try {
+        renderer.setRenderTarget(picture);
+        renderer.render(textScene, camera);
+        renderLayer(true);
+      } finally {
+        mesh.visible = shown; renderer.autoClear = auto; iridUniforms.uIridOn.value = on; layerOn = false;
+        renderer.setRenderTarget(target);
+      }
       const canvas = document.createElement('canvas');
       const tex = new THREE.CanvasTexture(canvas);
+      tex.premultiplyAlpha = true; // (as the words' own: it is copied another way without)
       const pr = Math.min(2, renderer.getPixelRatio());
       for (const it of items) {
         const el = it.find(), r = el && el.getBoundingClientRect();
         if (!r || !(r.width > 0)) continue;
         canvas.width = Math.max(2, Math.round(r.width * pr)); canvas.height = Math.max(2, Math.round(r.height * pr));
-        if (it.kind === 'svg') drawSvg(el, canvas, scratch, '#fff', 0.5);
-        else drawText(el, canvas, pr);
         tex.dispose();
-        tex.needsUpdate = true;
-        renderer.initTexture(tex); // (drawn when it is needed: now)
+        // (Twice: once its copy has gone to the graphics chip, the browser draws on a canvas in another way.)
+        for (const part of it.kind === 'svg' ? [0.4, 0.5] : [1]) {
+          if (it.kind === 'svg') drawSvg(el, canvas, scratch, '#fff', part);
+          else drawText(el, canvas, pr);
+          tex.needsUpdate = true;
+          renderer.initTexture(tex); // (drawn when it is needed: now)
+        }
       }
       tex.dispose();
     } catch {}

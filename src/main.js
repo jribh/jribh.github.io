@@ -268,8 +268,8 @@ function tryStartStartupSequence() {
   // The bar's last stretch comes after all of it, so it runs smoothly into the opening.
   const frames = (n) => new Promise((done) => { const next = () => (n-- > 0 ? requestAnimationFrame(next) : done()); next(); });
   frames(2).then(() => {
-    sceneText.prewarm();
-    embers.prewarm();
+    sceneText.prewarm(composer.inputBuffer);
+    embers.prewarm(composer.inputBuffer);
     prewarmLooks();
     sceneResting = true;
     return Promise.all([frames(2), pagePainted, logoAnimationComplete]);
@@ -2930,13 +2930,15 @@ function prewarmLooks() {
  *  goes by the target's kind too, hence the picture's own. */
 function prewarmGlassHair() {
   if (!_hairTheme) return;
-  const target = renderer.getRenderTarget(), on = iridUniforms.uIridOn.value;
+  const target = renderer.getRenderTarget(), on = iridUniforms.uIridOn.value, sparks = embers.backMesh, lit = sparks.visible;
   try {
     iridUniforms.uIridOn.value = 1;
+    sparks.visible = true; // (they come up in the middle of the intro)
     setHairGlass(true);
     renderScene.render(renderer, composer.inputBuffer, null, 0, false);
   } catch {} finally {
     setHairGlass(on > 0);
+    sparks.visible = lit;
     iridUniforms.uIridOn.value = on;
     renderer.setRenderTarget(target);
   }

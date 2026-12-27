@@ -1710,6 +1710,10 @@ html.head-first { --font-heading-serif: serif; --font-caps: sans-serif; }
     text-shadow: 0 0 6px rgba(0, 0, 0, 0.35), 0 0 16px rgba(0, 0, 0, 0.75);
 }
 
+/* Ordinary monitors: the page's small drawings on layers of their own. Painted with the page, the first of them needs a shader Chrome builds then
+   and there, which held a first visitor's scroll for 0.13 s (warmPaint.js has no sample for it: none brought it up). */
+@media (max-resolution: 1.5dppx) { :is(.ornament, .ornament-em-dash, .btn-instagram__icon, .contact-return-icon, .contact-email-icon, .contact-copy-icon, .contact-form-submit-icon, .theme-switch__glyph) { will-change: transform; } }
+
 /* Ensure ornaments within word spans display correctly */
 .enterprise-right .body-default .text-reveal-word .ornament,
 .enterprise-right .body-default .text-reveal-word .ornament-em-dash {

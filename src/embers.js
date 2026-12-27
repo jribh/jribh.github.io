@@ -169,15 +169,22 @@ export function createEmbers({ scene, camera, renderer, getDepthTarget = () => n
     }
   }
 
-  /** Compiles both layers' shaders ahead of their first frame (main.js, under the loading screen). */
-  function prewarm() {
+  /** Compiles both layers' shaders ahead of their first frame, and draws the front one once into the picture it will be in, as a
+   *  Mac builds it again for that (35 ms with the back one's, in the middle of the intro). main.js, under the loading screen, where
+   *  prewarmGlassHair() does the same for the back one. */
+  function prewarm(picture) {
     try {
-      const v = back.mesh.visible;
+      const v = back.mesh.visible, target = renderer.getRenderTarget(), auto = renderer.autoClear;
       back.mesh.visible = true;
       renderer.compile(frontScene, camera);
       const s = new THREE.Scene();
       s.add(back.mesh);
       renderer.compile(s, camera);
+      renderer.autoClear = false;
+      renderer.setRenderTarget(picture);
+      renderer.render(frontScene, camera);
+      renderer.autoClear = auto;
+      renderer.setRenderTarget(target);
       scene.add(back.mesh);
       back.mesh.visible = v;
     } catch {}
