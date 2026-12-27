@@ -155,7 +155,7 @@ try {
     const files = fine ? await solos(raw, opt('crf') || '26') : await films(raw, 'head', opt('crf') || '27', opt('crf264') || '26', 90);
     if (!fine) await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
     for (const f of files) keep(f);
-    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
+    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, ...(tablet ? { bytes: fs.statSync(files[0]).size } : {}), frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
   }
   if (wants('turn') && tablet) {
     const count = SECONDS * FPS, raw = path.join(tmp, 'turn.mkv'), turned = (s) => ({ ...s, orbit: -TURN.by });

@@ -52,7 +52,9 @@ const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 // a second, so that costs no more than a scroll at less. It goes back as a finger comes down, before the scroll has begun.
 const REST_AFTER = 350, SHARP_AFTER = 900; // (ms: the canvas; the finer film, which takes a moment's work to set down)
 const TURN = 18;        // degrees: how far the head turns at Contact, beside the form (kit.turn), as desktop's does (main.js updateSection6Effects)
-const FINE_FROM = 6;    // Mbit/s: the finer film (kit.fine) on lines at least this quick, as the pictures before it came in
+const FINE_FROM = 5;    // Mbit/s: the finer films (kit.fine) and the turn from here on. (As lineSpeed reads it, about 0.7 of the line: 7 in truth.)
+const FINE_WITHIN = 12e3; // ms a finer film may take to be here, all of it: longer, and the line was judged wrong
+const LINE_KEY = 'line-mbit', LINE_DAYS = 30; // what the line gave when it was last really used
 
 // Between dark and light, as the room goes there (COMPOSE in shaders.js): by way of ember and peach. (0..255; t: how far.)
 const toLab = (c) => {
@@ -186,6 +188,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
   function load() {
     const [film, film264] = kit.film;
+    loopFrom = performance.now();
     video.src = hevc ? film : film264;
     if (hevc) video.addEventListener('error', () => { video.src = film264; if (wanted) play(); }, { once: true });
     document.body.append(video);
@@ -220,10 +223,37 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   // shows then, so each has fewer pixels than the usual film with its three. In motion that one shows; it plays on underneath, in step,
   // so it is there at once as a finger comes down. (All three lights in one film this fine lost an M1 iPad Pro 16% of the next
   // scroll's frames.) Each is fetched when its light is first rested in.
-  const sharp = { films: [], v: null, light: -1, on: false, turn: 0, busy: false, lids: null, from: null, may: false };
+  const sharp = { films: [], all: [], line: null, proven: false, v: null, light: -1, on: false, turn: 0, busy: false, lids: null, from: null, may: false };
   const LEAD = 0.45, LATE = 0.05; // s: how far ahead it is set down, to be ready there in time; how long it takes to start
   const between = (a, b) => { const n = META.seconds, d = ((a - b) % n + n) % n; return d > n / 2 ? d - n : d; }; // (round the loop)
-  async function maySharpen() {
+  // How quick the line is, in Mbit/s: by the loop, the largest thing every visit fetches (4 MB), as far as it is in when it can play through. (The first
+  // small pictures, by which it went before, mostly measure the way there and back: 8 on a line of 60.) On a visit whose files come from the
+  // browser's own store there is nothing to measure: what the line gave last time counts, and an unknown one passes, as the finer films are watched.
+  let loopFrom = 0;
+  function lineSpeed(pictures) {
+    const sent = performance.getEntriesByType('resource').reduce((n, e) => n + (/\.(mp4|webp)$/.test(e.name) ? e.transferSize || 0 : 0), 0);
+    if (sent < 3e5) { try { const [v, at] = (localStorage.getItem(LINE_KEY) || '').split('@').map(Number); return at && Date.now() - at < LINE_DAYS * 864e5 ? v : Infinity; } catch { return Infinity; } }
+    const b = video.buffered, loop = b.length ? b.end(b.length - 1) / META.seconds * META.bytes * 8 / 1000 / Math.max(1, performance.now() - loopFrom) : 0;
+    return keepSpeed(Math.max(pictures, loop));
+  }
+  function keepSpeed(mbit) { try { localStorage.setItem(LINE_KEY, `${mbit.toFixed(1)}@${Date.now()}`); } catch { /* private mode */ } return mbit; }
+  /** A finer film on its way: all of it in time, or it and the others are given up. (The page's pictures may come beside it: half the speed will do.) */
+  async function watchFilm(v) {
+    for (const from = performance.now(); performance.now() - from < FINE_WITHIN;) {
+      await new Promise((r) => setTimeout(r, 400));
+      if (v.buffered.length && v.buffered.end(v.buffered.length - 1) > META.seconds - 0.2) {
+        const sent = performance.getEntriesByName(v.currentSrc).reduce((n, e) => n + (e.transferSize || 0), 0), mbit = sent * 8 / 1000 / (performance.now() - from);
+        if (sent > 3e5 && mbit < FINE_FROM / 2) keepSpeed(mbit); else sharp.proven = true;
+        return;
+      }
+      if (!v.isConnected) return;
+    }
+    keepSpeed(0);
+    dropSharp();
+  }
+  async function maySharpen(pictures) {
+    sharp.line = +lineSpeed(pictures).toFixed(1);
+    if (sharp.line < FINE_FROM) return;
     if (navigator.connection?.saveData || !navigator.mediaCapabilities) return;
     const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: kit.fine.asks }).catch(() => null);
     sharp.may = !!can?.supported && can.powerEfficient; // (in hardware. Safari calls no film smooth: keepsUp looks for itself)
@@ -235,15 +265,17 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (sharp.films[light] === undefined) {
       const v = reel();
       sharp.films[light] = null;
+      sharp.all.push(v);
       v.loop = true;
       v.src = kit.fine.films[light];
       document.body.append(v);
+      watchFilm(v);
       // (Safari fetches a film's pictures only once it has been played.)
       prime(v).then(() => { sharp.films[light] = v; }, () => v.remove());
     }
     return sharp.films[light];
   }
-  function dropSharp() { dull(); sharp.may = false; for (const v of sharp.films) v?.remove(); sharp.films = []; }
+  function dropSharp() { dull(); sharp.may = false; for (const v of sharp.all) { v.removeAttribute('src'); v.load(); v.remove(); } sharp.films = []; sharp.all = []; }
   /** The page rests: sets the finer film down a little ahead of the usual one, waits for that to get there, and takes over. */
   async function sharpen() {
     const v = sharp.v, turn = ++sharp.turn, mine = () => turn === sharp.turn;
@@ -307,7 +339,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   /** Gets it, and its first picture onto the graphics chip, while the page rests: at the earliest once it has left the top. */
   function readyTurn(now, vh) {
-    if (!turnable() || turn.drawn || !playing || !resting || now - movedAt < SHARP_AFTER || page < 0.5 * vh) return;
+    if (!turnable() || !sharp.proven || turn.drawn || !playing || !resting || now - movedAt < SHARP_AFTER || page < 0.5 * vh) return;
     if (!turn.coming) fetchTurn(); else if (turn.v) drawTurn();
   }
   function drawTurn() { upload(gl, tex.turn, turn.v); upload(gl, tex.turnLids, turn.lids); turn.drawn = true; }
@@ -728,7 +760,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const v = await Promise.race([found, Promise.all([until, waited]).then(() => { late = true; return null; })]);
     if (late) giveUpRise();
     load();
-    if (kit.fine && hevc && mbit >= FINE_FROM && !reduced) video.addEventListener('canplaythrough', maySharpen, { once: true });
+    if (kit.fine && hevc && !reduced) video.addEventListener('canplaythrough', () => maySharpen(mbit), { once: true });
     if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
     if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(kit.level(S.upright)); upload(gl, tex.unlit, pictures.unlit); }
@@ -742,6 +774,6 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     play, kick,
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
-    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
   };
 }
