@@ -603,8 +603,15 @@ function init() {
     document.addEventListener('focusin', onIntent, { passive: true });
   } else {
     for (const type of ['pointerover', 'pointerdown', 'focusin']) document.addEventListener(type, onIntent, { passive: true });
-    let resting = 0;
-    cardOf('nexus')?.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') resting = setTimeout(warmUp, 160, resolvePath(new URL(NEXUS_ENTRY, document.baseURI).href)); });
+    // (Resting on the card: the page stands still under the cursor too. As it scrolls, the card passes under a cursor that nobody moved, and starting the
+    // article then held the first scroll for 70 to 120 ms.)
+    let resting = 0, stood = 0;
+    const rests = () => {
+      const y = window.smoothScroll?.scrollCurrent ?? window.scrollY, still = Math.abs(y - stood) < 0.5;
+      stood = y;
+      if (still) warmUp(resolvePath(new URL(NEXUS_ENTRY, document.baseURI).href)); else resting = setTimeout(rests, 400);
+    };
+    cardOf('nexus')?.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { stood = NaN; resting = setTimeout(rests, 50); } });
     cardOf('nexus')?.addEventListener('pointerleave', () => clearTimeout(resting));
   }
 
