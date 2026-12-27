@@ -47,12 +47,23 @@ export function texture(gl, { filter = gl.LINEAR, min = filter, wrap = gl.CLAMP_
   return t;
 }
 
-/** Puts a picture, a canvas or a video's current frame into a texture. */
+let between = null; // (a canvas, where the browser won't put a decoded picture straight into a texture)
+function viaCanvas(shot) {
+  between ??= document.createElement('canvas');
+  if (between.width !== shot.displayWidth || between.height !== shot.displayHeight) { between.width = shot.displayWidth; between.height = shot.displayHeight; }
+  between.getContext('2d', { alpha: false }).drawImage(shot, 0, 0);
+  return between;
+}
+
+/** Puts a picture, a canvas or a video's current frame into a texture (or a decoded film's: decoded.js). */
 export function upload(gl, t, source, { premultiply = false, mips = false } = {}) {
   gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  const put = (from) => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
+  if (!source.shot) put(source);
+  else if (between) put(viaCanvas(source.shot));
+  else try { put(source.shot); } catch { put(viaCanvas(source.shot)); }
   if (mips) gl.generateMipmap(gl.TEXTURE_2D);
 }
 

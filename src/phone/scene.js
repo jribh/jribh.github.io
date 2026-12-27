@@ -27,6 +27,7 @@ import { UNDER_BARS } from './edges.js';
 import { barTakes } from '../barColour.js';
 import { readable } from '../readPicture.js';
 import { sectionWords, talkWords } from './words.js';
+import { DecodedFilm, canDecode } from './decoded.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
@@ -43,7 +44,9 @@ const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
 const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
 const EASE = 0.06, BEHIND = 0.3;
-const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up
+const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up...
+const RISE_WAIT_DECODED = 3500; // ... and where it is decoded here, which takes more of the file at first (decoded.js)
+const LOOK_AFTER = 500, STOPPED = 2500, RISE_WITHIN = 6000; // ms: how often the films are looked after; no new picture for so long means one is stuck; the opening's film may take this long in all
 const LEISURE = 3;      // ms at a time, for work done while the logo draws itself
 const A_PICTURE = 7e4;  // bytes: one's size until its server has said
 // A device that can't hold SLOW ms a frame while scrolling takes the next of its densities (pixels per CSS pixel, kit.js).
@@ -181,14 +184,22 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     v.className = 'phone-film';
     return v;
   };
-  const usual = reel();
+  let usual = reel();
   usual.loop = true;
+  // Where a video may not start by itself (Safari in Low Power Mode, or told never to), the films are decoded here instead (decoded.js), from
+  // the first refusal on. Where that can't be either, the still picture stays until a tap.
+  let decodes = false, barred = false;
+  const refused = (e) => e?.name === 'NotAllowedError' && !decodes && canDecode();
   let video = usual; // (the one that plays: at Contact on its side, turn.v)
   const hevc = video.canPlayType('video/mp4; codecs="hvc1.1.6.L150.B0"');
   let playing = false, wanted = false, fresh = false, seen = -1, wrapped = false, blink = -1;
-  function load() {
+  let first = 0; // (Mbit/s, by the first pictures)
+  function load(mbit = first) {
+    first = mbit;
     const [film, film264] = kit.film;
     loopFrom = performance.now();
+    if (decodes) { usual.remove(); usual = video = decoded([film264, film]); judge(); usual.load(); return; }
+    judge();
     video.src = hevc ? film : film264;
     if (hevc) video.addEventListener('error', () => { video.src = film264; if (wanted) play(); }, { once: true });
     document.body.append(video);
@@ -198,7 +209,38 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (!sharp.on) frameIn(t);
     if (!video.paused) nextFrame();
   }
-  const frameIn = (t) => { if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); } };
+  /** Once the loop is in: whether the line is quick enough for the finer films and the turn. */
+  function judge() { if (kit.fine && hevc && !reduced) video.addEventListener('canplaythrough', () => maySharpen(first), { once: true }); }
+  /** A film that goes round, decoded here. */
+  function decoded(urls) {
+    const v = new DecodedFilm(urls);
+    v.loop = true;
+    v.addEventListener('error', () => cantDecode(v));
+    return v;
+  }
+  /** The films from here on without the browser's video. */
+  function decodeAll() {
+    decodes = true;
+    dropSharp();
+    const at = video.currentTime, turned = video !== usual, old = usual;
+    load();
+    old.remove(); old.removeAttribute('src'); old.load();
+    if (turn.v) { const v = decoded([turn.v.src]); turn.v.remove(); turn.v = v; v.load(); }
+    video = turned ? turn.v : usual;
+    video.currentTime = at;
+  }
+  /** It can't be decoded either: back to the browser's, which a tap starts. */
+  function cantDecode(v) {
+    if (v !== usual) { if (turn.v === v) turn.v = null; if (video === v) { video = usual; play(); } v.remove(); return; }
+    barred = true; decodes = false; playing = false;
+    v.remove();
+    const own = video === v;
+    usual = reel(); usual.loop = true;
+    if (own) video = usual;
+    usual.src = hevc ? kit.film[0] : kit.film[1];
+    document.body.append(usual);
+  }
+  const frameIn = (t) => { lastFrame = performance.now(); if (t !== seen) { if (t < seen - 1) wrapped = true; seen = t; fresh = true; kick(); } };
   const asked = new Set();
   const nextFrame = () => {
     const v = video;
@@ -210,7 +252,28 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function play() {
     wanted = true;
     if (reduced || !moves() || !video.paused) return;
-    video.play().then(() => { playing = true; nextFrame(); }, () => {}); // (Low Power Mode refuses: the still picture stays, until a tap)
+    const v = video;
+    lastFrame = performance.now();
+    v.play().then(() => { if (v === video) { playing = true; nextFrame(); } }, (e) => {
+      if (v !== video) return;
+      if (refused(e)) { decodeAll(); if (wanted) play(); } else if (e?.name === 'NotAllowedError') barred = true; else if (decodes && e?.name === 'NotSupportedError') cantDecode(v);
+    }); // (paused meanwhile: lookAfter starts it again if it is still wanted)
+  }
+  /** Starts a film again that stopped without being told to: the system pauses them for a call, for another app's sound, or on its own, and says nothing. */
+  let lastFrame = 0, stuck = 0;
+  function lookAfter() {
+    if (!open || away || document.hidden || lost || reduced) return;
+    const since = performance.now() - lastFrame;
+    if (rise?.running && !rise.over) { if (performance.now() - rise.at > STOPPED || performance.now() - rise.from > RISE_WITHIN) { endRise(); play(); } return; }
+    if (!wanted || barred || !moves()) return;
+    if (sharp.on && (sharp.v.paused || since > STOPPED)) dull();
+    if (sharp.on) return;
+    if (video.paused) play();
+    else if (since < STOPPED) stuck = 0;
+    else if (video.readyState >= 3 && !video.seeking) { // (else it is still on its way)
+      if (++stuck > 2 && !decodes && canDecode()) { stuck = 0; decodeAll(); } else { video.pause(); asked.delete(video); }
+      play();
+    }
   }
   /** Has a film ready to go at once: plays it up to its first frame and holds it there. Fails where it may not play by itself (Low Power Mode). */
   async function prime(v) {
@@ -253,11 +316,11 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
   async function maySharpen(pictures) {
     sharp.line = +lineSpeed(pictures).toFixed(1);
-    if (sharp.line < FINE_FROM) return;
-    if (navigator.connection?.saveData || !navigator.mediaCapabilities) return;
+    if (sharp.line < FINE_FROM || navigator.connection?.saveData) return;
+    turn.may = true;
+    if (decodes || !navigator.mediaCapabilities) return; // (decoded here, the usual film does: Low Power Mode is for saving)
     const can = await navigator.mediaCapabilities.decodingInfo({ type: 'file', video: kit.fine.asks }).catch(() => null);
-    sharp.may = !!can?.supported && can.powerEfficient; // (in hardware. Safari calls no film smooth: keepsUp looks for itself)
-    turn.may = sharp.may;
+    sharp.may = !!can?.supported && can.powerEfficient && !decodes; // (in hardware. Safari calls no film smooth: keepsUp looks for itself)
     if (sharp.may) picture(kit.fine.lids).then((i) => { sharp.lids = i; }, () => {});
   }
   /** The film of a light, or null while it is on its way. */
@@ -271,7 +334,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       document.body.append(v);
       watchFilm(v);
       // (Safari fetches a film's pictures only once it has been played.)
-      prime(v).then(() => { sharp.films[light] = v; }, () => v.remove());
+      prime(v).then(() => { sharp.films[light] = v; }, () => { v.remove(); sharp.all = sharp.all.filter((o) => o !== v); });
     }
     return sharp.films[light];
   }
@@ -317,30 +380,44 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   // ---- the film for Contact, where the form stands beside the head (kit.turn: iPads on their side). There the head turns toward the form as it
   // makes room for it, with the scroll, as desktop's does (shaders.js TURNING). It is as large as the usual film, has the same nine seconds and plays in its
   // place, so there is still one film to decode; at rest a finer one of the turned head shows, as elsewhere. On an M1 iPad Pro it cost no frames.
-  // The two change places behind Work's cards or an open project, where nothing of them is seen. It comes last, on a quick line, while the page
-  // rests, and whole before it is used, so it can't stall. Without it (late, failed, Low Power Mode) the head faces us, as in portrait.
-  const turn = { v: null, coming: false, drawn: false, by: -1 }; // (by: degrees now; -1: the usual film)
+  // The two change places behind Work's cards or an open project, where nothing of them is seen. It is fetched on a quick line once the page has left
+  // the top, whole before it is used, so it can't stall, and started up while the page rests (that takes a moment's work). It waits for nothing
+  // else: it used to wait for a finer film to have come in time, and who scrolled down without a rest at the top never saw the head turn.
+  // Without it (late, failed) the head faces us, as in portrait.
+  const turn = { v: null, coming: false, drawn: false, by: -1, blob: null, tries: 0, starting: false }; // (by: degrees now; -1: the usual film)
   const TURNS = !!kit.turn && !!hevc && !reduced && CSS.supports('-webkit-touch-callout', 'none');
   const turnable = () => TURNS && turn.may && !stage() && moves();
   async function fetchTurn() {
     turn.coming = true;
     const line = new AbortController(), late = setTimeout(() => line.abort(), 9e4);
-    const v = reel();
     try {
-      const [film, lids] = await Promise.all([fetch(kit.turn.film, { signal: line.signal, priority: 'low' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }), picture(kit.turn.lids)]);
-      v.loop = true;
-      v.src = URL.createObjectURL(film);
-      document.body.append(v);
-      await Promise.race([prime(v), new Promise((_, no) => setTimeout(no, 1e4))]); // (a broken one may never say so)
-      v.addEventListener('error', () => { turn.v = null; });
-      turn.lids = lids;
-      turn.v = v;
-    } catch { v.remove(); } finally { clearTimeout(late); }
+      [turn.blob, turn.lids] = await Promise.all([fetch(kit.turn.film, { signal: line.signal, priority: 'low' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }), picture(kit.turn.lids)]);
+    } catch { if (++turn.tries < 3) setTimeout(() => { turn.coming = false; }, 5000 * turn.tries); } finally { clearTimeout(late); }
   }
-  /** Gets it, and its first picture onto the graphics chip, while the page rests: at the earliest once it has left the top. */
+  async function startTurn() {
+    turn.starting = true;
+    const src = URL.createObjectURL(turn.blob);
+    const start = async (v) => {
+      try { await Promise.race([prime(v), new Promise((_, no) => setTimeout(() => no(new Error('late')), 1e4))]); return v; } // (a broken one may never say so)
+      catch (e) { v.pause(); v.remove(); throw e; }
+    };
+    const plain = async () => { const v = reel(); v.loop = true; v.src = src; document.body.append(v); return start(v); };
+    try {
+      const v = await (decodes ? start(decoded([src])) : plain().catch((e) => { if (refused(e)) return start(decoded([src])); throw e; }));
+      v.addEventListener('error', () => { if (turn.v === v && v !== video) turn.v = null; });
+      turn.v = v;
+      kick();
+    } catch { if (++turn.tries < 3) turn.starting = false; else URL.revokeObjectURL(src); }
+  }
+  let later = 0;
+  /** Gets it, and its first picture onto the graphics chip: at the earliest once the page has left the top. */
   function readyTurn(now, vh) {
-    if (!turnable() || !sharp.proven || turn.drawn || !playing || !resting || now - movedAt < SHARP_AFTER || page < 0.5 * vh) return;
-    if (!turn.coming) fetchTurn(); else if (turn.v) drawTurn();
+    if (turn.drawn || !turnable() || !playing || page < 0.5 * vh) return;
+    if (!turn.coming && (sharp.proven || !sharp.all.length)) fetchTurn(); // (not beside a finer film, which is timed)
+    if (!turn.blob) return;
+    const rests = now - movedAt;
+    if (touching || rests < REST_AFTER) { clearTimeout(later); later = setTimeout(kick, REST_AFTER + 20 - (touching ? 0 : rests)); return; }
+    if (turn.v) drawTurn(); else if (!turn.starting) startTurn();
   }
   function drawTurn() { upload(gl, tex.turn, turn.v); upload(gl, tex.turnLids, turn.lids); turn.drawn = true; }
   /** Which of the two the page is at; whether it changed. unseen: they may change places. (Above Work they always may: the usual one has the red light.) */
@@ -360,18 +437,23 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   let rise = null; // { v, fresh, running, over }
   let coming = null; // its film while it is on its way
   async function findRise() {
-    const v = coming = reel();
+    const v = coming = reel(), [film, film264] = kit.rise(S.upright);
     const go = (url) => { if (coming !== v) throw new Error('given up'); v.src = url; return prime(v); };
     document.body.append(v);
     try {
-      const [film, film264] = kit.rise(S.upright);
       if (hevc) await go(film).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(film264); });
       else await go(film264);
       return v;
-    } catch { v.remove(); return null; }
+    } catch (e) {
+      v.remove(); v.removeAttribute('src'); v.load(); // (or it goes on downloading)
+      if (coming !== v || !refused(e)) return null;
+      decodes = true;
+      const own = coming = new DecodedFilm([film264, film]);
+      return prime(own).then(() => own, () => { own.remove(); return null; });
+    }
   }
   /** Too late: it stops coming, so what is needed next has the line. */
-  function giveUpRise() { const v = coming; coming = null; if (v) { v.removeAttribute('src'); v.load(); v.remove(); } }
+  function giveUpRise() { const v = coming; coming = null; if (v?.src) { v.removeAttribute('src'); v.load(); } v?.remove(); }
   /** Whether its frame really reaches the picture: the middle of its depth, which is the face. */
   function reaches(v) {
     if (v.videoWidth < META.w) return false; // (WebKit on Windows: see draw)
@@ -395,6 +477,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function startRise() {
     if (!rise || rise.running) return;
     rise.running = true;
+    rise.at = rise.from = performance.now();
     runRise();
   }
   function runRise() {
@@ -403,7 +486,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const frame = (_, meta) => {
       if (rise !== r) return;
       const t = (meta ? meta.mediaTime : r.v.currentTime) - lead;
-      r.fresh = true;
+      r.fresh = true; r.at = performance.now();
       if (moves() && t >= Math.min(0.5, video.currentTime - from) - 0.02) play();
       if (t >= lasts - 0.01) { r.over = true; if (!moves()) showStill(); }
       kick();
@@ -414,7 +497,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function endRise() { if (rise) { rise.v.pause(); rise.v.remove(); rise = null; } }
 
   const rest = () => { wanted = false; if (!video.paused) video.pause(); dull(); };
-  for (const type of ['touchend', 'click']) window.addEventListener(type, () => { if (wanted && video.paused) play(); }, { passive: true });
+  for (const type of ['touchend', 'click']) window.addEventListener(type, () => { barred = false; if (wanted && video.paused) play(); }, { passive: true });
   function showStill() { endRise(); upload(gl, tex.film, moves() ? pictures.first : pictures.wide); playing = false; }
 
   // ---- the words
@@ -594,8 +677,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
         const v = sharpFilm(light);
         if (v) { sharp.v = v; sharp.light = light; sharpen(); }
       }
-      readyTurn(now, vh);
     }
+    readyTurn(now, vh);
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
     if (state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
@@ -723,12 +806,12 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     for (const type of ['touchend', 'touchcancel']) window.addEventListener(type, (e) => { if (!e.touches.length) { touching = false; movedAt = Math.max(movedAt, performance.now()); } }, { passive: true });
   }
   window.addEventListener('resize', () => { if (measure()) { kick(); setTimeout(kick, 600); } }, { passive: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) runRise(); last = 0; covered = true; kick(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) { rise.at = rise.from = performance.now(); runRise(); } last = 0; covered = true; kick(); } });
   window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; topShown.bar = ''; } if (away) rest(); else { last = 0; covered = unseen = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } }); // (not built yet: that comes, below)
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
-  setInterval(kick, 500);
+  setInterval(() => { lookAfter(); kick(); }, LOOK_AFTER);
 
   measure(true);
   ask();
@@ -749,7 +832,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     await Promise.all(files.map(async ([k, url], i) => { pictures[k] = await pictureTold(url, (so, all) => { bytes[i] = [so, all]; tell(); }); }));
     told('model', 1);
     const mbit = bytes.reduce((s, b) => s + b[0], 0) * 8 / 1000 / Math.max(1, performance.now() - from);
-    const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(r, RISE_WAIT));
+    const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(() => (decodes ? setTimeout(r, RISE_WAIT_DECODED - RISE_WAIT) : r()), RISE_WAIT));
     found.then(() => { told('hdri', 1); told('files', 1); });
     await Promise.all([grain, drawn]);
     readRooms(roomsNow()).catch(() => {});
@@ -759,8 +842,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     let late = false;
     const v = await Promise.race([found, Promise.all([until, waited]).then(() => { late = true; return null; })]);
     if (late) giveUpRise();
-    load();
-    if (kit.fine && hevc && !reduced) video.addEventListener('canplaythrough', () => maySharpen(mbit), { once: true });
+    load(mbit);
     if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
     if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(kit.level(S.upright)); upload(gl, tex.unlit, pictures.unlit); }
@@ -774,6 +856,6 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     play, kick,
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
-    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
+    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, decodes, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
   };
 }
