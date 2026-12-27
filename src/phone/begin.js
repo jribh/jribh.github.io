@@ -30,11 +30,13 @@ export function begin(kit) {
   const logo = document.querySelector('.home-logo');
   if (logo) {
     let shown = 1;
-    window.addEventListener('scroll', () => {
+    const fade = () => {
       const o = Math.max(0, Math.min(1, 1.15 - window.scrollY / Math.max(60, logo.offsetTop)));
       if (Math.abs(o - shown) < 0.01 && o !== 0 && o !== 1) return;
       if (o !== shown) { shown = o; logo.style.opacity = o; logo.style.visibility = o ? '' : 'hidden'; }
-    }, { passive: true });
+    };
+    window.addEventListener('scroll', fade, { passive: true });
+    window.addEventListener('resize', fade, { passive: true }); // (turned upright, it is there again)
   }
 }
 

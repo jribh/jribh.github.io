@@ -49,6 +49,10 @@ html.is-film .enterprise-right .body-default .text-reveal-word { transition: non
    whole page a pixel or two wider for it. */
 html.is-phone .contact-heading-wrapper .char:not(.char-space) { --x: 0.1em; }
 
+/* On its side the hair reaches almost to the screen's top: no logo above it. (An iPhone's page is narrower than its screen then, 734px of 852
+   on a 15 Pro, as Safari keeps clear of the notch: so within .home-logo's 768px.) */
+@media (orientation: landscape) { html.is-phone .home-logo { display: none; } }
+
 /* The nav is always there, smaller on the way down the page (navSize.js). Its box and its bar's end short of the screen's edge: at the
    edge, Safari would take its colour for its own toolbar's. */
 html.is-phone .bottom-bar {
