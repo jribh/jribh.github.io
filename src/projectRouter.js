@@ -13,7 +13,7 @@ import { nextBanner } from './projectNext.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
 import { setRailContext, setRailItems, settleRail, scrollerContext, projectItems, docOffsetTop } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
-import './backButtonScroll.js';
+import './allProjects.js';
 import { FILMED } from './layout.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
@@ -248,7 +248,7 @@ function arrive(page, onStage, again) {
   const { el, main } = page, glow = main.querySelectorAll('.project-details-gradient');
   // (What the first screen shows, and that in its smallest parts: a page's text is one tall piece, too large to be faded whole.)
   const parts = [], gather = (e) => {
-    if ([...glow].includes(e) || (again && e.matches('.pd-back-button'))) return;
+    if ([...glow].includes(e) || (again && e.matches('.pj-btn'))) return;
     const r = e.getBoundingClientRect();
     if (e.tagName === 'PICTURE') { gather(e.querySelector('img')); return; } // (it has no box of its own)
     if (r.top > window.innerHeight || r.height === 0) return;
@@ -570,7 +570,7 @@ function init() {
     const target = e.target;
     if (!target || !target.closest) return;
 
-    if (isOverlayOpen() && target.closest('[data-all-projects], .pd-back-button')) {
+    if (isOverlayOpen() && target.closest('[data-all-projects]')) {
       e.preventDefault();
       e.stopPropagation();
       goHome();

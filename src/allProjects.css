@@ -1,0 +1,52 @@
+/* "All projects": one button for every project's page, for what stands in for one on its way (projectSkeleton.js, flightScenes.js) and for Nexus
+   (case-studies/nexus, article.css: its own colours). allProjects.js says when it steps aside and when it has its glass.
+   It is its words alone. Where the page's own words pass behind it (--past) it has a plain rectangle of clear glass: what is behind it out of
+   focus, and drawn toward the page's ground, so the words can be read over a white picture. The tint is exactly the ground's colour, and as much
+   colour is given back (saturate) as it takes away, so on plain ground, and on the pages' coloured glows, there is nothing to be seen of it.
+   (Only linear filters: Safari doesn't cut off between one and the next. A pill, a band, a dark blur without an edge and a denser glass were
+   turned down.) */
+.pj-btn[href] {
+    position: fixed;
+    top: calc(12px + var(--edge-top, 0px));
+    left: 14px;
+    z-index: 40; /* (over the page, under the site's cursor) */
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    padding: 11px 14px;
+    font: 600 12px/1 var(--font-caps, var(--sans)), sans-serif;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--pj-ink, #fff);
+    translate: none;
+    scale: none;
+    transform: translate(var(--mx, 0px), var(--my, 0px)) scale(var(--ms, 1)); /* (the cursor's pull, cursor.js) */
+    transition: color 0.3s ease, background-color 0.3s ease, opacity 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), translate 0.34s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (width > 900px) {
+    .pj-btn[href] { top: 28px; left: calc(clamp(16px, 2.6vw, 36px) + 34px); }
+}
+.pj-btn::after { content: ''; position: absolute; inset: -6px; } /* (a finger's width to tap) */
+.pj-btn__arrow { font-size: 14px; letter-spacing: 0; transition: transform 0.3s ease; }
+@media (hover: hover) { .pj-btn:hover .pj-btn__arrow { transform: translateX(-4px); } } /* (a tap would leave it so) */
+
+.pj-btn--past[href] {
+    background: var(--pj-tint, rgb(12 12 12 / 0.56));
+    -webkit-backdrop-filter: blur(9px) saturate(var(--pj-saturate, 2.27));
+    backdrop-filter: blur(9px) saturate(var(--pj-saturate, 2.27));
+}
+/* Up and quickly; it comes back more gently. Never from under a mouse, nor from the keyboard. (The filters stay last in this list: the build
+   drops the prefixed one, but not its times, which then go to whatever follows.) */
+.pj-btn--away:not(:hover, :focus-visible) {
+    opacity: 0;
+    translate: 0 -14px;
+    pointer-events: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: opacity 0.2s ease-in, translate 0.24s cubic-bezier(0.5, 0, 0.9, 0.5), -webkit-backdrop-filter 0s 0.24s, backdrop-filter 0s 0.24s;
+}
+@media (prefers-reduced-motion: reduce) {
+    .pj-btn--away:not(:hover, :focus-visible) { translate: none; transition-timing-function: linear; }
+}

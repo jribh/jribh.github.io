@@ -21,7 +21,7 @@ const LEAST_MS = 90;         // it lasts at least this, and until the frames hav
 const EVEN_MS = 50;
 const ROUGH_MS = 24;         // a frame longer than this is still building something
 const MAX_MS = 1600;         // a slow GPU: whatever is left is built on the way
-const SEEN_KEY = 'paint-warmed-4'; // (another number when the samples change)
+const SEEN_KEY = 'paint-warmed-5'; // (another number when the samples change)
 const SEEN_DAYS = 14;
 
 const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACD4+ST5JVVVVVVVVZF1kaGhoZGRkZGhoaHBwcIODg3BwcGhocHB8fIODj5OPh4eDh5OTm5uburqystnZ4P/////EAE0AAQEAAAAAAAAAAAAAAAAAAAAHAQEBAQAAAAAAAAAAAAAAAAAABAUQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAgACADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCdAIGkAAAAAA//2Q==';
@@ -77,6 +77,10 @@ const ALONE = `
 // form of it the nav takes goes by its width and by whether it stands on whole pixels. All of them: small and on whole pixels, wide and between them.
 const GLASS = [[16, 20, 40, 40], [16.375, 80.109, 587.25, 72.313]].map(([x, y, w, h]) => [0.5, 1, 1.5, 3, 4, 5, 9, 12]
   .map((n) => `<div style="position:fixed;left:${x}px;bottom:${y}px;z-index:10001;width:${w}px;height:${h}px;border-radius:16.8px;-webkit-backdrop-filter:blur(${n}px);backdrop-filter:blur(${n}px);pointer-events:none"></div>`).join('')).join('');
+
+// The glass of "All projects" (allProjects.css): square, and with its colours lifted. At rest, and on its way in, between whole pixels: a shader each.
+const PLAIN_GLASS = ['', 'opacity:0.5;transform:translateY(-6.3px)']
+  .map((s) => `<div style="position:fixed;left:16px;bottom:200px;z-index:10001;width:173px;height:36px;-webkit-backdrop-filter:blur(9px) saturate(2.27);backdrop-filter:blur(9px) saturate(2.27);pointer-events:none;${s}"></div>`).join('');
 
 // The site's cursor inverts what is under it, by a shader of its own (0.09 s at a visitor's first movement of the mouse): a black one, which leaves the black as it is.
 const CURSOR = '<div style="position:fixed;left:80px;bottom:20px;z-index:10002;width:32px;height:32px;border-radius:50%;background:#000;mix-blend-mode:difference;will-change:transform;pointer-events:none"></div>';
@@ -169,7 +173,7 @@ export async function warmPaint() {
   samples.setAttribute('aria-hidden', 'true');
   const style = document.createElement('style');
   style.textContent = STYLE;
-  samples.innerHTML = `<div class="warm-samples">${LAYERS}<div class="sheet">${PAINT}</div><div class="sheet">${DRAWN}</div></div><div class="warm-samples warm-samples--alone">${ALONE}</div>${GLASS}${CURSOR}`;
+  samples.innerHTML = `<div class="warm-samples">${LAYERS}<div class="sheet">${PAINT}</div><div class="sheet">${DRAWN}</div></div><div class="warm-samples warm-samples--alone">${ALONE}</div>${GLASS}${PLAIN_GLASS}${CURSOR}`;
   const { stage, move } = rehearsal();
   const ink = samples.querySelector('canvas').getContext('2d');
   if (ink) { ink.fillStyle = '#a20'; ink.fillRect(0, 0, 200, 200); }

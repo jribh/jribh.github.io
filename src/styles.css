@@ -1,5 +1,6 @@
 @import './fonts.css';
 @import "./cursor.css";
+@import "./allProjects.css";
 /*
   Design Tokens: Colors
   Source: Figma palette (Primary, Secondary, Text, White, Background)
@@ -200,7 +201,7 @@ a[data-magnetic] {
 }
 
 /* Different transition for non-hover state (CodePen style) */
-a[data-magnetic]:not(:hover) {
+a[data-magnetic]:not(:hover, .pj-btn) {
     transition-property: transform, opacity;
 }
 
@@ -2376,7 +2377,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 }
 
 /* Ensure all content renders above the gradient */
-.project-details-content > *:not(.project-details-gradient):not(.pd-back-button-fixed) {
+.project-details-content > *:not(.project-details-gradient):not(.pj-btn) {
     position: relative;
     z-index: 1;
 }
@@ -2397,17 +2398,6 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 }
 
 /* Project page typography (unique class names vs home) */
-.project-details-content .pd-back-button {
-    margin: 0 0 2em 0;
-    display: inline-flex;
-    color: var(--primary-main);
-    text-decoration: none;
-}
-
-.project-details-content .pd-back-button:hover {
-    text-decoration: none;
-}
-
 .project-details-content .pd-link-button {
     margin: 0 0 2em 0;
     display: inline-flex;
@@ -2419,26 +2409,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     text-decoration: none;
 }
 
-.project-details-content .pd-back-button-fixed {
-    position: fixed !important;
-    top: 0;
-    left: 0;
-    margin: 3em 0 0 3em;
-    z-index: 11002;
-    display: inline-flex;
-    color: var(--primary-main);
-    text-decoration: none;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 600ms ease;
-}
-
-.pd-back-button-fixed.is-visible {
-    opacity: 1;
-    pointer-events: auto;
-}
-
-.project-details-content .pd-back-button img, .pd-link-button img {
+.pd-link-button img {
     /* arrow-left.svg already uses --primary-main fill */
     filter: none;
 }
@@ -2978,15 +2949,6 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     
     .performance-hud { display: none; }
 
-    .project-details-content .pd-back-button-fixed {
-        border-radius: 1em;
-        background-color: #2c2c2c;
-        left: 50%;
-        transform: translateX(-50%) !important;
-        top: 2em;
-        margin: 0;
-    }
-    
     .project-details-hero--axis .project-details-hero__svg {
         transform: scale(3.5);
     }
@@ -3550,9 +3512,6 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .project-details-content h1 {
         font-size: clamp(1.9em, 6vw, 2.8em);
     }
-    .project-details-content .pd-back-button {
-        margin-bottom: 1.6em;
-    }
     .pd-project-image { margin: 1.6em 0; }
     .pd-project-image--axis-density-desktop {
         display: none;
@@ -4010,36 +3969,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .music-toggle__icon { width: 28px; height: 28px; }
 }
 
-/* ---------- Project pages: "All projects", Previous / Next, title ---------- */
-.project-details-content .pj-btn {
-    position: fixed !important;
-    top: 28px;
-    left: calc(clamp(16px, 2.6vw, 36px) + 22px);
-    z-index: 11002;
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: 10px;
-    padding: 11px 16px 11px 14px;
-    font: 600 12px/1 var(--font-caps), var(--font-body);
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    text-decoration: none;
-    color: #fff;
-    background: rgb(14 14 14 / 0.66);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgb(255 255 255 / 0.16);
-    border-radius: 999px;
-    transition: color 0.3s ease, background-color 0.3s ease, border-color 0.3s ease;
-}
-.project-details-content .pj-btn:hover { color: #0c0c0c; background: var(--primary-main); border-color: var(--primary-main); }
-.pj-btn__arrow { font-size: 14px; letter-spacing: 0; transition: transform 0.3s ease; }
-.pj-btn:hover .pj-btn__arrow { transform: translateX(-3px); }
-@media (max-width: 900px) {
-    .project-details-content .pj-btn { top: 12px; left: 12px; transform: none !important; }
-}
-
+/* ---------- Project pages: Previous / Next, title ("All projects": allProjects.css) ---------- */
 .project-details-content .pj-nav {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -4137,15 +4067,7 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 
 /* Blinds: flat, no gradient. */
 
-/* "All projects", Previous and Next: the Nexus button (square corners, hairline border), in the dark pages' colours. */
-.project-details-content .pj-btn {
-    border-radius: 0;
-    background: #0c0c0c;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    border-color: rgb(255 255 255 / 0.32);
-}
-.project-details-content .pj-btn:hover { color: #0c0c0c; background: #fff; border-color: #fff; }
+/* Previous and Next: the Nexus button (square corners, hairline border), in the dark pages' colours. */
 .project-details-content .pj-nav { align-items: center; padding: 2.5em 0 4em; }
 .pj-nav__link {
     flex-direction: row;
@@ -4202,59 +4124,6 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 
 /* ---------- 2026-11 round 3 ---------- */
 
-/* "All projects": bare text and arrow, no border or fill (as in Nexus). */
-.project-details-content .pj-btn,
-.project-details-content .pj-btn:hover {
-    padding: 11px 0;
-    background: none;
-    border: 0;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-.project-details-content .pj-btn { color: rgb(255 255 255 / 0.82); text-shadow: 0 1px 14px rgb(0 0 0 / 0.7); }
-.project-details-content .pj-btn:hover { color: #fff; }
-.pj-btn:hover .pj-btn__arrow { transform: translateX(-4px); }
-/* Above the page's sections. An older rule gives every direct child of the content z-index 1 and outranks
-   .pj-btn's own z-index, so sections later in the page painted over the button and took its clicks once
-   scrolled under it ("All projects" sometimes did nothing). */
-.project-details-content > a.pj-btn.pd-back-button { z-index: 11002; }
-/* Phones, and tablets upright: over the project's banner "All projects" is its words alone. Past it, where there is text to stand on, it has a plain
-   rectangle, as the pointer gives it on a computer (cursor.css), here clear glass: what is behind it out of focus, a little lighter than a dark
-   page, and drawn down a little so the white words can be read over a white picture. (A pill, a band, a dark blur without an edge and a denser
-   glass were turned down.) On the way down the page it steps aside, up and quickly; on the way up it comes back, more gently (backButtonScroll.js).
-   (This selector: later rules move the words to the left. The stage's own, flight.js, stands in the same place.) */
-@media (max-width: 900px) {
-    .project-details-content > a.pj-btn.pd-back-button {
-        left: 14px;
-        margin-left: 0;
-        padding: 11px 14px;
-        color: #fff;
-        text-shadow: none;
-        background: rgb(255 255 255 / 0);
-        -webkit-backdrop-filter: blur(0px) contrast(1) brightness(1);
-        backdrop-filter: blur(0px) contrast(1) brightness(1);
-        transition: background-color 0.4s ease, -webkit-backdrop-filter 0.4s ease, backdrop-filter 0.4s ease;
-    }
-    .project-details-content > a.pj-btn.pd-back-button.pj-btn--past {
-        background: rgb(255 255 255 / 0.07);
-        -webkit-backdrop-filter: blur(9px) contrast(0.88) brightness(0.66);
-        backdrop-filter: blur(9px) contrast(0.88) brightness(0.66);
-    }
-    .project-details-content .pj-btn::after { content: ""; position: absolute; inset: -6px; } /* (a finger's width to tap) */
-    .project-details-content > a.pj-btn.pd-back-button.pj-btn--moves { transition: background-color 0.4s ease, -webkit-backdrop-filter 0.4s ease, backdrop-filter 0.4s ease, opacity 0.34s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.34s cubic-bezier(0.2, 0.7, 0.2, 1); }
-    .project-details-content > a.pj-btn.pd-back-button.pj-btn--away:not(:focus-visible) {
-        opacity: 0;
-        transform: translate3d(0, -14px, 0) !important;
-        pointer-events: none;
-        transition: background-color 0.4s ease, -webkit-backdrop-filter 0.4s ease, backdrop-filter 0.4s ease, opacity 0.2s ease-in, transform 0.24s cubic-bezier(0.5, 0, 0.9, 0.5);
-    }
-}
-@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
-    .project-details-content > a.pj-btn.pd-back-button.pj-btn--away:not(:focus-visible) { transform: none !important; transition: opacity 0.2s linear; }
-}
-/* (A tap would leave it as if a pointer rested on it.) */
-@media (hover: none) { .pj-btn:hover .pj-btn__arrow { transform: none; } }
-
 /* ---------- A card opening into its project's banner (flight.js, flightScenes.js) ---------- */
 .flight { position: fixed; inset: 0; z-index: 20000; overflow: hidden; visibility: hidden; contain: strict; }
 .flight.is-on { visibility: visible; }
@@ -4279,10 +4148,8 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
 .flight__paper { position: absolute; left: 0; top: 0; width: 100%; overflow: hidden; will-change: transform; }
 .flight__paper div { position: absolute; left: 0; background: radial-gradient(120% 100% at 50% 30%, #F3EFE7 0%, #ECE6DB 55%, #E2DBCE 100%); }
 /* (Its "All projects", likewise, only if the article is a while in coming.) */
-.flight__all { position: absolute; top: 28px; left: calc(clamp(16px, 2.6vw, 36px) + 34px); display: inline-flex; align-items: center; gap: 10px; padding: 11px 14px; font: 600 12px/1 var(--font-caps), sans-serif; letter-spacing: 0.22em; text-transform: uppercase; text-decoration: none; color: #ece6db; opacity: 0; visibility: hidden; transition: opacity 0.12s linear, visibility 0s 0.12s; -webkit-font-smoothing: antialiased; }
-.flight__all span { font-size: 14px; letter-spacing: 0; }
+.flight .flight__all { --pj-ink: #ece6db; opacity: 0; visibility: hidden; transition: opacity 0.12s linear, visibility 0s 0.12s; }
 .flight.is-late .flight__all { opacity: 1; visibility: visible; transition: opacity 0.34s ease; }
-@media (width <= 900px) { .flight__all { top: 12px; left: 14px; } } /* (the article's: article.css, .back-link) */
 /* (Nexus's headline, as the article has it: case-studies/nexus, article.css, "00 Hero". flightScenes.js has the sizes.) */
 .flight__opening { position: absolute; left: 0; top: 0; width: 100%; display: flex; flex-direction: column; align-items: center; padding-top: var(--pad); color: #ece6db; text-align: center; opacity: 0; transition: opacity 0.12s linear; -webkit-font-smoothing: antialiased; }
 .flight__opening.is-on { opacity: 1; transition: opacity 0.34s ease 0.05s; }
@@ -4392,14 +4259,6 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
     .music-toggle:hover { background: transparent; border-color: transparent; }
 }
 
-/* "All projects": some room either side, so the hover shape covers the arrow and the text
-   (the negative margin keeps the words where they were). */
-.project-details-content .pj-btn,
-.project-details-content .pj-btn:hover {
-    padding: 11px 14px;
-    margin-left: -14px;
-}
-
 /* No text under 12px. */
 .site-rail__label,
 .site-rail__tip { font-size: 12px; }
@@ -4424,7 +4283,6 @@ html.home-locked, html.home-locked body { overflow: hidden !important; }
         padding-right: calc(clamp(16px, 2.6vw, 36px) + 48px);
     }
     .performance-hud { left: calc(clamp(16px, 2.6vw, 36px) + 38px) !important; }
-    .project-details-content .pj-btn { left: calc(clamp(16px, 2.6vw, 36px) + 48px); }
 }
 
 /* ---------- 2026-12 round 6: work cards ----------
@@ -5180,7 +5038,7 @@ html.theme-anim #dark-overlay {
     /* The stage counts from the page's area, as everything it is given does. (The border: what is held there is coloured above it too.) */
     html.under-bars .flight > .flight__clip { top: var(--up); height: var(--screen); }
     html.under-bars .flight__hold { box-sizing: content-box; margin-top: calc(-1 * var(--up)); border-top: var(--up) solid transparent; }
-    html.under-bars .flight__all { top: calc(12px + var(--up)); } /* (it counts from the stage's corner) */
+    html.under-bars .flight__all { --edge-top: var(--up); } /* (it counts from the stage's corner) */
     /* The banner runs up behind the clock; the next project's runs down behind the toolbar, its words clear of it. */
     html.under-bars .project-overlay > .project-details-hero { height: calc(var(--hero-h) + var(--up)); }
     html.under-bars .project-overlay > .pj-next { height: calc(0.8 * var(--hero-h) + var(--below, 0px)); }

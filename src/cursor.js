@@ -284,7 +284,7 @@ function initCustomCursor() {
         const seen = (c) => c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c);
         const hasBox = (parseFloat(cs.borderTopWidth) > 0 && seen(cs.borderTopColor)) || seen(cs.backgroundColor);
         // "All projects" is bare text but belongs with the square Previous / Next buttons.
-        const square = target.matches('.pj-btn, .back-link');
+        const square = target.matches('.pj-btn');
         circle.style.borderRadius = square ? '0px' : hasBox ? cs.borderRadius : '0.8em';
         circle.style.transform = `translate(-50%, -50%) scale(var(--cursor-scale, 1))`;
 

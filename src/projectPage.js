@@ -2,7 +2,7 @@
 // Opened from the home page, the router gives the overlay the same strips instead.
 import { setRailContext, projectItems, windowContext } from './sideRail.js';
 import { projectFor } from './projects.js';
-import './backButtonScroll.js';
+import './allProjects.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { nextBanner } from './projectNext.js';

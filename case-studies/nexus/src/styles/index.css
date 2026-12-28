@@ -2,5 +2,6 @@
    (button, a, h*) never override utilities inside the Nexus demos. */
 @layer article, theme, base, components, utilities;
 @import "./keyframes.css";
+@import "../../../../src/allProjects.css" layer(article);
 @import "./article.css" layer(article);
 @import "./nexus.css";
