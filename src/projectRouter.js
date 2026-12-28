@@ -21,7 +21,7 @@ import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { picturesWanted } from './fetchPictures.js';
 import { scrollbarOver } from './pageScrollbar.js';
 import { artOf } from './projectArt.js';
-import { holdAt } from './underBars.js';
+import { edges, holdAt } from './underBars.js';
 
 const HOME_TITLE = 'Jribh Shandilya | Interaction Designer';
 const isTouch = () => !!(window.smoothScroll && window.smoothScroll.isTouchDevice) || matchMedia('(pointer: coarse)').matches;
@@ -230,7 +230,7 @@ function finish(page, doc, path, project) {
   page.el.dataset.href = path;
   page.bar = scrollbarOver(page.el);
   fadeAsTheyCome(page.el);
-  const watch = projectMotion(page.el);
+  const watch = projectMotion(page.el, () => edges().bottom);
   watch(page.main);
   const next = page.main.querySelector('.pj-nav'), href = next?.querySelector('a').getAttribute('href');
   bannerIn(page.hero).then(() => loadInOrder(page.main)).then(() => next && fetchAhead(href, 'low')).then(async () => {
