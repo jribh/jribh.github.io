@@ -17,8 +17,9 @@ One method for every surface, however it is shaped:
   as a panel of that shape would be brushed. A fold inside a surface (FOLD) guides it too.
 - UVs (Surface.solve): the values at the vertices whose gradients best match that field, triangle by triangle as the GPU
   interpolates them, with a cost on each bend from one triangle to the next (KINK), so the streaks don't zigzag.
-The sweater is cloth, not panels: its grain runs down the collar and straight down the body (cloth()), and along the trim
-and the narrow strip that shows behind it over the shoulders (ledges()).
+The sweater is cloth, not panels: its grain runs down the collar (cloth()), along the trim, and along the narrow strip that
+shows behind it over the shoulders (ledges()). On the front it follows the shoulders too, and flattens out into one wide arc
+over the chest (shoulders()). Only the back, which is never seen, has it straight down.
 What leans which way when the edges leave a choice: the face upright, a strand along its own UVs' U, the trim down and out. The nose with its nostrils, the groove under it and the lip's
 wings are one surface that wraps round (WRAPPED): it leans upright throughout, and turns only where its edges say so.
 """
@@ -39,6 +40,7 @@ OUTWARD = 0.3      # how much the sweater's trim leans outward, away from the ne
 STRIP = 7.5        # a sweater surface longer than this (as ROUND, LONG) is its trim, the rest is cloth
 COLLAR_FROM = 5.0  # ... but the one that lies wholly above this is the collar: its middle (Y) and radius
 COLLAR = (-0.4, 4.2)
+TRIM_FROM = 4.15   # how far from its middle the front's border is its trim's line, not the collar's seam
 LEDGE = 4          # rows of faces behind the trim that show over the shoulders from the front
 
 NEAR, FAR = math.cos(math.radians(15.0)), math.cos(math.radians(42.0))  # an edge this close to the field guides it fully .. not at all
@@ -328,7 +330,7 @@ def neck(P, T):
 
 def cloth(P, T):
     """The sweater's collar and body: (u, v) per vertex, or None for its trim and the collar's lip, long strips. The collar's grain runs down it,
-    evenly spaced round it (it wraps at the back); the body's straight down, however it swells, as seen from the front."""
+    evenly spaced round it (it wraps at the back); the front's is shoulders()'s, the back's straight down."""
     s = Surface(P, T); x, y, h = P[:, 0] - MIRROR_X, P[:, 1], P[:, 2]
     if h.min() > COLLAR_FROM:
         if (s.N[:, 2] * s.A).sum() > 0.35 * s.A.sum():  # its lip: narrow planes, along them
@@ -336,8 +338,29 @@ def cloth(P, T):
         return h, COLLAR[1] * np.arctan2(x, COLLAR[0] - y)
     if s.long > STRIP:
         return None
-    back = 1 if (s.N[:, 1] * s.A).sum() > 0 else -1
-    return 0.8 * h - 0.6 * back * y, x
+    if (s.N[:, 1] * s.A).sum() < 0:
+        return shoulders(s, x, h)
+    return 0.8 * h - 0.6 * y, x
+
+
+def shoulders(s, x, h):
+    """The sweater's front: along the trim's line on each side, as the trim's own grain runs above it, and between the two the
+    smoothest field there is. Directions here are arrows, from the left arm up over the chest and down the right one: as
+    plain lines both arms pull the chest upright, and the grain swirled where that met the shoulders'. (Straight down, as it
+    was, it stood against the shoulder's own like a comb.)"""
+    a, b = s.bv[:, 0], s.bv[:, 1]; m = len(s.T)
+    trim = (np.minimum(abs(x[a]), abs(x[b])) > TRIM_FROM - 0.01) & (np.maximum(h[a], h[b]) > h.min() + 0.01)
+    if trim.sum() < 40:
+        raise SystemExit("brush UVs: the sweater has changed: %d edges on its front's trim" % trim.sum())
+    e = s.P[b] - s.P[a]; mid = (x[a] + x[b]) / 2
+    way = np.sign(e[:, 0] + np.where(mid > 0, -1, 1) * e[:, 2])  # rightward, up on the left and down on the right
+    w = np.where(trim, s.bw, 0.0); d = w * s.bd * way
+    z = solve_links(1e-9 + np.bincount(s.ea, s.w, m) + np.bincount(s.eb, s.w, m) + np.bincount(s.bt, w, m), s.ea, s.eb, s.w * s.rot,
+                    np.bincount(s.bt, d.real, m) + 1j * np.bincount(s.bt, d.imag, m), s.flat([1.0, 0.0, 0.0]).astype(complex), 4000, 1e-9)
+    if np.abs(z).min() < 0.02:
+        raise SystemExit("brush UVs: the sweater's front has a place without a direction (%.3f)" % np.abs(z).min())
+    s.guides = trim.astype(float); z = z / np.abs(z)
+    return s.solve(z, True), s.solve(z, False)
 
 
 def ledges(bm, joined):
