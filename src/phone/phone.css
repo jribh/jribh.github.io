@@ -150,8 +150,8 @@ html.no-scene .contact-heading-wrapper { height: auto; padding: 4em 0 2em; }
 html.no-scene .contact-email-wrapper { margin-top: 0; }
 
 /* ---------- CURTAINS DOWN, the foot of the page: phones, and tablets where Contact is one column (STAGE in layout.js) ----------
-   On a phone it is as wide as the page's margins allow, as LET'S TALK is at the other end of the section: two lines upright, one on its
-   side. On a tablet upright that was overpowering, and it is as wide as the form it stands under (tablet.css). On its side a tablet has the
+   On a phone it is two lines upright, a little narrower than the page's margins and centred, and one on its side, from margin to margin.
+   On a tablet upright that was overpowering, and it is as wide as the form it stands under (tablet.css). On its side a tablet has the
    small one, as computers do (styles.css). It is set in Anton itself (its bold is made up by the browser). Its box ends just above the
    navigation, so nothing of it lies under that or Safari's bars. It arrives as all copy does: textAnimations.js.
    The sizes: CURTAINS is 3.428em of ink, DOWN 2.113em, the logo as tall as their capitals (0.859em) 0.993em. */
@@ -195,6 +195,12 @@ html.no-scene .contact-email-wrapper { margin-top: 0; }
         height: auto;
         margin: -0.148em -0.08em -0.148em -0.075em;
     }
+}
+/* Upright on a phone the logo stands as close to DOWN as the lines do to each other, and CURTAINS is a little smaller, so that both lines
+   end at the same places: DOWN, the gap and the logo are 2.113 + 0.12 + 0.993 = 3.226em, CURTAINS at DOWN's size 3.428em. */
+@media (orientation: portrait) {
+    html.is-phone .curtains-block .heading-h2 { justify-content: center; column-gap: 0.12em; }
+    html.is-phone .curtains-text-1 { font-size: calc(3.226em / 3.428); }
 }
 @media (orientation: landscape) {
     html.is-phone .curtains-block { --words: 7.03; margin-top: 5em; padding-bottom: 7.6em; }
