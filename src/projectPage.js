@@ -6,6 +6,7 @@ import './allProjects.js';
 import { smoothWheel } from './scrollFeel.js';
 import { bannerIn, fadeAsTheyCome, loadInOrder } from './projectMedia.js';
 import { nextBanner } from './projectNext.js';
+import { projectMotion } from './projectMotion.js';
 import { statusColour } from './statusColour.js';
 
 function init() {
@@ -16,6 +17,8 @@ function init() {
   setRailContext(windowContext(label, projectItems(main)));
   const hero = document.querySelector('.project-details-hero');
   fadeAsTheyCome(document);
+  const watch = projectMotion();
+  watch(main);
   const nav = main.querySelector('.pj-nav');
   (hero ? bannerIn(hero) : Promise.resolve()).then(() => { statusColour(hero); return loadInOrder(document); }).then(async () => {
     // The next project's banner at the end, as over the home page (projectRouter.js). Without it, its plain link stays.
@@ -25,6 +28,7 @@ function init() {
     if (!banner) return;
     nav.remove();
     main.after(banner);
+    watch(banner);
     document.body.classList.add('has-next');
     window.__refreshCursorTargets?.(banner);
   }).catch(() => {});

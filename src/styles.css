@@ -2312,6 +2312,30 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
 .pd-project-image.has-come { animation: has-come 0.6s ease-out; }
 @keyframes has-come { from { opacity: 0.2; } }
 
+/* What moves while a project's page is read (projectMotion.js says when): a heading and the next project's name rise with a slight lean, as the
+   home page's copy does; a picture rises a little further; a quote's line is drawn, its words standing. All on one curve. Pictures have a
+   transform of their own, so theirs is the separate one. */
+.pd-waits, .pd-comes { will-change: transform, translate, opacity; }
+:is(.pd-waits, .pd-comes):not(.pd-type-quote) { transition: none; }
+.pd-waits:not(.pd-type-quote) { opacity: 0; }
+.pd-comes { animation: pd-rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) calc(var(--behind, 0) * 70ms) backwards; }
+@keyframes pd-rise { from { opacity: 0; transform: translateY(clamp(12px, 1.4vw, 20px)) skewY(1.2deg); } }
+:is(.pd-project-image, .lit-review-image).pd-comes { animation-name: pd-picture; animation-duration: 0.8s; }
+@keyframes pd-picture { from { opacity: 0; translate: 0 clamp(16px, 2vw, 28px); } }
+.pd-type-quote { position: relative; }
+.pd-type-quote::before { content: ''; position: absolute; inset: 0 auto 0 calc(-1 * var(--line)); width: var(--line); background: rgb(255 255 255 / 0.12); transform-origin: 0 0; }
+.pd-type-quote:is(.pd-waits, .pd-comes) { will-change: auto; animation: none; }
+.pd-type-quote:is(.pd-waits, .pd-comes)::before { will-change: transform; }
+.pd-type-quote.pd-waits::before { transform: scaleY(0); }
+.pd-type-quote.pd-comes::before { animation: pd-line 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+@keyframes pd-line { from { transform: scaleY(0); } }
+.flight :is(.pd-waits, .pd-comes) { opacity: 1; animation: none; } /* (copied as it was opened) */
+/* A page opened by its address: its glow comes up, as it does over the home page (glowIn). Chrome builds a shader for fading a large picture, which
+   the first one on the way down would have waited for. */
+@media (prefers-reduced-motion: no-preference) { .project-details-page > .project-details-content > .project-details-gradient { animation: pd-glow 0.9s ease-in-out; } }
+@keyframes pd-glow { from { opacity: 0; } }
+@media print { .pd-waits, .pd-comes { opacity: 1 !important; animation: none !important; } .pd-type-quote::before { transform: none !important; animation: none !important; } }
+
 .project-details-hero img {
     width: 100%;
     height: 100%;
@@ -2505,7 +2529,8 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     text-align: left;
     margin: 3em 0;
     padding: 0 0 0 3em;
-    border-left: 6px solid rgba(255, 255, 255, 0.12);
+    --line: 6px; /* (drawn as it comes: projectMotion.js) */
+    border-left: var(--line) solid transparent;
 }
 
 .project-details-content .pd-type-section {
@@ -2810,7 +2835,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .project-details-content .pd-type-quote {
         font-size: 1.2em;
         padding-left: 2em;
-        border-left-width: 5px;
+        --line: 5px;
     }
     .pd-project-image { margin: 2.2em 0; }
     .pd-project-image--full-width,
@@ -3588,7 +3613,7 @@ picture > source { display: none; } /* (or it is an item of its own in a row, wi
     .project-details-content .pd-type-quote {
         font-size: 1em;
         padding-left: 1em;
-        border-left-width: 3px;
+        --line: 3px;
     }
     .pd-project-image { margin: 1.4em 0; }
     .pd-project-image--full-width { width: 100%; }

@@ -3,7 +3,7 @@
 const shows = (img) => img.getClientRects().length > 0;
 const there = (img) => img.complete && img.naturalWidth > 0;
 /** Resolves when a picture is in and ready to be painted, or won't come. */
-const arrived = (img) => (img.complete ? Promise.resolve() : new Promise((done) => { for (const type of ['load', 'error']) img.addEventListener(type, done, { once: true }); }))
+export const arrived = (img) => (img.complete ? Promise.resolve() : new Promise((done) => { for (const type of ['load', 'error']) img.addEventListener(type, done, { once: true }); }))
   .then(() => (there(img) && img.decode ? img.decode().catch(() => {}) : null));
 
 /** The same, but no longer than this: on a poor line a request can stall for good, and what comes after it mustn't wait for that. */
