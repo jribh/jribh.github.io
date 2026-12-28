@@ -1394,7 +1394,7 @@ function patchHeadMaterial(mat, key, mesh) {
         ${fillet ? 'iN = filletRound(iN, gl_FrontFacing ? 1.0 : -1.0);' : ''}
         iridPlain = iN;
         iridSoft = iridSoftness(iN);
-        ${fillet && fillet.sheen ? 'iridLine = filletRim(vNormal); iridIn = vFillet.w;' : ''}
+        ${fillet && fillet.sheen ? 'iridLine = filletRim(vNormal);' : ''}
         vec3 iPaint = texture2D(map, vUv).rgb;
         float iShadow = ${key === 'Face' ? 'texture2D(shadowMask, vUv).r' : '0.0'};
         iW = iridCover(gl_FragCoord.xy, ${IRID_LAG}, iEdge);
