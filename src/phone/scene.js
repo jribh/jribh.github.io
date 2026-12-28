@@ -54,6 +54,7 @@ const SLOW = 21, RESIZE_AFTER = 500; // (ms at rest before it changes)
 // While the page rests it is drawn at the screen's own sharpness, where the kit says so (rest): only the film moves then, at 30 frames
 // a second, so that costs no more than a scroll at less. It goes back as a finger comes down, before the scroll has begun.
 const REST_AFTER = 350, SHARP_AFTER = 900; // (ms: the canvas; the finer film, which takes a moment's work to set down)
+const TURN_LATE = 1.1; // s: the turn on its own, for who was at Contact before its film was ready
 const TURN = 18;        // degrees: how far the head turns at Contact, beside the form (kit.turn), as desktop's does (main.js updateSection6Effects)
 const FINE_FROM = 5;    // Mbit/s: the finer films (kit.fine) and the turn from here on. (As lineSpeed reads it, about 0.7 of the line: 7 in truth.)
 const FINE_WITHIN = 12e3; // ms a finer film may take to be here, all of it: longer, and the line was judged wrong
@@ -384,7 +385,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   // the top, whole before it is used, so it can't stall, and started up while the page rests (that takes a moment's work). It waits for nothing
   // else: it used to wait for a finer film to have come in time, and who scrolled down without a rest at the top never saw the head turn.
   // Without it (late, failed) the head faces us, as in portrait.
-  const turn = { v: null, coming: false, drawn: false, by: -1, blob: null, tries: 0, starting: false }; // (by: degrees now; -1: the usual film)
+  const turn = { v: null, coming: false, drawn: false, by: -1, blob: null, tries: 0, starting: false, late: false, eased: 1 }; // (by: degrees now; -1: the usual film. late, eased: turnLate)
   const TURNS = !!kit.turn && !!hevc && !reduced && CSS.supports('-webkit-touch-callout', 'none');
   const turnable = () => TURNS && turn.may && !stage() && moves();
   async function fetchTurn() {
@@ -427,8 +428,33 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     dull();
     if (!video.paused) video.pause();
     video = to;
+    turn.eased = 1;
     fresh = wrapped = false; seen = blink = -1;
     return true;
+  }
+  /** For who went by Work before the film was ready (in one go, or by a link to Contact): the head stood there looking straight ahead until they
+   *  had been back. Once the page rests, the film is set down a little ahead of the usual one, as a finer one is (sharpen), and takes over at the
+   *  same second, the head still facing us. Then it turns by itself. */
+  async function turnLate() {
+    const v = turn.v, from = movedAt, mine = () => turn.v === v && video === usual && resting && movedAt === from && !away && !document.hidden && !lost;
+    turn.late = true;
+    try {
+      const there = v instanceof DecodedFilm ? null : new Promise((ok, no) => { v.addEventListener('seeked', ok, { once: true }); setTimeout(() => no(new Error('late')), 5000); });
+      v.currentTime = (usual.currentTime + LEAD) % META.seconds;
+      await there;
+      while (mine() && between(v.currentTime, usual.currentTime) > LATE) await new Promise(requestAnimationFrame);
+      if (mine()) { await v.play(); await new Promise((shown) => v.requestVideoFrameCallback(shown)); }
+      if (!mine()) { if (video !== v) v.pause(); turn.late = false; return; } // (the page moved on: at its next rest)
+      dull();
+      usual.pause();
+      video = v;
+      turn.eased = 0;
+      seen = v.currentTime; blink = -1; wrapped = false; fresh = true;
+      lastFrame = performance.now();
+      nextFrame();
+      kick();
+      turn.late = false;
+    } catch { if (video !== v) v.pause(); } // (and not again)
   }
 
   // ---- the intro's film: as the lights come on the head comes up from looking down and opens its eyes, as desktop's does
@@ -605,7 +631,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const bright = dawning ? (dawnCover(dawn.front, 0.15) + dawnCover(dawn.front, 0.5) + dawnCover(dawn.front, 0.85)) / 3 : 0;
     const red = sun.share * (1 - bright);
 
-    const turned = turn.by = video === usual ? -1 : TURN * shift;
+    if (turn.eased < 1) { turn.eased = Math.min(1, turn.eased + dt / TURN_LATE); settling = true; }
+    const turned = turn.by = video === usual ? -1 : TURN * shift * smooth(0, 1, turn.eased);
 
     // ---- 1. the room and the head
     // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
@@ -679,6 +706,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       }
     }
     readyTurn(now, vh);
+    if (turn.drawn && turn.v && !turn.late && video === usual && resting && playing && !rise && turnable() && now - movedAt > SHARP_AFTER && y > L.top[3] + 0.5 * L.height[3]) turnLate();
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
     if (state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
