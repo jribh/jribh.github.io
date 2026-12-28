@@ -82,9 +82,9 @@
             <p class="pd-type-body">
                 To help decide what the sizes could be, we see how things will be used together. Say a chip is in an input (like Autocomplete), and the input is in a data grid cell. Primary research tells us users love seeing many cells without scrolling; meaning we can simply define how big the cell is and everything comes together.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 If the grid cell’s height is 30px, the input becomes 26px (26 - 4; leaving 1px on top and bottom for the cell’s border, and another 1px white space), and the chip becomes 22px (26 - 4). The buttons have to be the same as inputs (since they can be next to each other in forms). Add/subtract 4 to 8px to get large and small sizes.
-            </blockquote>
+            </div></blockquote>
             <picture><source type="image/avif" srcset="src/assets/axis-project-image-3.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-3.webp" alt="Axis project buttons" width="708" height="352" loading="lazy" decoding="async" /></picture>
             <p class="pd-type-body">
                 Once the basics are set, we move to the building blocks of the design system- the components themselves.
@@ -94,11 +94,11 @@
             <p class="pd-type-body">
                 Components can be atomic (buttons, inputs), complex (navbar, multiselect hierarchical lists) and macro (a stock watchlist). They solve recurring use cases and bring consistency.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 A straightforward use case of multi-selecting items in a tree uncovers so much more. What happens when I search for children within collapsed parents? Can I reorder list items between parents? How can I select a single item and submit with just one click? How can I lazily fetch huge lists? Can I add tags to items?
                 <br><br>
                 Here’s an interesting one - if I search for an item and select its parent’s checkbox, would all the children within that parent be selected, even the ones that weren’t in search results? If not, will my click give the checkbox an indeterminate state?
-            </blockquote>
+            </div></blockquote>
             <picture><source type="image/avif" srcset="src/assets/axis-project-image-4.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-4.webp" alt="Axis project buttons" width="708" height="388" loading="lazy" decoding="async" /></picture>
 
             <p class="pd-type-body">
@@ -115,33 +115,33 @@
             <p class="pd-type-body">
                 Color adds hierarchy, accessibility and functional cues. For the primary palette, we choose something that defines the brand well while avoiding functional colors like green, red and orange. Next we choose a secondary color that goes well with it. Lastly, we add some shades for light, main and dark.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 Generating palettes algorithmically can be a challenge, simply because different hues behave differently. The best way I found was to take the HSL code, increment Lightness by 5-10 to get different shades, and tweak the saturation and lightness further to ensure the colors remain recognizable across the Hue spectrum.
-            </blockquote>
+            </div></blockquote>
             <picture><source type="image/avif" srcset="src/assets/axis-project-image-5.avif" /><img class="pd-project-image" src="src/assets/axis-project-image-5.webp" alt="Axis project buttons" width="708" height="379" loading="lazy" decoding="async" /></picture>
             <p class="pd-type-body">
                 Products can have different branding by customizing the primary palette, while keeping functional palettes like error, warning and success consistent.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 Everyone uses WCAG 2.0 for accessibility/contrast, but it’s far from perfect, failing spectacularly for certain hues. I found APCA much better, though it takes some time to get used to since it isn’t a simple Pass/Fail result.
-            </blockquote>
+            </div></blockquote>
 
             <h2 class="pd-type-h2">Dark Mode: The King of ROI</h2>
             <p class="pd-type-body">
                 A light palette in reverse ≠ a dark palette. Light palettes need more colors on the lighter side, while dark palettes need more colors on the darker spectrum. Dark mode colors also need more saturation to remain recognizable (blue should remain blue).
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 Solving background colors in dark mode is a fun challenge. Turns out, if there’s a white card on grey background in light mode, we perceive the card to be on top. However, simply inverting the colors to get a black card on grey background in dark mode gives the opposite feel; the card suddenly looks like it’s embedded in the page. Hence, grey and black backgrounds need to be swapped in dark mode (switch the phone settings page from light to dark mode to see it yourself)
-            </blockquote>
+            </div></blockquote>
             <img class="pd-project-image" src="src/assets/axis-project-image-6.svg" alt="Axis project buttons" width="708" height="606" loading="lazy" decoding="async" />
 
             <h2 class="pd-type-h2">“Little” Details</h2>
             <p class="pd-type-body">
                 12px font size is the sweet spot for dense yet readable apps. Tokenized, of course, to proportionally increase in low density apps.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 Ensure the typeface looks visually centered. We’d made everything with ‘Open Sans’, only to realise that it looks pushed slightly ‘downwards’, especially noticeable in small buttons and chips.
-            </blockquote>
+            </div></blockquote>
             <img class="pd-project-image" src="src/assets/axis-project-image-7.svg" alt="Axis project buttons" width="708" height="292" loading="lazy" decoding="async" />
             <p class="pd-type-body">
                 Modern UIs prefer higher border radii, but how high? In dense UIs, the biggest border radius the smallest components (like chips) can handle without looking like pills gives the answer. Ultimately it depends on the targeted look and feel. While many modern consumer apps have high border radii (6px or even 8px for buttons), many dense enteprise apps opt for 2px or 4px for optimised utilization of space.
@@ -149,9 +149,9 @@
             <p class="pd-type-body">
                 Responsiveness as an afterthought will always increase work later. Traders use huge ultrawides, while someone can use an iPad or a phone, making breakpoints and touch targets important to address from the get go.
             </p>
-            <blockquote class="pd-type-quote">
+            <blockquote class="pd-type-quote"><div>
                 Research out there can’t seem to agree on standard touch target sizes. When it does, it’s too big for high density enterprise apps. Best is to just test it with users. Padding with negative margin remains a nifty trick to make touch targets bigger.
-            </blockquote>
+            </div></blockquote>
             <p class="pd-type-body">
                 In Figma, should we create a separate touch library? To begin with, simply reusing small and medium sizes of existing components seems good enough.
             </p>
