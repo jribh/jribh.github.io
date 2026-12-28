@@ -71,16 +71,7 @@ class TextAnimations {
 
   setupSplits() {
     this._layout = this.layoutKey();
-    // ========== SECTION 2 ANIMATIONS ==========
-    const section2 = document.querySelector('[data-section="2"]');
-    if (section2) {
-      // Get animatable elements
-      const tagline = section2.querySelector('.section-tagline');
-
-      // EYE CANDY builds itself with the scroll (eyeCandyAnim.js).
-
-      // The tagline appears once BEYOND PRETTY is nearly drawn (beyondSvgAnim.js).
-    }
+    // (Section 2's words come in with the scroll: moltenWords.js; the tagline after them: sectionTwoWords.js.)
 
     // ========== SECTION 3 ANIMATIONS ==========
     const section3 = document.querySelector('[data-section="3"]');

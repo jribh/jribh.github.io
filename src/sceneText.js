@@ -6,22 +6,20 @@
 // the screen they blur away progressively. BEYOND PRETTY's letters have rounded edges, lit by a light that
 // follows the cursor (bevelShade).
 //
-// The page's own elements keep running their animations (eyeCandyAnim.js, beyondSvgAnim.js, the tagline's
-// reveal); they are only made invisible. Each frame this copies what they show onto canvases â€” a small SVG
-// renderer that understands what those SVGs use (masks of stroked paths and gradient rects, gradient and
-// currentColor fills) â€” and lays the planes where the elements are on screen. If this never runs (no WebGL),
-// the page's own text stays visible.
+// The page's own elements (sectionTwoWords.js) are only made invisible. Each frame this lays the planes where they are on
+// screen; their drawings are copied onto canvases (wordsCanvas.js) once, and again when their size changes (the tagline's as its
+// reveal moves it, compared by its inline style). If this never runs (no WebGL), the page's own text stays visible.
 //
-// A copy is redrawn only when its drawing changes: the animations count their renders on the SVG element
-// (svg.__drawn, bumped by eyeCandyAnim.js and beyondSvgAnim.js; svg.__strokes, where the words are white and
-// their own colours aren't seen), and the tagline is compared by its inline style. Scrolling alone only moves
-// the planes. While BEYOND PRETTY writes itself, its two words take turns, a frame each: copying a canvas to the
-// graphics chip costs Safari 3 ms a word, and with both at every frame it lost a fifth of them there.
+// EYE CANDY and BEYOND PRETTY come in with the scroll as a white-hot line that swells and cools (moltenWords.js): all of it in the
+// shader, from the page's place, so nothing is drawn again for it, and it is off once they are whole.
 import * as THREE from 'three';
 import { RenderPass } from 'postprocessing';
 import { BOTTOM_BLUR, REED_BEND_GLSL, glassReeds } from './effects/OverlayEffects.js';
 import { iridUniforms, IRID_COVER_GLSL } from './iridescence.js';
 import { drawSvg, drawText } from './wordsCanvas.js';
+import { MOLTEN_GLSL, PENS, REACH, follow, moltenPlace, moltenProgress, penSegments, wordsZoom, strokeField } from './moltenWords.js';
+import { pageLayout } from './scrollScore.js';
+import { COVER } from './layout.js';
 
 // Where the text stands in depth (the camera is at z 200, the background plane at z -80): behind the head and all its
 // hair, in front of the room. The glass hair sees the words through a layer of their own (LAYER_SCALE of the
@@ -84,6 +82,10 @@ const frag = /* glsl */`
   uniform float uLayer;          // 1: drawing the layer the glass hair sees (nothing covers the words, no bevel)
   uniform float uSmall;          // 1: small type (the tagline)
   uniform float uWhite;          // 1: the red room's warm white, 0: the page's own colours
+  uniform float uMolten;         // how far the words have come in (moltenWords.js), 0..1; 1: whole
+  uniform sampler2D uField;      // their pen lines
+  uniform vec4 uFieldAt;         // where the word lies in it: scale, offset
+  uniform vec3 uPen;             // half a stroke, a pixel of the picture (css px), the time
   varying vec2 vUv;
   varying float vYTop;
   varying vec2 vScreen;
@@ -153,8 +155,7 @@ const frag = /* glsl */`
   }
   // The bevel (BEYOND PRETTY): each letter's edge is rounded over uBevel texture px, lit by a point light above
   // the page (uLightPos, which follows the cursor). The slope's direction is the way into the letter, measured
-  // from what the canvas shows now, so a stroke still being drawn is rounded along its growing end.
-  // Read from level 0: the mips may lag the drawing (see update()).
+  // from what the canvas shows now, at level 0.
   float alphaAt(vec2 q) { return TEXT_TEX_LOD(map, q, 0.0).a * inside(q); }
   // Eight directions, evenly round (the diagonals matter: an inside corner, like the N's acute notches, is only
   // seen by them).
@@ -196,23 +197,31 @@ const frag = /* glsl */`
     c += shine * amount * 2.0 * mix(c, vec3(1.0), 0.65);
     return c;
   }
+  ${MOLTEN_GLSL}
   void main() {
     vec2 tuv = (vUv - uPadUv) / (1.0 - 2.0 * uPadUv); // the element's own 0..1
     float rPx;
-    vec4 t = textSample(tuv, rPx);
+    vec4 t = textSample(tuv, rPx), hot = vec4(0.0);
+    float ink = uInk < 0.001 ? 0.0 : uInk * (1.0 - (uLayer > 0.5 ? uWhite : onSun())), done = 1.0;
+    if (uMolten < 1.0) {
+      vec2 at = tuv * uFieldAt.xy + uFieldAt.zw;
+      if (inside(at) < 0.5) discard;
+      hot = molten(TEXT_TEX_LOD(uField, at, 0.0), uMolten, uPen.x, uPen.y + 1.6 * rPx, vec2(tuv.x, 1.0 - tuv.y) * uTexSize / (uTexPx * uPen.x), uPen.z, t.a, whiteLetters(tuv), ink, done);
+      t.a = hot.a;
+    }
     if (t.a < 0.004) discard;
     float a = t.a * uOpacity * (uLayer > 0.5 ? 1.0 : 1.0 - covered());
     if (a < 0.004) discard;
     // Light mode's ink, point by point: the sun covers only part of the screen as it comes and goes, and white words over
     // the pale room beside it couldn't be read. (The hair's glass is inside the sun, so its layer goes by the look alone.)
-    float ink = uInk < 0.001 ? 0.0 : uInk * (1.0 - (uLayer > 0.5 ? uWhite : onSun()));
     float white = uWhite * (1.0 - ink);
     a = mix(a, min(1.0, a * 1.7), uSmall * max(white, ink)); // (the tagline's grey is too faint on red, and on the pale room)
     // The white words in a dark ink, their greys a little lighter than it.
     vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), ink);
     if (white > 0.001) c = mix(c, mix(whiteLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), white);
-    // The chamfer fades as the words blur away, and softens on light mode's ink.
-    float bevel = (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * ink);
+    c = mix(hot.rgb, c, done);
+    // The chamfer sets as the words cool, fades as they blur away, and softens on light mode's ink.
+    float bevel = done * (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * ink);
     if (uLayer < 0.5 && uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
     gl_FragColor = vec4(c, a);
   }
@@ -248,12 +257,11 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
   };
   // Where the sun is (iridescence.js), the very uniforms the room is drawn by.
   for (const key of ['uIridOn', 'uIridZone', 'uIridPick', 'uIridTurn', 'uIridTime', 'uIridRes', 'uDawn']) shared[key] = iridUniforms[key];
-  const scratch = [document.createElement('canvas'), document.createElement('canvas')];
 
   const items = [
     { key: 'eye', find: () => document.querySelector('.section-heading-eyecandy .eyecandy-svg'), kind: 'svg' },
-    { key: 'beyond', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .beyond-svg'), kind: 'svg', bevel: true, opacityFrom: () => document.getElementById('beyond-pretty-container') },
-    { key: 'pretty', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .pretty-svg'), kind: 'svg', bevel: true, opacityFrom: () => document.getElementById('beyond-pretty-container') },
+    { key: 'beyond', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .beyond-svg'), kind: 'svg', bevel: true },
+    { key: 'pretty', find: () => document.querySelector('#beyond-pretty-container .bp-layer--sharp .pretty-svg'), kind: 'svg', bevel: true },
     { key: 'tagline', find: () => document.querySelector('.content-section[data-section="2"] .section-tagline'), kind: 'text', opacityFrom: (el) => el },
   ].map((it) => {
     const canvas = document.createElement('canvas');
@@ -262,18 +270,19 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     tex.premultiplyAlpha = true; // as the canvas has it: undoing it costs a quarter of the copy (the shader does, texel())
     tex.minFilter = THREE.LinearMipmapLinearFilter; // mips: the blur samples a smoother level
     tex.generateMipmaps = true;
-    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 }, uSmall: { value: it.kind === 'text' ? 1 : 0 } };
+    const own = { map: { value: tex }, uTexPx: { value: 1 }, uTexSize: { value: new THREE.Vector2(2, 2) }, uPadUv: { value: new THREE.Vector2(0, 0) }, uBevel: { value: 0 }, uSmall: { value: it.kind === 'text' ? 1 : 0 },
+      uMolten: { value: 1 }, uField: { value: null }, uFieldAt: { value: new THREE.Vector4(1, 1, 0, 0) }, uPen: { value: new THREE.Vector3(10, 1, 0) } };
     const uniforms = { ...shared, ...own, uOpacity: { value: 1 } };
     const mat = new THREE.ShaderMaterial({ vertexShader: vert, fragmentShader: frag, uniforms, transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
     const mesh = new THREE.Mesh(quad, mat);
     mesh.frustumCulled = false;
     mesh.visible = false;
     textScene.add(mesh);
-    return { ...it, el: null, canvas, tex, own, mesh, sig: '', size: '', color: '', mipsStale: false, due: false };
+    return { ...it, el: null, canvas, tex, own, mesh, sig: '', size: '', color: '', mipsStale: false };
   });
 
-  let enabled = false, lastDrew = null;
-  const v = new THREE.Vector3();
+  let enabled = false;
+  const v = new THREE.Vector3(), _size = new THREE.Vector2();
 
   /**
    * Screen rect (CSS px), padded by pad px all round â†’ the plane's place in front of the camera. Mapped into the
@@ -350,6 +359,32 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
   const far = { at: -1, y: 0, room: 0, h: 0 };
   const pageY = () => (window.smoothScroll ? window.smoothScroll.scrollCurrent : window.scrollY) || 0;
 
+  // The words' way in (moltenWords.js).
+  const moltenItems = items.filter((it) => PENS[it.key]);
+  let moltenAt = -1, movedAt = 0; // (moltenPlace)
+  /** The pen lines' field of a word, on a texture with room round it for the glow. */
+  function fieldFor(it) {
+    const { w, h, half, k = 1 } = PENS[it.key], M = Math.ceil(REACH * half * k), W = Math.round(w * k) + 2 * M, H = Math.round(h * k) + 2 * M;
+    const tex = new THREE.DataTexture(strokeField(W, H, [penSegments(it.key, { x: M, y: M, scale: k })]), W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+    tex.minFilter = tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex.needsUpdate = true;
+    it.own.uField.value = tex;
+    it.own.uFieldAt.value.set(w * k / W, h * k / H, M / W, M / H);
+  }
+  /** How far section 2 has come up the screen (moltenWords.js). */
+  const sectionAt = (y) => 1 + (y - (pageLayout().pageTop[1] || 0)) / Math.max(1, window.innerHeight);
+  function updateMolten(y, now) {
+    const missing = moltenItems.find((it) => !it.own.uField.value);
+    if (missing) fieldFor(missing); // (one a frame, under the loading screen)
+    const s = sectionAt(y);
+    const to = moltenPlace(reduceMotion() ? 9 : s, COVER.matches), gap = (now - movedAt) / 1000;
+    movedAt = now;
+    if (moltenAt < 0 || gap > 0.5) moltenAt = to; // (a jump, or the words were away)
+    moltenAt = follow(moltenAt, to, gap);
+    for (const it of moltenItems) it.own.uMolten.value = it.own.uField.value ? moltenProgress(it.key, moltenAt, COVER.matches) : 1;
+  }
+
   /** Per frame, before the composer renders. */
   function update() {
     if (!enabled) { layerOn = false; return; }
@@ -375,46 +410,44 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     if (shared.uInk.value > 0 && iridUniforms.uIridOn.value === 1) glassReeds(getGlass(), shared.uReed.value, shared.uReedClear.value);
     const pr = Math.min(2, renderer.getPixelRatio());
     let any = false, room = Infinity;
-    const coloured = shared.uWhite.value < 1 || shared.uInk.value > 0;
-    let drew = null; // the big word drawn this frame
+    updateMolten(y, now);
+    // The words' slow zoom, as one group: about the middle of the screen and of BEYOND PRETTY.
+    const zoom = reduceMotion() ? 1 : wordsZoom(sectionAt(y), COVER.matches), midX = box.left + box.width / 2;
+    const big = items[1].el?.isConnected ? items[1].el.getBoundingClientRect() : null, midY = big ? big.top + big.height / 2 : 0;
     for (const it of items) {
       if (!it.el || !it.el.isConnected) it.el = it.find();
       const el = it.el;
       if (!el) continue;
-      const r = el.getBoundingClientRect();
+      const laid = el.getBoundingClientRect();
+      const r = !big || zoom === 1 ? laid : new DOMRect(midX + (laid.left - midX) * zoom, midY + (laid.top - midY) * zoom, laid.width * zoom, laid.height * zoom);
       const onScreen = !!depth && r.width > 0 && r.bottom > -H * 0.1 && r.top < H * 1.1;
       it.mesh.visible = onScreen;
       // Drawn and uploaded a screen or two ahead (screen 1 for section 2's words), so the first scroll toward
       // them doesn't also pay for drawing their canvases and uploading them to the GPU.
       const near = r.width > 0 && r.bottom > -H && r.top < H * 2.5;
       room = Math.min(room, r.width > 0 ? Math.max(-H - r.bottom, r.top - H * 2.5) : 0);
-      if (!onScreen && !near) { it.due = false; continue; }
+      if (!onScreen && !near) continue;
       if (onScreen) any = true;
       place(it, r, Math.ceil(shared.uBlurMaxPx.value * PAD_OF_BLUR), box);
       const src = it.opacityFrom ? it.opacityFrom(el) : null;
       // The animations set opacity inline; reading that avoids a style recalculation per frame.
       const op = src ? parseFloat(src.style.opacity !== '' ? src.style.opacity : getComputedStyle(src).opacity) : 1;
       it.mesh.material.uniforms.uOpacity.value = Number.isFinite(op) ? op : 1;
-      // Redraw only when what it shows has changed: its size, or its drawing (the SVGs' render count, the
-      // tagline's inline style). A change made after this frame's update is picked up on the next.
-      const cw = Math.max(2, Math.round(r.width * pr)), ch = Math.max(2, Math.round(r.height * pr));
-      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : coloured || el.__strokes === undefined ? el.__drawn : `s${el.__strokes}`;
+      if (PENS[it.key]) it.own.uPen.value.set(PENS[it.key].half / PENS[it.key].w * r.width, box.width / Math.max(1, renderer.getDrawingBufferSize(_size).x), (now / 1000) % 1000);
+      // Redraw only when what it shows has changed: its size, or the tagline's inline style. A change made after this
+      // frame's update is picked up on the next.
+      const cw = Math.max(2, Math.round(laid.width * pr)), ch = Math.max(2, Math.round(laid.height * pr)); // (as laid out: the zoom doesn't draw them again)
+      it.own.uTexPx.value = cw / Math.max(1, r.width);
+      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : '';
       const sig = `${cw}x${ch}|${drawn}`;
       // Mipmaps (which the blur reads) are only rebuilt where the blur can reach: near the top band. While the
-      // words build lower down, each redraw uploads the picture alone; the mips catch up, once, as they near it.
+      // tagline comes in lower down, each redraw uploads the picture alone; the mips catch up, once, as it nears it.
       const nearBand = r.top < (shared.uBlurFrom.value + 0.15) * H;
       if (sig === it.sig) {
         if (it.mipsStale && nearBand) { it.tex.generateMipmaps = true; it.tex.needsUpdate = true; it.mipsStale = false; }
-        it.due = false;
         continue;
       }
       const size = `${cw}x${ch}`;
-      if (it.bevel && size === it.size) {
-        const other = items.find((o) => o.bevel && o !== it);
-        if (drew || (lastDrew === it && other.due)) { it.due = true; continue; } // (the other's turn)
-        drew = lastDrew = it;
-      }
-      it.due = false;
       it.sig = sig;
       let fresh = false;
       if (size !== it.size) {
@@ -426,10 +459,9 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
           fresh = true;
         }
         it.own.uTexSize.value.set(cw, ch);
-        it.own.uTexPx.value = cw / Math.max(1, r.width);
         it.own.uBevel.value = it.bevel ? BEVEL_OF_HEIGHT * ch : 0;
       }
-      if (it.kind === 'svg') drawSvg(el, it.canvas, scratch, it.color);
+      if (it.kind === 'svg') drawSvg(el, it.canvas, it.color);
       else drawText(el, it.canvas, pr);
       // A new texture needs its whole mip chain; after that, level 0 alone keeps the older levels in place.
       const mips = fresh || !it.mipped || nearBand;
@@ -449,7 +481,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
   // through (iridescence.js iridThroughGlass). Drawn before the scene, only while some of the hair is glass and the
   // words are on screen, and only when they have changed since: at rest the last drawing stands.
   let layerRT = null, layerOn = false;
-  const _size = new THREE.Vector2(), _clear = new THREE.Color();
+  const _clear = new THREE.Color();
   const drawnAs = []; // everything the layer's drawing depends on, as it was last drawn
   function layerStands(w, h) {
     let i = 0, same = true;
@@ -458,7 +490,8 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     is(camera.left); is(camera.right); is(camera.top); is(camera.bottom); is(camera.zoom); is(camera.position.x); is(camera.position.y);
     is(shared.uWhite.value); is(shared.uInk.value); is(shared.uBlurFrom.value); is(shared.uBlurTo.value); is(shared.uBlurMaxPx.value);
     is(shared.uYToScreen.value.x); is(shared.uYToScreen.value.y);
-    for (const { mesh, tex } of items) {
+    for (const { mesh, tex, own } of items) {
+      is(own.uMolten.value); if (own.uMolten.value < 1) is(own.uPen.value.z); // (it glows and flows while the page stands, too)
       is(mesh.visible); is(mesh.material.uniforms.uOpacity.value); is(tex.version);
       is(mesh.position.x); is(mesh.position.y); is(mesh.scale.x); is(mesh.scale.y);
     }
@@ -490,9 +523,8 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
   }
 
   /**
-   * Under the loading screen (main.js): compiles the planes' shader, and draws the words once, half written, on a canvas
-   * of no use after, so the browser has made what it draws them with. (The first masked stroke of EYE CANDY held the
-   * first scroll to section 2 for a tenth of a second.)
+   * Under the loading screen (main.js): compiles the planes' shader, and draws the words once on a canvas of no use
+   * after, so the browser has made what it draws them with.
    * picture: the target they are drawn into. A Mac builds the shader again at its first real draw, for each kind of target,
    * which held the scroll where it began: 46 ms for the picture, 23 for the hair's layer.
    */
@@ -519,8 +551,8 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
         canvas.width = Math.max(2, Math.round(r.width * pr)); canvas.height = Math.max(2, Math.round(r.height * pr));
         tex.dispose();
         // (Twice: once its copy has gone to the graphics chip, the browser draws on a canvas in another way.)
-        for (const part of it.kind === 'svg' ? [0.4, 0.5] : [1]) {
-          if (it.kind === 'svg') drawSvg(el, canvas, scratch, '#fff', part);
+        for (let i = 0; i < 2; i++) {
+          if (it.kind === 'svg') drawSvg(el, canvas, '#fff');
           else drawText(el, canvas, pr);
           tex.needsUpdate = true;
           renderer.initTexture(tex); // (drawn when it is needed: now)

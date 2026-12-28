@@ -4573,7 +4573,7 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     }
 }
 
-/* EYE CANDY drawn as an SVG (eyeCandyAnim.js). The SVG takes the text's place exactly: its height is the
+/* EYE CANDY drawn as an SVG (sectionTwoWords.js). The SVG takes the text's place exactly: its height is the
    viewBox's (cap height + 30 units above and below, in 2048 units per em), and the margins put the caps where
    Antonio's sit in a 1em line box. The text stays for screen readers. */
 .section-heading-eyecandy--svg { line-height: 1; }
@@ -4620,7 +4620,7 @@ body.project-overlay-open { background-color: var(--bg-canvas) !important; }
     .curtains-logo { top: 0; }
 }
 
-/* The words' wrapper in section 2 (beyondSvgAnim.js) lays them out as the container did. */
+/* The words' wrapper in section 2 (sectionTwoWords.js) lays them out as the container did. */
 #beyond-pretty-container > .bp-layer {
     display: flex;
     align-items: center;

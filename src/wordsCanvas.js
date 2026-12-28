@@ -1,8 +1,8 @@
 // Section 2's words as the page has them, drawn onto a canvas: for the scene (sceneText.js) and for the phones' filmed
-// one (phone/scene.js). A small SVG renderer that understands what those SVGs use (masks of stroked paths and gradient
-// rects, gradient and currentColor fills), and the tagline as plain text.
+// one (phone/scene.js). A small SVG renderer that understands what those SVGs use (paths with gradient and currentColor
+// fills), and the tagline as plain text.
 
-// A CSS colour as [r, g, b], 0..255, and whether it is a dark one (HSL lightness under a half).
+// A CSS colour as [r, g, b], 0..255.
 const parser = document.createElement('canvas').getContext('2d');
 function rgb(css) {
   parser.fillStyle = '#000';
@@ -10,9 +10,8 @@ function rgb(css) {
   const v = parser.fillStyle;
   return v[0] === '#' ? [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)) : v.match(/[\d.]+/g).slice(0, 3).map(Number);
 }
-const dark = (css) => { const c = rgb(css); return (Math.max(...c) + Math.min(...c)) / 510 < 0.5; };
 
-// Parsed paths, by their d (the outlines never change, only how they're stroked and masked).
+// Parsed paths, by their d.
 const pathCache = new Map();
 function pathFor(d) {
   let p = pathCache.get(d);
@@ -20,12 +19,7 @@ function pathFor(d) {
   return p;
 }
 
-function parseDash(value) {
-  if (!value || value === 'none') return [];
-  return String(value).split(/[\s,]+/).map(parseFloat).filter((n) => Number.isFinite(n) && n >= 0);
-}
-
-function gradientFor(ctx, svg, ref, colorFallback, { mask = false } = {}) {
+function gradientFor(ctx, svg, ref, colorFallback) {
   const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(ref || '')?.[1];
   const g = id ? svg.ownerDocument.getElementById(id) : null;
   if (!g || g.tagName.toLowerCase() !== 'lineargradient') return null;
@@ -37,51 +31,9 @@ function gradientFor(ctx, svg, ref, colorFallback, { mask = false } = {}) {
     const op = stop.getAttribute('stop-opacity');
     const c = rgb(color);
     const a = op == null ? 1 : Math.max(0, Math.min(1, parseFloat(op)));
-    // In a mask, a stop's opacity is its weight; its colour says whether it adds (white) or removes (black).
     grad.addColorStop(off, `rgba(${c.join(',')},${a})`);
   }
-  if (mask) grad.__erase = dark(g.querySelector('stop')?.getAttribute('stop-color') || 'white');
   return grad;
-}
-
-function drawMask(mctx, svg, mask, reveal = null) {
-  for (const n of mask.children) {
-    if (reveal === null && n.style && n.style.visibility === 'hidden') continue;
-    const tag = n.tagName.toLowerCase();
-    if (tag === 'path') {
-      const d = n.getAttribute('d');
-      if (!d) continue;
-      const stroke = n.style.stroke || n.getAttribute('stroke');
-      const p = pathFor(d);
-      if (stroke && stroke !== 'none') {
-        mctx.globalCompositeOperation = 'source-over';
-        mctx.strokeStyle = '#fff';
-        mctx.lineWidth = parseFloat(n.style.strokeWidth || n.getAttribute('stroke-width') || '1');
-        mctx.lineCap = n.getAttribute('stroke-linecap') || 'butt';
-        mctx.lineJoin = n.getAttribute('stroke-linejoin') || 'miter';
-        const dash = parseDash(n.style.strokeDasharray || n.getAttribute('stroke-dasharray'));
-        mctx.setLineDash(dash.length ? dash : []);
-        mctx.lineDashOffset = reveal !== null && dash.length ? dash[0] * (1 - reveal) : parseFloat(n.style.strokeDashoffset || n.getAttribute('stroke-dashoffset') || '0') || 0;
-        mctx.stroke(p);
-        mctx.setLineDash([]);
-      }
-    } else if (tag === 'rect') {
-      const x = parseFloat(n.getAttribute('x')) || 0, y = parseFloat(n.getAttribute('y')) || 0;
-      const w = parseFloat(n.getAttribute('width')) || 0, h = parseFloat(n.getAttribute('height')) || 0;
-      const fill = n.getAttribute('fill');
-      const grad = gradientFor(mctx, svg, fill, 'white', { mask: true });
-      if (grad) {
-        mctx.globalCompositeOperation = grad.__erase ? 'destination-out' : 'source-over';
-        mctx.fillStyle = grad;
-      } else {
-        const erase = fill && dark(fill);
-        mctx.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
-        mctx.fillStyle = '#fff';
-      }
-      mctx.fillRect(x, y, w, h);
-    }
-  }
-  mctx.globalCompositeOperation = 'source-over';
 }
 
 function drawFills(ctx, svg, node, color) {
@@ -95,31 +47,15 @@ function drawFills(ctx, svg, node, color) {
   }
 }
 
-/** Draws an SVG with its masked content onto a canvas of w × h px (color: its currentColor; reveal: how much of its strokes, 0..1, else as they stand). */
-export function drawSvg(svg, canvas, scratch, color, reveal = null) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width, h = canvas.height;
+/** Draws an SVG of filled paths onto a canvas, to its size (color: its currentColor). */
+export function drawSvg(svg, canvas, color) {
+  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, w, h);
   const vb = svg.viewBox.baseVal;
   if (!vb || !vb.width) return;
-  const sx = w / vb.width, sy = h / vb.height;
-  for (const node of svg.querySelectorAll('[mask]')) {
-    const id = /url\(\s*['"]?#([^'")]+)['"]?\s*\)/.exec(node.getAttribute('mask') || '')?.[1];
-    const mask = id ? svg.ownerDocument.getElementById(id) : null;
-    if (!mask) continue;
-    for (const c of scratch) { if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } }
-    const [mc, cc] = scratch;
-    const mctx = mc.getContext('2d'), cctx = cc.getContext('2d');
-    for (const x of [mctx, cctx]) { x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.setTransform(sx, 0, 0, sy, -vb.x * sx, -vb.y * sy); }
-    drawMask(mctx, svg, mask, reveal);
-    drawFills(cctx, svg, node, color);
-    cctx.setTransform(1, 0, 0, 1, 0, 0);
-    cctx.globalCompositeOperation = 'destination-in';
-    cctx.drawImage(mc, 0, 0);
-    cctx.globalCompositeOperation = 'source-over';
-    ctx.drawImage(cc, 0, 0);
-  }
+  ctx.setTransform(w / vb.width, 0, 0, h / vb.height, -vb.x * w / vb.width, -vb.y * h / vb.height);
+  drawFills(ctx, svg, svg, color);
 }
 
 /** Draws a block of plain text (the tagline) as the page lays it out (color: instead of its own). */
