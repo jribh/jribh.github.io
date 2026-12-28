@@ -5081,3 +5081,9 @@ html.theme-anim #dark-overlay {
 html.has-status body.project-details-page { position: relative; isolation: isolate; background-color: var(--status, #0C0C0C); }
 html.has-status body.project-details-page::before { content: ''; position: absolute; inset: 0; z-index: -1; background: #0C0C0C; }
 /* (On a tablet that colours Safari's bar: barColour.js.) */
+
+/* The nav's glass where a browser can't blur: a denser ground, so that nothing behind it can be read through it. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    html .navbar.navbar--secondary { background: rgb(16 15 20 / 0.92); }
+    html.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.95); }
+}

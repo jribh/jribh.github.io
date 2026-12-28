@@ -63,20 +63,14 @@ html.is-phone .bottom-bar {
 html.is-phone .bottom-bar--small { scale: 0.86; } /* (its 14px type is 12 then: no less) */
 @media (prefers-reduced-motion: reduce) { html.is-phone .bottom-bar { transition: none; } }
 
-/* The nav's glass is a deeper tint: a tablet needn't blur the moving picture behind it at every frame. */
+/* The nav blurs what is behind it, on every device, and here it alone does: without the fade that lay under it, the page's words showed
+   through. (Tablets had a deeper tint instead until 2026-12-29; the user wants the blur everywhere.) */
 html.is-film .navbar.navbar--secondary {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    background: rgb(16 15 20 / 0.86);
-}
-html.is-film.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.94); }
-/* Phones do blur what is behind it, and it alone: without the fade that lay under it, the page's words showed through. */
-html.is-phone .navbar.navbar--secondary {
     -webkit-backdrop-filter: blur(16px) saturate(1.5);
     backdrop-filter: blur(16px) saturate(1.5);
     background: rgb(16 15 20 / 0.62);
 }
-html.is-phone.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.66); }
+html.is-film.theme-light-foot .navbar.navbar--secondary { background: rgb(243 237 229 / 0.66); }
 
 /* A reveal's moving box and what is in it (workCardsAnimation.js) are layers all along. */
 html.is-film .uncover, html.is-film .uncover > * { will-change: transform; }
