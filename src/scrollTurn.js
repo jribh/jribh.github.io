@@ -1,5 +1,5 @@
 // Whether a page is on its way down, for what steps aside meanwhile and comes back on the way up: the phones' navigation (phone/navSize.js), "All
-// projects" (backButtonScroll.js, and Nexus's own: case-studies/nexus, portfolio.ts).
+// projects" everywhere (allProjects.js).
 const TURN = 28; // px it has to go one way before that counts: a finger's rest wavers by a few
 
 /** Returns step(y, most): y the scroll, most the furthest it goes. True on the way down. */

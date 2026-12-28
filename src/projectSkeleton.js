@@ -18,7 +18,7 @@ export function skeletonPage(key, link) {
   main.className = 'project-details-content is-skeleton';
   main.setAttribute('aria-busy', 'true');
   const all = document.createElement('a');
-  all.className = 'pj-btn pj-btn--back pd-back-button';
+  all.className = 'pj-btn';
   all.href = './';
   all.dataset.allProjects = '';
   all.innerHTML = '<span class="pj-btn__arrow" aria-hidden="true">&larr;</span>All projects';

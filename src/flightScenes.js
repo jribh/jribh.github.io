@@ -97,10 +97,10 @@ export const SCENES = {
       // The article's "All projects", in its place: on a slow line this is the page for a while, and there has to be a way back.
       if (!back) {
         const a = document.createElement('a');
-        a.className = 'flight__all';
+        a.className = 'pj-btn flight__all';
         a.href = './';
         a.dataset.allProjects = '';
-        a.innerHTML = '<span aria-hidden="true">&larr;</span>All projects';
+        a.innerHTML = '<span class="pj-btn__arrow" aria-hidden="true">&larr;</span>All projects';
         stage.appendChild(a);
       }
       const shot = link && seen(link.querySelectorAll('.work-card-nexus-demo, .work-card-nexus-mobile-demo'));

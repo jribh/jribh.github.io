@@ -95,7 +95,7 @@ function serve(dir) {
 function watch(noWarm) {
   if (noWarm) try {
     const v = navigator.userAgentData.brands.find((b) => b.brand === 'Chromium').version;
-    for (const k of ['paint-warmed', 'paint-warmed-2', 'paint-warmed-3', 'paint-warmed-4']) localStorage.setItem(k, `${v}@${Date.now()}`);
+    for (const k of ['paint-warmed', 'paint-warmed-2', 'paint-warmed-3', 'paint-warmed-4', 'paint-warmed-5']) localStorage.setItem(k, `${v}@${Date.now()}`);
   } catch {}
   const M = {}, V = window.__visit = { M, frames: [], on: false, long: [] }, set = (k) => { if (!(k in M)) M[k] = Math.round(performance.now()); };
   const t = setInterval(() => {

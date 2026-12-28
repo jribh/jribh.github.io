@@ -1,8 +1,9 @@
 // What the article shares with the portfolio around it: the cursor, the wheel, and when it is shown. (Its links back to the home page,
 // and telling it that the first screen is ready, can't wait for the scripts: index.html.)
 import "../../../src/cursor.js";
+import "../../../src/allProjects.js";
 import { smoothWheel } from "../../../src/scrollFeel.js";
-import { furthest, scrollTurn } from "../../../src/scrollTurn.js";
+import { furthest } from "../../../src/scrollTurn.js";
 
 declare global {
   interface Window { __refreshCursorTargets?: (root?: ParentNode) => void; __barColour?: (c: number[]) => void }
@@ -33,25 +34,6 @@ export function startPortfolioShell() {
     requestAnimationFrame(() => { queued = false; window.__refreshCursorTargets?.(app); });
   }).observe(app, { childList: true, subtree: true });
 
-  // Phones: "All projects" steps aside as the article is read downwards and comes back on the way up (article.css); at the top it is always there.
-  const back = document.querySelector<HTMLElement>("[data-back]");
-  if (back) {
-    const down = scrollTurn(window.scrollY);
-    const most = furthest(() => document.documentElement.scrollHeight - window.innerHeight);
-    // (Over the opening's plain red it is its words alone, until the opening's own words come up behind them, in the same colour.)
-    const opening = furthest(() => {
-      const words = document.querySelector(".hero .kicker");
-      return words ? words.getBoundingClientRect().top + window.scrollY - back.getBoundingClientRect().bottom : 0;
-    });
-    const sync = () => {
-      const y = window.scrollY;
-      back.classList.toggle("is-away", down(y, most()) && y > 8);
-      back.classList.toggle("is-past", y > opening());
-    };
-    sync();
-    window.addEventListener("scroll", sync, { passive: true });
-    back.addEventListener("focusin", () => back.classList.remove("is-away"));
-  }
   if (matchMedia("(hover: none) and (pointer: coarse)").matches && Math.min(screen.width, screen.height) > 500) tellTheBar();
 }
 

@@ -24,7 +24,7 @@ await page.goto(`http://localhost:${server.address().port}/nexus/?motion=reduced
 await page.evaluate(() => document.fonts.ready);
 await page.waitForTimeout(800);
 // The picture only: no corner marks, no fixed frame or back link.
-await page.addStyleTag({ content: ".corner, .frame-line, .frame-label, .rail, .back-link { display: none !important; } .hero-frame .framed { border-color: #ECE6DB !important; }" });
+await page.addStyleTag({ content: ".corner, .frame-line, .frame-label, .rail, .pj-btn { display: none !important; } .hero-frame .framed { border-color: #ECE6DB !important; }" });
 const frame = page.locator(".hero-frame .framed");
 await frame.scrollIntoViewIfNeeded();
 await page.waitForTimeout(400);
