@@ -7,8 +7,10 @@
 // stands, so what faces us is black; the red room on every plane that turns away; and cool white lamps, a softbox over the
 // brow and a tall strip at each side, the only cold light but for the eyes. The softbox lights both halves of the
 // brow, brighter on the left: one dark half was turned down. The nose is kept out of the lamps a little, and a soft light
-// low in front reaches the lips and the chin. From the sides come two strong red lamps (iridSides), as dark mode's red key
-// lights do. The spectrum is in one place only: the hair turns to clear glass toward the
+// low in front reaches the lips and the chin. White carries the shape: hot and crisp on whatever turns away from us (the sides
+// of the face, the sweater's rim), so the outline stands white against the red wall. Red fills in beside it: two strong red
+// lamps at the sides (iridSides), as dark mode's red key lights, on the broad planes between the white and the black. Where
+// both strike, white wins; added up they made a milky pink. The spectrum is in one place only: the hair turns to clear glass toward the
 // strands' ends (aTip), and the words, which stand behind it, show through, bent and parted into colours.
 // (The look before this, a rainbow on the hair, the face, the letters and the sweater alike in a deep blue room, was as dark
 // and as blue as the home screen: it read as a change of tint, and nothing in it led.)
@@ -55,15 +57,15 @@ export const IRID_LIGHT_GLSL = /* glsl */`
 
 // The red lamps at the sides, low by the jaw: they rake over the cheeks, the neck, the strands and the shoulders as dark mode's
 // red key lights do, and leave what faces us black. The wall behind is red too, so they part from it by value: hotter than
-// the wall where they strike full on, crimson and then black as they run out, and dark again along the outline (outline in
-// IRID), so there is always a dark line between the lit side and the wall. As one flat red they melted into it.
+// the wall where they strike full on, crimson and then black as they run out, and the white along the outline stands between
+// them and the wall. As one flat red they melted into it; alone, without the white, they made the head darker than before.
 //   at      where the right one stands (half head heights from the head's middle: x right, y up, z to the camera)
 //   left    the left one: how much higher it stands, how strong it is (the right one is 1)
 //   carry   how far the scroll carries them up with the other lamps, how far the cursor's height moves them
 //   glare   how much brighter they are where the lacquer mirrors them
 //   deep, hot  their colour: where they just reach, and what a full strike adds (the grade turns it a little to orange: more
 //           green than this and it is amber)
-export const IRID_SIDES = { at: [1.55, -0.70, 0.20], left: [0.15, 0.8], carry: [0.6, 0.12], glare: 1.0, deep: [1.10, 0.020, 0.040], hot: [0.12, 0.38, 0.19] };
+export const IRID_SIDES = { at: [1.55, -0.70, 0.20], left: [0.15, 0.8], carry: [0.6, 0.12], glare: 1.0, deep: [1.10, 0.020, 0.040], hot: [0.12, 0.35, 0.18] };
 const v3 = (a) => `vec3(${a.map(f).join(', ')})`;
 
 /** The studio. Needs IRID_COVER_GLSL and IRID_LIGHT_GLSL before it. */
@@ -88,24 +90,28 @@ export const IRID_STUDIO_GLSL = /* glsl */`
     return vec3(1.00, 0.085, 0.055) * (0.80 * side + 0.17 * floorLight * (1.0 - side));
   }
   vec2 iridAim(vec3 r) { return vec2(r.x - 0.22 * uIridLight.x, r.y - 0.65 * uIridShift - 0.10 * (uIridLight.y - 0.8)); }
-  // wall: how much of the red room it mirrors, of 1 (little on the solid lacquer: as flat patches of the wall's own red it cut
-  // holes in the head, and the red lamps model it instead).
-  vec3 iridStudio(vec3 r, float wall) {
+  // wall: how much of the red room it mirrors, of 1 (little on the face: as flat patches of the wall's own red it cut holes in
+  // the head, and the red lamps model it instead). strips: how bright the two tall lamps are here, 0..1.
+  vec3 iridStudio(vec3 r, float wall, out float strips) {
     vec2 q = iridAim(r);
     vec3 c = vec3(0.012, 0.010, 0.014) + wall * iridRed(r);
     // the softbox is brightest at its upper left and falls off across itself, as a real one does, so no plane is flat
     float lamp = iridBox(q, vec2(0.0, 0.74), vec2(0.90, 0.42), 0.18) * (0.66 - 0.34 * q.x + 0.12 * q.y);
-    c = mix(c, vec3(0.80, 0.88, 1.0), clamp(lamp, 0.0, 1.0));
-    float strips = 0.80 * iridBox(q, vec2(0.70, 0.02), vec2(0.13, 0.62), 0.09) + 0.55 * iridBox(q, vec2(-0.76, -0.12), vec2(0.10, 0.50), 0.08);
+    c = mix(c, vec3(0.80, 0.88, 1.0), clamp(1.18 * lamp, 0.0, 1.0));
+    strips = 0.80 * iridBox(q, vec2(0.70, 0.02), vec2(0.13, 0.62), 0.09) + 0.55 * iridBox(q, vec2(-0.76, -0.12), vec2(0.10, 0.50), 0.08);
     return mix(c, vec3(0.90, 0.93, 1.0), min(strips, 1.0));
   }
-  // The same lamps seen through a prism, for the hair: white in the middle, the spectrum along their edges.
-  vec3 iridPrism(vec3 r, float wall) {
+  // The same lamps seen through a prism, for the hair: white in the middle, with a hot, narrow core, the spectrum along their
+  // edges. lamps: how bright they are here.
+  vec3 iridPrism(vec3 r, float core, out float lamps) {
     vec2 q = iridAim(r);
-    vec3 c = vec3(0.012, 0.010, 0.014) + wall * iridRed(r);
     vec2 w = vec2(0.13, 0.09), wide = sqrt(w * w + iridSoft * iridSoft); // (the same light, spread)
-    c += 1.15 * w.x / wide.x * iridStrip(q.y - 0.52 + 0.10 * r.x, wide.x, 0.035).bgr;
-    return c + 0.9 * w.y / wide.y * iridStrip(q.x - 0.60, wide.y, 0.03) * smoothstep(-0.8, -0.4, q.y) * (1.0 - smoothstep(0.6, 0.9, q.y));
+    vec2 v = vec2(0.05, 0.04), thin = max(v, vec2(iridSoft)), at = vec2(q.y - 0.52 + 0.10 * r.x, q.x - 0.60), h = at / thin;
+    float tall = smoothstep(-0.8, -0.4, q.y) * (1.0 - smoothstep(0.6, 0.9, q.y));
+    vec3 c = 1.15 * w.x / wide.x * iridStrip(at.x, wide.x, 0.035).bgr + 0.9 * w.y / wide.y * tall * iridStrip(at.y, wide.y, 0.03);
+    c += core * dot(v / thin * exp(-h * h), vec2(1.0, tall)) * vec3(0.90, 0.95, 1.0);
+    lamps = max(c.r, max(c.g, c.b));
+    return c + vec3(0.012, 0.010, 0.014) + iridRed(r);
   }
   // The red lamps (IRID_SIDES): how strongly they strike a surface n at P (half head heights from the head's middle), and the
   // colour that makes. glare: how much of the lamp itself it mirrors, 0..1. A surface is lit by the one it turns to, and the
@@ -137,9 +143,14 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //            where it stands (in half head heights from the head's middle: x right, y up, z to the camera), how strong
 //   cavity   (face)  paint this dark on something that faces up is a hollow (the nostrils): it mirrors nothing
 //   rim      the red room along the edges, where the surface turns away
-//   wall     how much of the red room it mirrors, of 1 (on the hair, its solid part: the glass has all of it)
+//   wall     (face)  how much of the red room it mirrors, of 1
 //   side     how strong the red lamps at the sides are on it (IRID_SIDES)
-//   outline  how much of them is left on what turns away from us, along the outline: the dark line before the wall
+//   outline  how much of them is left on what turns away from us, along the outline: that is the white's
+//   white    (face)  the white light on what turns away from us. turn: from how far (the normal's z: whole .. gone; so a flat
+//            plane is white all over and a round one runs out into the red), reach: how far up and down it goes from the
+//            cheekbones (half head heights), left: the left side's share of the right's, gain: how bright, words: how much
+//            brighter where section 2's words stand behind it
+//   core     (hair)  the white core of the lamps in the strands
 //   root, glass (hair)  how solid it is by the scalp and at the strands' ends: 1 lacquer, 0 clear
 //   refract  (hair)  how far a strand bends what is behind it, as a share of the screen's height at its edges
 //   satin    (sweater)  its own quiet light: on the body, along the shoulders
@@ -152,9 +163,9 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //            reach: how far behind the surface they seem to stand (world units; the head is about 22 tall), blur: how soft
 //            their reflection is (a share of the screen's height), gain: how bright
 export const IRID = {
-  Face: { near: 0.42, lift: 0.34, body: 0.17, rim: 0.10, wall: 0.12, side: 4.2, outline: 0.12, nose: 0.60, mouth: { at: [-0.55, -0.9, 1.7], from: 0.45, gain: 0.42 }, cavity: [0.24, 0.38] },
-  Hair: { near: 0.30, lift: 0.50, body: 0.06, rim: 0.60, wall: 0.30, side: 4.0, root: 0.985, glass: 0.12, refract: 0.045 },
-  Sweater: { satin: [0.030, 0.085], room: 0.60, side: 2.1, outline: 0.06, sheen: 0.62, fade: [0.05, 0.25], letters: { reach: 9, blur: 0.090, gain: 0.16 } },
+  Face: { near: 0.42, lift: 0.34, body: 0.17, rim: 0.10, wall: 0.12, side: 4.5, outline: 0.30, white: { turn: [0.16, 0.46], reach: [0.80, 0.44], left: 0.85, gain: 0.85, words: 0.20 }, nose: 0.60, mouth: { at: [-0.55, -0.9, 1.7], from: 0.45, gain: 0.42 }, cavity: [0.24, 0.38] },
+  Hair: { near: 0.30, lift: 0.50, body: 0.06, rim: 0.60, side: 4.0, core: 0.45, root: 0.985, glass: 0.12, refract: 0.045 },
+  Sweater: { satin: [0.030, 0.085], room: 1.10, side: 2.1, sheen: 0.85, fade: [0.05, 0.25], letters: { reach: 9, blur: 0.090, gain: 0.16 } },
 };
 
 /** The surface (per material key). Needs IRID_COVER_GLSL, IRID_LIGHT_GLSL and IRID_STUDIO_GLSL before it. */
@@ -171,6 +182,7 @@ export function iridSurfaceGLSL(key) {
   #else
     #define IRID_TEXT_LOD(p, l) texture2D(uTextLayer, p)
   #endif
+  float iridIn = 9.0;    // (sweater, desktop) how far this is from the trim's line (model units): edgeFillet.js's data
   float iridLine = 0.0; // (sweater, desktop) its rim, 0..1, before the edge's rounding: filletRim() (edgeFillet.js)
   vec3 iridPlain; // the normal before the brushed grooves tilt it: they broke the words' reflection into specks
   // Section 2's words, off world units away on the screen, blurred (blur: a share of the screen's height): premultiplied.
@@ -194,10 +206,10 @@ export function iridSurfaceGLSL(key) {
     float y = 2.0 * n.z * n.y + 1.6 * (vIridW.y - 6.0) / uIridHead.z + 0.5 * iridStreak;
     vec3 c = vec3(0.72, 0.70, 0.78) * (${f(p.satin[0])} * smoothstep(-1.2, 0.4, y) + ${f(p.satin[1])} * smoothstep(0.35, 1.3, y)) * (1.0 + 0.8 * iridStreak);
     c += ${f(p.room)} * pow(1.0 - min(abs(n.z), 1.0), 1.25) * (0.70 + 0.30 * n.y) * open * (1.0 + 0.5 * iridStreak) * vec3(1.0, 0.060, 0.075);
-    // the red lamps rake over the shoulders' front and leave the chest and the collar black; the strip that turns away stays
-    // dark, between them and the wall
+    // the red lamps rake over the shoulders' front and leave the chest and the collar black; the trim above it stays dark,
+    // between them and the white line, or the shoulder ran into the wall
     vec3 P = vec3(vIridW.xy - uIridHead.xy, vIridW.z) / uIridHead.z;
-    c += iridHot(${f(p.side)} * iridSides(n, P, 0.0) * smoothstep(0.35, 1.0, abs(P.x)) * mix(${f(p.outline)}, 1.0, smoothstep(0.30, 0.80, n.z)) * (1.0 + 0.8 * iridStreak));
+    c += iridHot(${f(p.side)} * iridSides(n, P, 0.0) * smoothstep(0.35, 1.0, abs(P.x)) * smoothstep(0.30, 0.80, n.z) * smoothstep(1.0, 5.0, iridIn) * (1.0 + 0.8 * iridStreak));
     float away = 1.0 - smoothstep(0.17, 0.37, abs(iridPlain.z)); // the rim alone: over the shoulders and round the collar the cloth faces us by 0.19 at most, the trim's front by 0.39 or more
     // the rim's own light: one unbroken line from the collar over the shoulders, as dark mode's red one is, since it
     // asks only how far the cloth turns from us; the words brighten it where they stand behind it
@@ -205,9 +217,9 @@ export function iridSurfaceGLSL(key) {
     // It dies away down the shoulders, as dark mode's does: whole by the collar, gone just past their bend
     away = max(away, iridLine) * smoothstep(${f(p.fade[0])}, ${f(p.fade[1])}, vIridRest.y);
     away *= smoothstep(0.09, 0.19, abs(vIridRest.x + 0.015)); // (and round the collar, before its front)
-    float line = ${f(p.sheen)} * away;
+    float line = ${f(p.sheen)} * away * (0.60 + 0.45 * smoothstep(0.3, 1.0, away)); // (a hot core, so it is crisp)
     if (uTextOn > 0.5 && away > 0.0) line += ${f(p.letters.gain)} * away * iridLetters(iridPlain.xy * ${f(p.letters.reach)}, ${f(p.letters.blur)}).a;
-    c = c * (1.0 - 0.55 * away) + line * (1.0 + 0.25 * iridStreak) * vec3(1.0, 0.89, 0.84); // (the words' warm white, warmer: the cloth under it is nearly black, and plain it turned grey)
+    c = c * (1.0 - 0.85 * away) + line * (1.0 + 0.25 * iridStreak) * vec3(1.0, 0.93, 0.90); // (the words' warm white; most of the room's red gives way under it, or it was pink)
     return vec4(c, 1.0);
   }` : p.nose ? `vec4 iridSurface(vec3 paint, float shadow, vec3 n, float tip) {
     float lum = dot(paint, vec3(0.25, 0.55, 0.20));
@@ -217,18 +229,30 @@ export function iridSurfaceGLSL(key) {
     vec3 r = vec3(2.0 * n.z * n.xy, 2.0 * n.z * n.z - 1.0);
     r.xy += ${f(p.near)} * P.xy;
     float k = ${f(p.lift)} + ${f(1 - p.lift)} * lum;
-    vec3 c = iridStudio(r, ${f(p.wall)}) * k * flag * (1.0 + 0.5 * iridStreak);
+    float strips;
+    vec3 c = iridStudio(r, ${f(p.wall)}, strips) * k * flag * (1.0 + 0.5 * iridStreak);
     c += ${f(p.body)} * pow(lum, 1.4) * flag * (1.0 + 0.8 * iridStreak) * vec3(0.80, 0.84, 1.0);
     vec3 A = ${v3(p.mouth.at)} - P;
     c += ${f(p.mouth.gain)} * smoothstep(${f(p.mouth.from)}, 1.0, dot(n, normalize(A))) / (1.0 + 0.8 * dot(A, A)) * k * flag * (1.0 + 0.8 * iridStreak) * vec3(0.86, 0.90, 1.0);
     float F = pow(1.0 - clamp(abs(n.z), 0.0, 1.0), 3.0);
     c += ${f(p.rim)} * F * vec3(1.0, 0.20, 0.08);
-    // The red lamps at the sides, in dark mode's own painted shadows. The sides are theirs alone: the white lamps on
-    // top of them (and section 2's words, which they mirrored before) left the cheeks a milky pink.
+    // The red lamps at the sides, in dark mode's own painted shadows, and over them the white: the strips, and the light on
+    // whatever turns away from us. White takes red's place rather than adding to it, and quickly: a broad mix of the two is
+    // a milky pink.
     float facing = iridPlain.z; // before the grooves tilt it
     vec3 hot = iridHot(${f(p.side)} * iridSides(n, P, 1.0) * (0.10 + 0.90 * smoothstep(0.0, 0.5, lum)) * mix(1.0, flag, 0.7)
       * mix(${f(p.outline)}, 1.0, smoothstep(0.14, 0.52, facing)) * (1.0 + 0.9 * iridStreak));
-    c = c * (1.0 - 0.9 * max(min(1.3 * hot.r, 1.0), 1.0 - smoothstep(0.25, 0.60, facing))) + hot;
+    c = c * (1.0 - 0.9 * min(1.3 * hot.r, 1.0)) + hot;
+    float turn = 1.0 - smoothstep(${f(p.white.turn[0])}, ${f(p.white.turn[1])}, facing), up = P.y - 0.65 * uIridShift;
+    if (turn > 0.0) {
+      up /= up > 0.0 ? ${f(p.white.reach[0])} : ${f(p.white.reach[1])};
+      float words = uTextOn > 0.5 ? iridLetters(iridPlain.xy * 12.0, 0.05).a : 0.0;
+      turn *= exp(-up * up) * (n.x > 0.0 ? 1.0 : ${f(p.white.left)}) * (${f(p.white.gain)} + ${f(p.white.words)} * words);
+    }
+    strips *= 1.0 - smoothstep(0.50, 0.70, facing); // (toward us they stay as soft as they are: made hot, they broke into glints)
+    float white = max(0.95 * strips, turn) * mix(k, 1.0, 0.45) * mix(1.0, flag, 0.8) * (1.0 + clamp(iridStreak, -0.4, 0.4) * smoothstep(0.20, 0.40, facing)); // (seen edge on, the grooves were rows of dots in it)
+    float w = smoothstep(0.24, 0.56, white);
+    c = mix(c, mix(vec3(1.0, 0.34, 0.22), vec3(0.93, 0.96, 1.0), w * w) * (0.45 + 0.75 * white), w); // (through a hot red, not pink: as the head turns, a whole cheek is half way)
     c *= 1.0 - 0.80 * shadow;
     c *= 1.0 - (1.0 - smoothstep(${f(p.cavity[0])}, ${f(p.cavity[1])}, lum)) * smoothstep(0.05, 0.40, n.y);
     return vec4(c, 1.0);
@@ -237,11 +261,12 @@ export function iridSurfaceGLSL(key) {
     vec3 r = vec3(2.0 * n.z * n.xy, 2.0 * n.z * n.z - 1.0);
     vec3 P = vec3(vIridW.xy - uIridHead.xy, vIridW.z) / uIridHead.z;
     r.xy += ${f(p.near)} * P.xy;
-    vec3 c = iridPrism(r, mix(${f(p.wall)}, 1.0, tip)) * (${f(p.lift)} + ${f(1 - p.lift)} * pow(lum, 0.6)) + ${f(p.body)} * lum * vec3(0.80, 0.84, 1.0);
+    float lamps;
+    vec3 c = iridPrism(r, ${f(p.core)}, lamps) * (${f(p.lift)} + ${f(1 - p.lift)} * pow(lum, 0.6)) + ${f(p.body)} * lum * vec3(0.80, 0.84, 1.0);
     float F = pow(1.0 - clamp(abs(n.z), 0.0, 1.0), 3.0);
     c += ${f(p.rim)} * F * mix(vec3(1.0, 0.20, 0.08), vec3(1.0, 0.92, 0.88), tip); // red by the scalp, a white edge on the glass
-    vec3 hot = iridHot(${f(p.side)} * iridSides(n, P, 0.8) * (0.35 + 0.65 * lum) * (1.0 + 0.7 * iridStreak)) * (1.0 - 0.75 * tip); // the red lamps: little on the glass, which has its prism
-    c = c * (1.0 - 0.8 * min(1.3 * hot.r, 1.0)) + hot;
+    // the red lamps: little on the glass, which has its prism, and nothing on the white and violet lights (it dulled them)
+    c = max(c, iridHot(${f(p.side)} * iridSides(n, P, 0.8) * (0.35 + 0.65 * lum) * (1.0 + 0.7 * iridStreak) * (1.0 - smoothstep(0.02, 0.30, lamps))) * (1.0 - 0.75 * tip));
     c *= 1.0 - 0.85 * shadow;
     float a = 1.0;
     #ifdef IRID_GLASS
@@ -437,7 +462,7 @@ export function createIridMaterial({ mesh, key, lit, shadow = null, brush = null
       vec3 paint = texture2D(map, vUv).rgb;
       iridPlain = n;
       iridSoft = iridSoftness(n);
-      ${fillet && fillet.sheen ? 'iridLine = filletRim(vIridN);' : ''}
+      ${fillet && fillet.sheen ? 'iridLine = filletRim(vIridN); iridIn = vFillet.w;' : ''}
       #ifdef IRID_BRUSH
       {
         vec2 bt = brushReadLacquer();
