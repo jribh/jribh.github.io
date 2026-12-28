@@ -5,7 +5,7 @@ import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 
 import { EffectComposer, RenderPass, EffectPass, SelectiveBloomEffect, SMAAEffect, SMAAPreset, HueSaturationEffect, BrightnessContrastEffect , Effect } from 'postprocessing';
 import { HeadFirstRenderPass, partOf, clearToFar, narrowBloom, QuickEdges } from './sceneDraw.js';
-import { loadPicture } from './loadPicture.js';
+import { createThemeMaps } from './themeMaps.js';
 import { LEVELS, createQuality, savedLevel, saveLevel } from './quality.js';
 import { isSoftware, nullContext } from './nullGL.js';
 import { createStillScene } from './stillScene.js';
@@ -39,7 +39,7 @@ import hdriUrl from './assets/hdri_bg.hdr';
 import modelUrl from './assets/head_packed.glb';
 import touchModelUrl from './assets/head_packed_touch.glb';
 import shadowMaskUrl from './assets/Head_Shadowmask.png';
-// Baked themes (light and iridescent modes, loaded on first use, sceneTheme.js): made in Blender by npm run
+// Baked themes (light mode's head, fetched after the opening, themeMaps.js): made in Blender by npm run
 // head:build (tools/head/themes.py).
 import headThemes from './assets/head-themes/index.js';
 
@@ -66,6 +66,7 @@ const eyeMeshes = [];
 const headLook = {
   uBody: { value: 0.75 }, // the sweater's lit-face level (SWEATER_BODY_LEVEL, raised in section 2's wash)
   uTheme: { value: 0 },
+  uBaked: { value: 1 }, // how far the head follows it: its maps can come after the light (sceneTheme.js, head)
   maps: { Face: { value: null }, Hair: { value: null }, Sweater: { value: null }, Eyes: { value: null } },
   eyeTheme: { value: new THREE.Color(0xF6F0E6) },
 };
@@ -259,7 +260,7 @@ function tryStartStartupSequence() {
   if (startupTriggered) return;
   if (assetsReady && modelReady && !finishShaders) {
     finishShaders = compileShadersAhead();
-    fetchPictures();
+    fetchPictures(async () => { if (!NO_SCENE && !navigator.connection?.saveData) await lightMaps.ahead(); });
   }
   if (!assetsReady || !modelReady || !logoAnimReady) return;
   startupTriggered = true;
@@ -1362,6 +1363,7 @@ function patchHeadMaterial(mat, key, mesh) {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uBody = headLook.uBody;
     shader.uniforms.uTheme = headLook.uTheme;
+    shader.uniforms.uBaked = headLook.uBaked;
     shader.uniforms.mapTheme = headLook.maps[key] || headLook.maps.Face;
     Object.assign(shader.uniforms, iridUniforms, rest);
     shader.vertexShader = (glass ? '#define IRID_TIP\n' : '') + IRID_VERTEX_PARS +
@@ -1378,7 +1380,7 @@ function patchHeadMaterial(mat, key, mesh) {
       shader.vertexShader = FILLET_VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + FILLET_VERTEX_MAIN);
       frag = filletLighting(fillet, frag, brushed);
     } else if (brushed) frag = brushed(frag);
-    shader.fragmentShader = 'uniform float uBody;\nuniform float uTheme;\nuniform sampler2D mapTheme;\n' +
+    shader.fragmentShader = 'uniform float uBody;\nuniform float uTheme;\nuniform float uBaked;\nuniform sampler2D mapTheme;\n' +
       IRID_COVER_GLSL + IRID_LIGHT_GLSL + IRID_STUDIO_GLSL + iridSurfaceGLSL(key) +
       frag.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       // The iridescent light (iridescence.js): what it makes of this point, where it has reached. The textures are
@@ -1425,7 +1427,7 @@ function patchHeadMaterial(mat, key, mesh) {
       if (uTheme > 0.0005 || uDawn.w > 0.5) {
         vec3 tC = texture2D(mapTheme, vUv).rgb;
         float tD = dawnAt(gl_FragCoord.xy, ${DAWN_LAG});
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, tC, mix(uTheme, uDawn.z, tD));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tC, uBaked * mix(uTheme, uDawn.z, tD));
         // Contact's light on its way up: warm, from below, on what faces down and along the edges
         gl_FragColor.rgb += 4.0 * tD * (1.0 - tD) * vec3(0.60, 0.21, 0.08) * (0.10 + 0.55 * max(-normal.y, 0.0) + 0.55 * pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 2.0));
       }
@@ -1486,17 +1488,18 @@ function patchEyeMaterial(mat, mapKey, eyeMid) {
   mat.onBeforeCompile = (shader, r) => {
     if (prev) prev.call(mat, shader, r);
     shader.uniforms.uTheme = headLook.uTheme;
+    shader.uniforms.uBaked = headLook.uBaked;
     shader.uniforms.uEyeTheme = headLook.eyeTheme;
     if (mapKey) shader.uniforms.mapTheme = headLook.maps[mapKey];
     Object.assign(shader.uniforms, iridUniforms, { uEyeGlow: _eyeGlow, uEyeBall: _eyeRig.ball, uEyeIris: _eyeRig.iris, uEyeDir: _eyeRig.dir, uEyeMid: { value: eyeMid } });
     const target = mapKey ? 'texture2D(mapTheme, vUv).rgb' : 'uEyeTheme';
     shader.vertexShader = IRID_EYE_VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n' + IRID_EYE_VERTEX_MAIN);
-    shader.fragmentShader = 'uniform float uTheme;\nuniform vec3 uEyeTheme;\n' +
+    shader.fragmentShader = 'uniform float uTheme;\nuniform float uBaked;\nuniform vec3 uEyeTheme;\n' +
       (mapKey ? 'uniform sampler2D mapTheme;\n' : '') + IRID_COVER_GLSL + IRID_LIGHT_GLSL + IRID_EYE_GLSL +
       shader.fragmentShader.replace('#include <tonemapping_fragment>', `#include <tonemapping_fragment>
       if (uTheme > 0.0005 || uDawn.w > 0.5) {
         vec3 tC = ${target};
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, tC, mix(uTheme, uDawn.z, dawnAt(gl_FragCoord.xy, ${DAWN_LAG})));
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, tC, uBaked * mix(uTheme, uDawn.z, dawnAt(gl_FragCoord.xy, ${DAWN_LAG})));
       }
       if (uIridOn > 0.5) {
         float iW = iridEyeCover(gl_FragCoord.xy);
@@ -2746,7 +2749,7 @@ sceneText.setEnabled(true);
 if (NO_SCENE) goStill(_ownGL ? 'no graphics card' : 'no WebGL');
 // The graphics driver was reset (or took the scene's memory back): the still stands in until three.js has its context again.
 theCanvas.addEventListener('webglcontextlost', () => { if (!NO_SCENE) goStill('the graphics context was lost'); });
-theCanvas.addEventListener('webglcontextrestored', () => { lightRoom(); stillScene.hide(); sceneText.setEnabled(true); _triggerResumeGuard(); });
+theCanvas.addEventListener('webglcontextrestored', () => { lightRoom(); lightMaps.lost(); stillScene.hide(); sceneText.setEnabled(true); _triggerResumeGuard(); });
 
 // Embers rising through the middle of the scene, on the hair's wind (embers.js): a back layer in the scene, under
 // the glass and behind the head, and a few nearer ones in this pass after it (hidden where the head is). None with reduced motion.
@@ -2795,24 +2798,6 @@ function updateEmbers(delta, calm) {
 // The iridescent light (iridescence.js): section 2's red room, the head black lacquer with glass ends to its hair. All that
 // belongs to the whole picture (the grade, the grain, the eyes, the bloom) stays as dark mode has it, so nothing ahead
 // of the light's edge changes.
-// (Decoded off the main thread and handed to the GPU one a frame: together, they stopped the scroll through Work.)
-async function loadThemeMaps(theme, maps) {
-  const made = await Promise.all(Object.entries(theme.maps).map(async ([key, url]) => [key, await loadPicture(url)]));
-  for (const [key, tex] of made) {
-    tex.flipY = false; // glTF's UVs
-    tex.anisotropy = MAX_ANISOTROPY;
-    // The GLB's UVs are quantized (gltfpack): its own textures carry the transform that undoes it, which a bake shown on
-    // its own needs too. (Blended in, the lit material's UVs already have it.)
-    const own = headThemeMeshes.find((h) => h.key === key)?.lit.map;
-    if (own) {
-      tex.offset.copy(own.offset); tex.repeat.copy(own.repeat);
-      tex.rotation = own.rotation; tex.center.copy(own.center);
-    }
-    await new Promise((r) => requestAnimationFrame(r));
-    try { renderer.initTexture(tex); } catch {} // uploaded now, not on the first frame of the change
-    maps[key].value = tex;
-  }
-}
 // Draws the head once in the given end-state materials, out of sight and tiny: some drivers finish a shader only as it is
 // first drawn with, and then the swap at the end of a change stalled (0.2 s as Contact's light covered the screen).
 function prewarmHead(which, irid) {
@@ -2834,18 +2819,27 @@ function prewarmHead(which, irid) {
 /** The hair, while it is glass (section 2). */
 function glassHair() { return _hairTheme && _hairTheme.mesh.material.transparent ? _hairTheme.mesh : null; }
 const LIGHT_THEME = headThemes.light;
-function loadLightMaps() {
-  if (LIGHT_THEME.eye) THEME.eyeLight.set(LIGHT_THEME.eye);
-  if (LIGHT_THEME.black) THEME.blackLight.set(LIGHT_THEME.black);
-  return loadThemeMaps(LIGHT_THEME, headLook.maps).then(() => {
-    prepareBaked();
-    for (const h of headThemeMeshes) {
-      if (!h.baked || !headLook.maps[h.key].value) continue;
-      const tex = headLook.maps[h.key].value;
-      h.baked.map = tex;
+const lightMaps = createThemeMaps({
+  renderer, urls: LIGHT_THEME.maps, scroll: getCurrentScrollPosition,
+  dress(key, tex) {
+    tex.flipY = false; // glTF's UVs
+    tex.anisotropy = MAX_ANISOTROPY;
+    // The GLB's UVs are quantized (gltfpack): its own textures carry the transform that undoes it, which a bake shown on
+    // its own needs too. (Blended in, the lit material's UVs already have it.)
+    const own = headThemeMeshes.find((h) => h.key === key)?.lit.map;
+    if (own) {
+      tex.offset.copy(own.offset); tex.repeat.copy(own.repeat);
+      tex.rotation = own.rotation; tex.center.copy(own.center);
     }
-  });
-}
+  },
+  done(maps) {
+    if (LIGHT_THEME.eye) THEME.eyeLight.set(LIGHT_THEME.eye);
+    if (LIGHT_THEME.black) THEME.blackLight.set(LIGHT_THEME.black);
+    prepareBaked();
+    for (const key in maps) headLook.maps[key].value = maps[key];
+    for (const h of headThemeMeshes) if (h.baked && maps[h.key]) h.baked.map = maps[h.key];
+  },
+});
 // The finished change draws the head unlit: the bake as it is (the texel, untouched, as in patchHeadMaterial). Made, and
 // drawn once, under the loading screen, with a stand-in for the bakes, which come when they are needed.
 function prepareBaked() {
@@ -2923,7 +2917,7 @@ function prewarmLooks() {
   prepareIridescence();
   prepareBaked();
   prewarmHead('irid', 2);
-  prewarmHead('baked', 0);
+  prewarmLight();
   prewarmGlassHair();
 }
 /** The scene as the first pixels of the scroll draw it, once, out of sight: the hair is glass from there on, its depth drawn
@@ -2944,11 +2938,30 @@ function prewarmGlassHair() {
     renderer.setRenderTarget(target);
   }
 }
+/** Light mode as its last frame draws it, once, into the picture's own target too: the baked head, and the floor, which comes up
+ *  with the change's first frame and held it 16 ms. */
+function prewarmLight() {
+  const target = renderer.getRenderTarget(), shown = _lightFog?.visible;
+  try {
+    placeLightFog();
+    _lightFog.visible = true;
+    for (const h of headThemeMeshes) if (h.baked) h.mesh.material = h.baked;
+    renderScene.render(renderer, composer.inputBuffer, null, 0, false);
+  } catch {} finally {
+    if (_lightFog) _lightFog.visible = !!shown;
+    for (const h of headThemeMeshes) h.mesh.material = h.lit;
+    renderer.setRenderTarget(target);
+  }
+}
 const sceneTheme = createSceneTheme({
-  prepare: { light: loadLightMaps },
+  head: NO_SCENE ? undefined : lightMaps, // (a still picture of it needs none)
   cardAt(x, y) {
     const at = y + (getCurrentScrollPosition() || 0);
     return pageLayout().cards.some((c) => at > c.top && at < c.bottom && x > c.left && x < c.right);
+  },
+  copyShown() {
+    const L = pageLayout(), y = getCurrentScrollPosition() || 0;
+    return [2, L.n - 1].some((i) => y + L.h > L.pageTop[i] && y < L.pageTop[i] + L.height[i]);
   },
   reducedMotion: PREFERS_REDUCED_MOTION,
 });
@@ -2957,7 +2970,7 @@ window.__sceneTheme = {
   get status() {
     const r = (x) => +x.toFixed(2);
     return {
-      mode: sceneTheme.mode, light: _themeHead, shares: { ..._themeShares }, zone: { ..._iridZone }, on: iridUniforms.uIridOn.value, eyes: iridUniforms.uEyeSun.value,
+      mode: sceneTheme.mode, light: _themeHead, head: lightMaps.ready ? headLook.uBaked.value : 'on its way', shares: { ..._themeShares }, zone: { ..._iridZone }, on: iridUniforms.uIridOn.value, eyes: iridUniforms.uEyeSun.value,
       brief: `${sceneTheme.mode} on${iridUniforms.uIridOn.value} y${r(_iridZone.y)} r${r(_iridZone.r)} i${r(_themeShares.i)}`,
     };
   },
@@ -3029,7 +3042,8 @@ function applySceneTheme(th, zone) {
 
   // The head: once a look has all of it, that look's own materials; on the way, the lit one, which works both out.
   // The hair turns to glass with the light.
-  const allLight = dawn.on === 2 ? dawn.over === 1 : !dawn.on && light >= 1;
+  const baked = th.head ?? 1; // (the head's own share of light mode: its maps may still be on their way)
+  const allLight = baked >= 1 && (dawn.on === 2 ? dawn.over === 1 : !dawn.on && light >= 1);
   for (const h of headThemeMeshes) {
     const want = on === 2 && h.irid ? h.irid : allLight && on === 0 && h.baked ? h.baked : h.lit;
     if (h.mesh.material !== want) h.mesh.material = want;
@@ -3043,7 +3057,7 @@ function applySceneTheme(th, zone) {
   if (_bgGrad) _bgGrad.material.uniforms.uWashOn.value = th.held;
   sceneText.setLook({ ink: light, white: 1 - th.held });
 
-  const key = `${light}|${irid}|${eyeShare}|${all}|${dawn.on ? dawn.front : 0}|${dawn.over}`;
+  const key = `${light}|${irid}|${eyeShare}|${all}|${dawn.on ? dawn.front : 0}|${dawn.over}|${baked}`;
   if (key === _themeKey) return;
   _themeKey = key;
   _themeShares = { d: 1 - irid - wl, l: wl, i: irid };
@@ -3064,10 +3078,10 @@ function applySceneTheme(th, zone) {
   brightnessContrastEffect.brightness = _themeMix(-0.07, 0);
   brightnessContrastEffect.contrast = _themeMix(0.07, 0);
   bloomEffect.intensity = BLOOM + (IRID_BLOOM - BLOOM) * eyeShare; // (only the eyes bloom)
-  headLook.uTheme.value = light;
-  blackMaterial.color.copy(THEME.blackDark).lerp(THEME.blackLight, lightAt(0.2) * (1 - irid));
+  headLook.uTheme.value = light; headLook.uBaked.value = baked;
+  blackMaterial.color.copy(THEME.blackDark).lerp(THEME.blackLight, baked * lightAt(0.2) * (1 - irid));
   for (const m of eyeMeshes) {
-    if (m.material && m.material.emissive) m.material.emissive.copy(THEME.eyeDark).lerp(THEME.eyeLight, lightAt(0.6) * (1 - irid));
+    if (m.material && m.material.emissive) m.material.emissive.copy(THEME.eyeDark).lerp(THEME.eyeLight, baked * lightAt(0.6) * (1 - irid));
   }
 }
 
@@ -3325,7 +3339,7 @@ function animate() {
       // The glow swells a little with each breath (in with the inhale), once breathing has begun.
       const breathGlow = allowBreathing && !_reduceMotionMQ?.matches ? 1 + 0.1 * idleLife.out.breath.shoulders : 1;
       _eyeGlow.value = breathGlow * (1 + 1.6 * laserBoost);
-      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * _eyeGlow.value * _themeMix(1, THEME.eyeGlow);
+      const effectiveEyeIntensity = baseEyeIntensity * eyeIntensityMultiplier * _eyeGlow.value * _themeMix(1, 1 - (1 - THEME.eyeGlow) * headLook.uBaked.value);
       
       eyeMeshes.forEach(m => {
           if (m.material && m.material.emissiveIntensity !== undefined) {
@@ -3476,7 +3490,7 @@ if (IS_FILM) {
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
     await prepareIridescence();
-    await loadLightMaps();
+    await lightMaps.load();
     window.__headExpr?.auto(false);
     setTimeout(() => {
       pauseAnimation();
@@ -3866,6 +3880,7 @@ function showSceneThemeSwitch() {
   if (_themeSwitchShown) return;
   _themeSwitchShown = true;
   sceneTheme.show(); // the modes' temporary switch
+  lightMaps.open(); // (and its head may go to the graphics chip: the opening is through)
   if (FACE_RIG && _faceRigHost) {
     import('./faceRigEditor.js').then((m) => m.createFaceRigEditor(faceRig, _faceRigHost), (e) => console.warn('The face rig did not load', e));
   }

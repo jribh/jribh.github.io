@@ -104,7 +104,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
   const track = canvas.parentElement;
-  const theme = createSceneTheme({ prepare: { light: () => Promise.resolve() }, reducedMotion: reduced });
+  const theme = createSceneTheme({ reducedMotion: reduced });
   const sun = newSun();
 
   // ---- what is drawn with
