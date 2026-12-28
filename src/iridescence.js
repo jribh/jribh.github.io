@@ -55,7 +55,7 @@ export const IRID_LIGHT_GLSL = /* glsl */`
   uniform vec2 uIridLight;
 `;
 
-// The red lamps at the sides, low by the jaw: they rake over the cheeks, the neck, the strands and the shoulders as dark mode's
+// The red lamps at the sides, low by the jaw: they rake over the cheeks, the neck and the strands (the sweater has a light of its own, above) as dark mode's
 // red key lights do, and leave what faces us black. The wall behind is red too, so they part from it by value: hotter than
 // the wall where they strike full on, crimson and then black as they run out, and the white along the outline stands between
 // them and the wall. As one flat red they melted into it; alone, without the white, they made the head darker than before.
@@ -144,7 +144,7 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //   cavity   (face)  paint this dark on something that faces up is a hollow (the nostrils): it mirrors nothing
 //   rim      the red room along the edges, where the surface turns away
 //   wall     (face)  how much of the red room it mirrors, of 1
-//   side     how strong the red lamps at the sides are on it (IRID_SIDES)
+//   side     (face, hair)  how strong the red lamps at the sides are on it (IRID_SIDES)
 //   outline  how much of them is left on what turns away from us, along the outline: that is the white's
 //   white    (face)  the white light on what turns away from us. turn: from how far (the normal's z: whole .. gone; so a flat
 //            plane is white all over and a round one runs out into the red), reach: how far up and down it goes from the
@@ -155,6 +155,8 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //   refract  (hair)  how far a strand bends what is behind it, as a share of the screen's height at its edges
 //   satin    (sweater)  its own quiet light: on the body, along the shoulders
 //   room     (sweater)  the red room's light on the cloth, more the further it turns from us: its volume
+//   above    (sweater)  a dim red light from above on the shoulders: on the front by how far it looks up, on the front's sides
+//            by the bend, which look up less, and on the trim, which has most of its light from the room
 //   sheen    (sweater)  the white line along its rim, unbroken, with or without words
 //   fade     (sweater)  where that line is gone and where it is whole, down the shoulders (head heights: 0 is about the
 //            screen's foot on a desktop, 0.12 the shoulders' bend, 0.35 the collar's top)
@@ -165,7 +167,7 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 export const IRID = {
   Face: { near: 0.42, lift: 0.34, body: 0.17, rim: 0.10, wall: 0.12, side: 4.5, outline: 0.30, white: { turn: [0.16, 0.46], reach: [0.80, 0.44], left: 0.85, gain: 0.85, words: 0.20 }, nose: 0.60, mouth: { at: [-0.55, -0.9, 1.7], from: 0.45, gain: 0.42 }, cavity: [0.24, 0.38] },
   Hair: { near: 0.30, lift: 0.50, body: 0.06, rim: 0.60, side: 4.0, core: 0.45, root: 0.985, glass: 0.12, refract: 0.045 },
-  Sweater: { satin: [0.030, 0.085], room: 1.10, side: 2.1, sheen: 0.85, fade: [0.05, 0.25], letters: { reach: 9, blur: 0.090, gain: 0.16 } },
+  Sweater: { satin: [0.030, 0.085], room: 1.10, above: [0.35, 0.28, 0.12], sheen: 0.85, fade: [0.05, 0.25], letters: { reach: 9, blur: 0.090, gain: 0.16 } },
 };
 
 /** The surface (per material key). Needs IRID_COVER_GLSL, IRID_LIGHT_GLSL and IRID_STUDIO_GLSL before it. */
@@ -206,10 +208,13 @@ export function iridSurfaceGLSL(key) {
     float y = 2.0 * n.z * n.y + 1.6 * (vIridW.y - 6.0) / uIridHead.z + 0.5 * iridStreak;
     vec3 c = vec3(0.72, 0.70, 0.78) * (${f(p.satin[0])} * smoothstep(-1.2, 0.4, y) + ${f(p.satin[1])} * smoothstep(0.35, 1.3, y)) * (1.0 + 0.8 * iridStreak);
     c += ${f(p.room)} * pow(1.0 - min(abs(n.z), 1.0), 1.25) * (0.70 + 0.30 * n.y) * open * (1.0 + 0.5 * iridStreak) * vec3(1.0, 0.060, 0.075);
-    // the red lamps rake over the shoulders' front and leave the chest and the collar black; the trim above it stays dark,
-    // between them and the white line, or the shoulder ran into the wall
-    vec3 P = vec3(vIridW.xy - uIridHead.xy, vIridW.z) / uIridHead.z;
-    c += iridHot(${f(p.side)} * iridSides(n, P, 0.0) * smoothstep(0.35, 1.0, abs(P.x)) * smoothstep(0.30, 0.80, n.z) * smoothstep(1.0, 5.0, iridIn) * (1.0 + 0.8 * iridStreak));
+    // One dark garment: light falls on it from the top edge down, the front no brighter than the trim above it, the chest and
+    // the collar black. It goes by how far the cloth looks up, so nothing gathers anywhere. (The red lamps, which stand by the
+    // shoulders, made a hot plate of the front's corners, with a hard step to the trim.)
+    float px = abs(vIridW.x - uIridHead.x) / uIridHead.z, front = smoothstep(1.0, 5.0, iridIn), up = smoothstep(0.30, 0.72, iridPlain.y);
+    float aside = smoothstep(0.06, 0.24, 1.0 - iridPlain.z) * smoothstep(0.08, 0.32, iridPlain.y);
+    c += (${f(p.above[0])} * up * mix(${f(p.above[2])}, up, front) + ${f(p.above[1])} * aside * front) * open * smoothstep(0.28, 0.72, px)
+      * (1.0 + 0.6 * iridStreak) * vec3(1.0, 0.060, 0.070);
     float away = 1.0 - smoothstep(0.17, 0.37, abs(iridPlain.z)); // the rim alone: over the shoulders and round the collar the cloth faces us by 0.19 at most, the trim's front by 0.39 or more
     // the rim's own light: one unbroken line from the collar over the shoulders, as dark mode's red one is, since it
     // asks only how far the cloth turns from us; the words brighten it where they stand behind it
