@@ -259,9 +259,12 @@ vec4 soFar(vec4 w, vec2 at, float yTop) {
   bool small = q.y < uMolten.y;
   float px = small ? uPens.x : uPens.y, p = small ? uPens.z : uPens.w, done;
   if (p >= 1.0) return w;
+  vec4 F = textureLod(uField, q, 0.0);
+  if (moltenNone(F, p)) return vec4(0.0);
+  if (moltenCold(F, p)) return w;
   float soft = 1.6 * wordsBlur(yTop); // (where they blur away at the top, what is still hot softens with them)
   vec3 ivory = w.a > 0.01 ? w.rgb / w.a : vec3(1.0, 0.92, 0.85);
-  vec4 hot = molten(textureLod(uField, q, 0.0), p, px, uMolten.w + soft, q * vec2(resolution.x, uWordsAt.y * resolution.y) / px, uMolten.z, w.a, ivory, 0.0, done);
+  vec4 hot = molten(F, p, px, uMolten.w + soft, q * vec2(resolution.x, uWordsAt.y * resolution.y) / px, uMolten.z, w.a, ivory, 0.0, done);
   return vec4(mix(hot.rgb, ivory, done) * hot.a, hot.a);
 }
 

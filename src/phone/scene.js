@@ -538,11 +538,14 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       words = put(tex.words, sectionWords(Math.min(window.devicePixelRatio || 1, 2)));
       if (words) {
         const m = words.molten;
+        m.field().then((data) => {
+        if (words?.molten !== m) return; // (a new size meanwhile)
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, tex.field);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, m.w, m.h, 0, gl.RGBA, gl.HALF_FLOAT, m.data);
-        m.data = null;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, m.w, m.h, 0, gl.RGBA, gl.HALF_FLOAT, data);
+        m.there = true;
+        });
       }
     }
     if (!talk && stage()) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
@@ -700,7 +703,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       uFoot: [footHigh, foot, at(0.72 * S.h), dawning && stage() ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0], uIvoryBy: at(0.985 * S.h),
       uFlat: 0, uAll: through >= 1 && behind <= 0 && sun.none && calm >= 0.999 ? 1 : 0, uTone: 0.3 * calm * (1 - bright),
       uWords: isTalk ? tex.talk : tex.words,
-      uField: tex.field, uMolten: shown === words && words ? [came[1], words.molten.split, time % 1000, S.w / S.pw] : [1, 0, 0, 1],
+      uField: tex.field, uMolten: shown === words && words?.molten.there ? [came[1], words.molten.split, time % 1000, S.w / S.pw] : [1, 0, 0, 1],
       uWordsZoom: shown === words && words && !reduced ? [1 / wordsZoom(1 + (y - (L.pageTop[1] || 0)) / vh, COVER.matches), at(wordsTop + words.middle)] : [1, 0],
       uPens: words ? [...words.molten.halves, ...came] : [1, 1, 1, 1], uTagline: words ? words.molten.tagline : [2, 2, 2, 2],
       uWordsAt: shown ? [at(wordsTop), shown.height / S.all, shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],

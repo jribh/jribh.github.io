@@ -66,7 +66,7 @@ export function sectionWords(dpr) {
   });
   const fw = Math.round(W * fine), fh = Math.round((y1 - y0) * fine), t = found.findIndex(({ key }) => !key), box = t >= 0 && boxes[t];
   const molten = {
-    data: strokeField(fw, fh, lines, { up: false }), w: fw, h: fh,
+    field: () => strokeField(fw, fh, lines, { up: false }), w: fw, h: fh, // (worked out a few ms at a time)
     halves: [pens.eye.half, pens.beyond.half], split: (pens.eye.foot + pens.beyond.top) / 2,
     tagline: box ? [(box.left - 4) / W, (box.top - 4 - y0) / (y1 - y0), (box.right + 4) / W, (box.bottom + 4 - y0) / (y1 - y0)] : [2, 2, 2, 2],
   };

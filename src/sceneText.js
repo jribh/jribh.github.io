@@ -7,8 +7,7 @@
 // follows the cursor (bevelShade).
 //
 // The page's own elements (sectionTwoWords.js) are only made invisible. Each frame this lays the planes where they are on
-// screen; their drawings are copied onto canvases (wordsCanvas.js) once, and again when their size changes (the tagline's as its
-// reveal moves it, compared by its inline style). If this never runs (no WebGL), the page's own text stays visible.
+// screen; their drawings are copied onto canvases (wordsCanvas.js) once, and again when their size or the fonts change. If this never runs (no WebGL), the page's own text stays visible.
 //
 // EYE CANDY and BEYOND PRETTY come in with the scroll as a white-hot line that swells and cools (moltenWords.js): all of it in the
 // shader, from the page's place, so nothing is drawn again for it, and it is off once they are whole.
@@ -26,6 +25,7 @@ import { COVER } from './layout.js';
 // picture's size) and bends them (iridescence.js, iridThroughGlass).
 let textZ = -50;
 const LAYER_SCALE = 0.5;
+const FIELD_SCALE = { eye: 0.07, beyond: 0.5, pretty: 0.5 }; // the pen lines' fields: px per unit of the words' drawings
 
 // Progressive blur near the top of the screen, per pixel: none below BLUR_FROM, growing to BLUR_MAX_VH at
 // BLUR_TO (the screen's top edge). Screen fractions from the top. If the words rest higher than BLUR_FROM, the
@@ -201,12 +201,21 @@ const frag = /* glsl */`
   void main() {
     vec2 tuv = (vUv - uPadUv) / (1.0 - 2.0 * uPadUv); // the element's own 0..1
     float rPx;
-    vec4 t = textSample(tuv, rPx), hot = vec4(0.0);
-    float ink = uInk < 0.001 ? 0.0 : uInk * (1.0 - (uLayer > 0.5 ? uWhite : onSun())), done = 1.0;
-    if (uMolten < 1.0) {
+    // Still on their way in: first whether there is anything here at all, before anything is looked up.
+    vec4 field = vec4(0.0), hot = vec4(0.0);
+    bool melting = uMolten < 1.0;
+    if (melting) {
       vec2 at = tuv * uFieldAt.xy + uFieldAt.zw;
       if (inside(at) < 0.5) discard;
-      hot = molten(TEXT_TEX_LOD(uField, at, 0.0), uMolten, uPen.x, uPen.y + 1.6 * rPx, vec2(tuv.x, 1.0 - tuv.y) * uTexSize / (uTexPx * uPen.x), uPen.z, t.a, whiteLetters(tuv), ink, done);
+      field = TEXT_TEX_LOD(uField, at, 0.0);
+      if (moltenNone(field, uMolten)) discard;
+      melting = !moltenCold(field, uMolten);
+    }
+    vec4 t = textSample(tuv, rPx);
+    if (!melting && t.a < 0.004) discard;
+    float ink = uInk < 0.001 ? 0.0 : uInk * (1.0 - (uLayer > 0.5 ? uWhite : onSun())), done = 1.0;
+    if (melting) {
+      hot = molten(field, uMolten, uPen.x, uPen.y + 1.6 * rPx, vec2(tuv.x, 1.0 - tuv.y) * uTexSize / (uTexPx * uPen.x), uPen.z, t.a, whiteLetters(tuv), ink, done);
       t.a = hot.a;
     }
     if (t.a < 0.004) discard;
@@ -219,7 +228,7 @@ const frag = /* glsl */`
     // The white words in a dark ink, their greys a little lighter than it.
     vec3 c = mix(t.rgb, uInkColor + (1.0 - dot(t.rgb, vec3(0.2126, 0.7152, 0.0722))) * 0.45 * vec3(1.0, 0.8, 0.82), ink);
     if (white > 0.001) c = mix(c, mix(whiteLetters(tuv), vec3(1.0), max(uSmall, uLayer * 0.6)), white);
-    c = mix(hot.rgb, c, done);
+    if (melting) c = mix(hot.rgb, c, done);
     // The chamfer sets as the words cool, fades as they blur away, and softens on light mode's ink.
     float bevel = done * (1.0 - smoothstep(0.2, 1.2, rPx)) * (1.0 - 0.5 * ink);
     if (uLayer < 0.5 && uBevel > 0.0 && bevel > 0.0) c = bevelShade(tuv, c, bevel);
@@ -362,21 +371,22 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
   // The words' way in (moltenWords.js).
   const moltenItems = items.filter((it) => PENS[it.key]);
   let moltenAt = -1, movedAt = 0; // (moltenPlace)
-  /** The pen lines' field of a word, on a texture with room round it for the glow. */
-  function fieldFor(it) {
-    const { w, h, half, k = 1 } = PENS[it.key], M = Math.ceil(REACH * half * k), W = Math.round(w * k) + 2 * M, H = Math.round(h * k) + 2 * M;
-    const tex = new THREE.DataTexture(strokeField(W, H, [penSegments(it.key, { x: M, y: M, scale: k })]), W, H, THREE.RGBAFormat, THREE.HalfFloatType);
+  /** The pen lines' field of a word, on a texture with room round it for the glow: made while the page loads, and on the graphics chip
+   *  at once (sent there as the words come in, it would hold the scroll). Until it is there the words are simply whole. */
+  async function fieldFor(it) {
+    const { w, h, half } = PENS[it.key], k = FIELD_SCALE[it.key], M = Math.ceil(REACH * half * k), W = Math.round(w * k) + 2 * M, H = Math.round(h * k) + 2 * M;
+    const tex = new THREE.DataTexture(await strokeField(W, H, [penSegments(it.key, { x: M, y: M, scale: k })]), W, H, THREE.RGBAFormat, THREE.HalfFloatType);
     tex.minFilter = tex.magFilter = THREE.LinearFilter;
     tex.generateMipmaps = false;
     tex.needsUpdate = true;
+    renderer.initTexture(tex);
     it.own.uField.value = tex;
     it.own.uFieldAt.value.set(w * k / W, h * k / H, M / W, M / H);
   }
+  (async () => { for (const it of moltenItems) await fieldFor(it); })();
   /** How far section 2 has come up the screen (moltenWords.js). */
   const sectionAt = (y) => 1 + (y - (pageLayout().pageTop[1] || 0)) / Math.max(1, window.innerHeight);
   function updateMolten(y, now) {
-    const missing = moltenItems.find((it) => !it.own.uField.value);
-    if (missing) fieldFor(missing); // (one a frame, under the loading screen)
     const s = sectionAt(y);
     const to = moltenPlace(reduceMotion() ? 9 : s, COVER.matches), gap = (now - movedAt) / 1000;
     movedAt = now;
@@ -438,7 +448,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
       // frame's update is picked up on the next.
       const cw = Math.max(2, Math.round(laid.width * pr)), ch = Math.max(2, Math.round(laid.height * pr)); // (as laid out: the zoom doesn't draw them again)
       it.own.uTexPx.value = cw / Math.max(1, r.width);
-      const drawn = it.kind === 'text' ? `${el.style.cssText}|${document.fonts?.status}` : '';
+      const drawn = it.kind === 'text' ? `${el.style.filter}|${document.fonts?.status}` : ''; // (not its place and opacity, which its reveal moves: the plane has those)
       const sig = `${cw}x${ch}|${drawn}`;
       // Mipmaps (which the blur reads) are only rebuilt where the blur can reach: near the top band. While the
       // tagline comes in lower down, each redraw uploads the picture alone; the mips catch up, once, as it nears it.
@@ -491,7 +501,7 @@ export function createSceneText({ camera, renderer, getDepthTarget, getGlass }) 
     is(shared.uWhite.value); is(shared.uInk.value); is(shared.uBlurFrom.value); is(shared.uBlurTo.value); is(shared.uBlurMaxPx.value);
     is(shared.uYToScreen.value.x); is(shared.uYToScreen.value.y);
     for (const { mesh, tex, own } of items) {
-      is(own.uMolten.value); if (own.uMolten.value < 1) is(own.uPen.value.z); // (it glows and flows while the page stands, too)
+      is(own.uMolten.value); if (own.uMolten.value < 1) is(Math.floor(own.uPen.value.z * 8)); // (it flows while the page stands, too, but slowly: eight drawings a second do)
       is(mesh.visible); is(mesh.material.uniforms.uOpacity.value); is(tex.version);
       is(mesh.position.x); is(mesh.position.y); is(mesh.scale.x); is(mesh.scale.y);
     }

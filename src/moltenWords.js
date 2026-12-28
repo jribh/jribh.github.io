@@ -62,8 +62,8 @@ export const PENS = {
     ['M334 15.356V480', 0.6], ['M410 15.356V480', 0.8],
     ['M532.4 15.356L498 144.856V480', 1],
   ] },
-  // (in the font's units, drawn at a tenth; top: the room above the capitals in its viewBox, sectionTwoWords.js)
-  eye: { w: 7568, h: 1820, top: 30, half: 110, k: 0.1, lines: [
+  // (in the font's units; top: the room above the capitals in its viewBox, sectionTwoWords.js)
+  eye: { w: 7568, h: 1820, top: 30, half: 110, lines: [
     ['M6883.3 92L7158.5 955', 0], ['M7417 92L7158.5 955', 0], ['M7158.5 955V1668', 0],
     ['M6007.3 87V1672', 1 / 7], ['M6007.3 87H6226.3C6396.3 87 6489.3 180 6489.3 470V1260C6489.3 1570 6396.3 1672 6226.3 1672H6007.3', 1 / 7],
     ['M4966.2 1668V92L5509.2 1668V92', 2 / 7],
@@ -118,7 +118,22 @@ export function penSegments(key, at) {
     for (const p of pts) p.t += from;
     end = Math.max(end, from + len);
   });
-  return { half: half * k, segments: placed.map(({ pts }) => pts.map((p) => ({ ...p, t: p.t / end }))) };
+  // Where a line ends on one that has been there before, its last bit goes by that one's time: the joint is whole from the first,
+  // and the line runs into it (by its own, later time it cut a notch into it).
+  const H = half * k;
+  for (const { pts } of placed) {
+    const z = pts[pts.length - 1], y = pts[pts.length - 2], last = Math.hypot(z.x - y.x, z.y - y.y);
+    let there = z.t;
+    for (const { pts: q } of placed) if (q !== pts) for (let j = 1; j < q.length; j++) {
+      const w = toSegment(z.x, z.y, q[j - 1], q[j]);
+      if (w.d < 0.25 * H) there = Math.min(there, w.t);
+    }
+    if (there < z.t && last > 1.5 * H) {
+      const u = 1 - 1.4 * H / last;
+      pts.splice(-1, 1, { x: y.x + (z.x - y.x) * u, y: y.y + (z.y - y.y) * u, t: y.t + (z.t - y.t) * u }, { ...z, t: there });
+    }
+  }
+  return { half: H, segments: placed.map(({ pts }) => pts.map((p) => ({ ...p, t: p.t / end }))) };
 }
 function toSegment(x, y, a, b) {
   const ex = b.x - a.x, ey = b.y - a.y, px = x - a.x, py = y - a.y;
@@ -139,44 +154,64 @@ export const REACH = 3.1;
 /**
  * words: [penSegments()]. A w × h field, RGBA half floats, all lengths in half strokes: the way to the nearest line (x, y), its
  * distance with the joins run together as liquid does, and when the line gets there. up: rows from the bottom (WebGL's way).
+ * Worked out a few ms at a time (SLICE), as it is made under the loading screen, whose logo and bar move meanwhile.
  */
-export function strokeField(w, h, words, { up = true } = {}) {
+const SLICE = 4;
+export async function strokeField(w, h, words, { up = true } = {}) {
+  let slice = performance.now();
+  const breathe = async () => {
+    if (performance.now() - slice < SLICE) return;
+    await new Promise((r) => setTimeout(r, 0));
+    slice = performance.now();
+  };
   const n = w * h, FAR = REACH + 0.2;
   const best = new Float32Array(n).fill(FAR), vx = new Float32Array(n).fill(FAR), vy = new Float32Array(n);
   const sum = new Float32Array(n), much = new Float32Array(n), late = new Float32Array(n);
-  const near = new Float32Array(n), when = new Float32Array(n);
+  const early = new Float32Array(n).fill(9), lines = []; // (each line's own part: its distance and its time, in its box)
   for (const { half: H, segments } of words) for (const pts of segments) {
     let X0 = w, X1 = 0, Y0 = h, Y1 = 0;
     const R = REACH * H;
     for (const p of pts) { X0 = Math.min(X0, p.x - R); X1 = Math.max(X1, p.x + R); Y0 = Math.min(Y0, p.y - R); Y1 = Math.max(Y1, p.y + R); }
     X0 = Math.max(0, Math.floor(X0)); X1 = Math.min(w - 1, Math.ceil(X1)); Y0 = Math.max(0, Math.floor(Y0)); Y1 = Math.min(h - 1, Math.ceil(Y1));
-    for (let y = Y0; y <= Y1; y++) near.fill(REACH, y * w + X0, y * w + X1 + 1);
+    const bw = X1 - X0 + 1, near = new Float32Array(bw * (Y1 - Y0 + 1)).fill(REACH), when = new Float32Array(near.length);
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], ex = b.x - a.x, ey = b.y - a.y, ee = ex * ex + ey * ey || 1e-6, dt = b.t - a.t;
       const x0 = Math.max(X0, Math.floor(Math.min(a.x, b.x) - R)), x1 = Math.min(X1, Math.ceil(Math.max(a.x, b.x) + R));
       const y0 = Math.max(Y0, Math.floor(Math.min(a.y, b.y) - R)), y1 = Math.min(Y1, Math.ceil(Math.max(a.y, b.y) + R));
-      for (let y = y0; y <= y1; y++) for (let x = x0, j = y * w + x0; x <= x1; x++, j++) {
+      for (let y = y0; y <= y1; y++) for (let x = x0, j = y * w + x0, o = (y - Y0) * bw + x0 - X0; x <= x1; x++, j++, o++) {
         const px = x + 0.5 - a.x, py = y + 0.5 - a.y;
         let u = (px * ex + py * ey) / ee; u = u < 0 ? 0 : u > 1 ? 1 : u;
         const dx = (px - ex * u) / H, dy = (py - ey * u) / H, d = Math.sqrt(dx * dx + dy * dy);
-        if (d < near[j]) { near[j] = d; when[j] = a.t + dt * u; }
+        if (d < near[o]) { near[o] = d; when[o] = a.t + dt * u; }
         if (d < best[j]) { best[j] = d; vx[j] = dx; vy[j] = dy; }
       }
+      await breathe();
     }
-    // When: from all the lines near by, the nearest most, and where they meet the earliest, so that the place fills with the first
-    // and the other grows out of it. (By the nearest alone the letters were pinched there; the earliest further out too, and one
-    // line's glow lit up round its neighbour, which showed as faint outlines between the letters.)
-    for (let y = Y0; y <= Y1; y++) for (let x = X0, j = y * w + X0; x <= X1; x++, j++) if (near[j] < REACH) {
-      sum[j] += Math.exp(-near[j] * 3);
-      const m = Math.exp(-near[j] * (2.1 + 1.6 * near[j]) - when[j] * 5 * Math.exp(-0.7 * near[j] * near[j]));
-      much[j] += m; late[j] += m * when[j];
+    for (let y = Y0, o = 0; y <= Y1; y++) for (let x = X0, j = y * w + X0; x <= X1; x++, j++, o++) if (near[o] < 1.5 && when[o] < early[j]) early[j] = when[o];
+    lines.push({ X0, X1, Y0, Y1, near, when });
+    await breathe();
+  }
+  // When: from all the lines near by, the nearest most, and where they meet the earliest, so that the place fills with the first and
+  // the other grows out of it. (By the nearest alone the letters were pinched there; the earliest further out too, and one line's
+  // glow lit up round its neighbour, which showed as faint outlines between the letters.)
+  for (const { X0, X1, Y0, Y1, near, when } of lines) {
+    for (let y = Y0, o = 0; y <= Y1; y++) for (let x = X0, j = y * w + X0; x <= X1; x++, j++, o++) {
+      const d = near[o];
+      if (d >= REACH) continue;
+      sum[j] += Math.exp(-d * 3);
+      const later = when[o] - early[j], m = Math.exp(-d * (2.1 + 1.6 * d) - (later > 0 ? 16 * later * Math.exp(-0.7 * d * d) : 0));
+      much[j] += m; late[j] += m * when[o];
     }
+    await breathe();
   }
   const data = new Uint16Array(n * 4);
-  for (let y = 0; y < h; y++) for (let x = 0, j = y * w, o = (up ? h - 1 - y : y) * w * 4; x < w; x++, j++, o += 4) {
-    data[o] = half(vx[j]); data[o + 1] = half(vy[j]);
-    data[o + 2] = half(sum[j] > 0 ? Math.min(best[j], -Math.log(sum[j]) / 3) : FAR);
-    data[o + 3] = half(much[j] > 0 ? 0.01 + (TRACED - 0.01) * Math.pow(late[j] / much[j], 0.9) : 9);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0, j = y * w, o = (up ? h - 1 - y : y) * w * 4; x < w; x++, j++, o += 4) {
+      data[o] = half(vx[j]); data[o + 1] = half(vy[j]);
+      data[o + 2] = half(sum[j] > 0 ? Math.min(best[j], -Math.log(sum[j]) / 3) : FAR);
+      data[o + 3] = half(much[j] > 0 ? 0.01 + (TRACED - 0.01) * Math.pow(late[j] / much[j], 0.9) : 9);
+    }
+    if (y % 32 === 31) await breathe();
   }
   return data;
 }
@@ -188,6 +223,10 @@ export const MOLTEN_GLSL = /* glsl */`
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(moltenHash(i), moltenHash(i + vec2(1.0, 0.0)), f.x), mix(moltenHash(i + vec2(0.0, 1.0)), moltenHash(i + vec2(1.0, 1.0)), f.x), f.y);
   }
+  // Where there is something to work out: the line has been here (or is just coming), near enough to be lit by it, and it isn't
+  // cold yet. Most of the words' picture is one of the others at any moment: nothing, or the finished word.
+  bool moltenNone(vec4 F, float p) { return p - F.w < -0.004 || F.z > ${(REACH - 0.4).toFixed(2)}; }
+  bool moltenCold(vec4 F, float p) { return p - F.w > 0.48; }
   // F: the field here; p: how far, 0..1; halfPx: half a stroke in css px; dotPx: a pixel of the picture in css px (more: softer edges, where the
   // words blur); at: the place, in half
   // strokes (for the noise); letter: the finished word's coverage; ivory: its colour; pale: 1 where the wall behind is light mode's.
