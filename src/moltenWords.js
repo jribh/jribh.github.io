@@ -1,6 +1,7 @@
 // How section 2's words (EYE CANDY, BEYOND PRETTY) come in, tied to the scroll both ways: a white-hot line runs along
 // every letter, from the head outward, swells to the letter's full weight like metal in a mould, and cools to ivory.
-// Plain numbers and shader code, no 3D library; the live scene draws it (sceneText.js). Phones and tablets show the words whole.
+// Plain numbers and shader code, no 3D library; the live scene draws it (sceneText.js), and the
+// phones' filmed one (phone/scene.js, kit.molten). Tablets show the words whole.
 //
 // The words themselves are drawn once, whole. The way in is worked out per pixel from a "field" (strokeField): for every point
 // the way to the nearest pen line, and when the line gets there. Once in place it is off, and they are drawn as they are.
@@ -11,10 +12,11 @@ export const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 // By how far section 2 has come up the screen (0: its top at the screen's foot, 1: in place, on from there as it leaves). It goes on
 // while the words travel up the screen: done as the section is in place, the letters made themselves far too fast for the user, and
 // holding the page still meanwhile was turned down (the scroll must stay continuous). EYE CANDY stands higher and leaves first, so
-// it is done sooner. On the cover layout (layout.js) they stand higher still, and come out from behind the head late.
+// it is done sooner. On the cover layout (layout.js) they stand higher still; there it begins while they are behind the
+// head, the outer letters forming down either side of it (begun as they cleared the hair, it was too late for the user).
 const SPAN = {
   wide: { from: 0.52, eye: 1.02, big: 1.14 },
-  cover: { from: 0.74, eye: 1.00, big: 1.10 },
+  cover: { from: 0.42, eye: 1.00, big: 1.10 },
 };
 const spanFor = (cover) => (cover ? SPAN.cover : SPAN.wide);
 /** Where the way in is for a place of the section's (s, as above): s within the span. */

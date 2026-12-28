@@ -35,4 +35,6 @@ export const PHONE_KIT = {
   stage: () => true,
   // Pixels per CSS pixel. The first that keeps up is kept (scene.js, watch).
   densities: [2, 1.6, 1.25],
+  // Section 2's words come in as on a computer (moltenWords.js). Tried on an iPhone 15 Pro: no more late frames than with still ones.
+  molten: true,
 };

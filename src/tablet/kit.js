@@ -41,5 +41,6 @@ export const TABLET_KIT = {
   bar: true,
   // (At 2 an M1 iPad Pro kept 60 frames a second cool and 46 warm; at 1.35, both. At rest it draws 30 a second: there, 2.)
   densities: [1.4, 1.2, 1],
+  molten: false, // (section 2's words stay whole: their way in hasn't been measured on an iPad)
   rest: 2,
 };

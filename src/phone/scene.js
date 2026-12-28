@@ -19,7 +19,7 @@ import { DAWN, dawnFront, dawnCover } from '../dawn.js';
 import { createSceneTheme } from '../sceneTheme.js';
 import { stepSceneCalm } from '../sceneCalm.js';
 import { veilEdges, veilDarkAt, onVeilUpdate } from '../backgroundVeil.js';
-import { WHOLE_GLASS } from '../layout.js';
+import { COVER, WHOLE_GLASS } from '../layout.js';
 import { program, texture, upload, target } from './gl.js';
 import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
@@ -27,6 +27,7 @@ import { UNDER_BARS } from './edges.js';
 import { barTakes } from '../barColour.js';
 import { readable } from '../readPicture.js';
 import { sectionWords, talkWords } from './words.js';
+import { follow, moltenPlace, moltenProgress, wordsZoom } from '../moltenWords.js';
 import { DecodedFilm, canDecode } from './decoded.js';
 
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
@@ -118,7 +119,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     for (const k in parts) parts[k] = parts[k]();
     sparks.build();
     gl.bindVertexArray(null);
-    tex = { film: texture(gl), turn: texture(gl), turnLids: texture(gl), fine: texture(gl), fineLids: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
+    tex = { film: texture(gl), turn: texture(gl), turnLids: texture(gl), fine: texture(gl), fineLids: texture(gl), lids: texture(gl), unlit: texture(gl), rooms: texture(gl), words: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), field: texture(gl), talk: texture(gl, { min: gl.LINEAR_MIPMAP_LINEAR }), pebble: texture(gl, { wrap: gl.REPEAT }) };
     sizes = [target(gl), target(gl)]; // (the head's picture in motion and at rest: each keeps its size)
     composed = sizes[0];
     smaller = target(gl);
@@ -533,8 +534,30 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if ((words && (talk || !stage())) || now - wordsAt < 300) return;
     wordsAt = now;
     const put = (t, w) => { if (w) { upload(gl, t, w.canvas, { premultiply: true, mips: true }); w.canvas.width = w.canvas.height = 1; } return w; };
-    if (!words) words = put(tex.words, sectionWords(Math.min(window.devicePixelRatio || 1, 2)));
+    if (!words) {
+      words = put(tex.words, sectionWords(Math.min(window.devicePixelRatio || 1, 2)));
+      if (words && kit.molten && !reduced) {
+        const m = words.molten;
+        m.field().then((data) => { // (until it is there the words are whole)
+          if (words?.molten !== m) return; // (a new size meanwhile)
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, tex.field);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, m.w, m.h, 0, gl.RGBA, gl.HALF_FLOAT, data);
+          m.there = true;
+        });
+      }
+    }
     if (!talk && stage()) talk = put(tex.talk, talkWords(Math.min(window.devicePixelRatio || 1, 2)));
+  }
+
+  /** Where the words' way in is with the scroll (moltenWords.js): how far the small line and the big words have come, 0..1. */
+  let come = -1;
+  function wordsStep(dt, L, vh) {
+    const to = moltenPlace(reduced ? 9 : 1 + (y - (L.pageTop[1] || 0)) / vh, COVER.matches);
+    come = come < 0 || dt > 0.3 ? to : follow(come, to, dt);
+    if (come !== to) settling = true;
+    return ['eye', 'beyond'].map((key) => moltenProgress(key, come, COVER.matches));
   }
 
   const leaves = kit.clearEdges ? LEAVES.clear : LEAVES.faded;
@@ -658,11 +681,12 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // ---- 3. the glass and all that is on it
     const stuck = Math.min(y, S.stuckTo); // (past there the words leave with the canvas)
-    const near = (w) => w && w.top + w.height > stuck - S.up && w.top < stuck + S.h + S.down;
+    const near = (w) => w && w.top + 1.1 * w.height > stuck - S.up && w.top - 0.1 * w.height < stuck + S.h + S.down; // (a little more: the zoom)
     // (LET'S TALK doesn't climb behind the head: it comes in where it stays, above it, once the light is there.)
     const talking = talk ? talkStep(dt, vh) : 0;
     const shown = near(words) ? words : talking > 0 ? talk : null;
     const isTalk = shown === talk && !!shown;
+    const came = words && kit.molten ? wordsStep(dt, L, vh) : [1, 1]; // (also while they are off the screen: it must not catch up in sight)
     const wordsTop = !shown ? 0 : isTalk ? talk.top - S.stuckTo + (1 - talking) * TALK.rise * vh : shown.top - stuck;
     const flute = computeFluteWidthPx(GLASS, S.w);
     const whole = S.pw === canvas.width && S.ph === canvas.height;
@@ -679,6 +703,9 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       uFoot: [footHigh, foot, at(0.72 * S.h), dawning && stage() ? dawnCover(dawn.front, 0) * smooth(S.stuckTo - 0.6 * vh, S.stuckTo - 0.1 * vh, page) : 0], uIvoryBy: at(0.985 * S.h),
       uFlat: 0, uAll: through >= 1 && behind <= 0 && sun.none && calm >= 0.999 ? 1 : 0, uTone: 0.3 * calm * (1 - bright),
       uWords: isTalk ? tex.talk : tex.words,
+      uField: tex.field, uMolten: shown === words && words?.molten.there ? [came[1], words.molten.split, time % 1000, S.w / S.pw] : [1, 0, 0, 1],
+      uWordsZoom: shown === words && words && kit.molten && !reduced ? [1 / wordsZoom(1 + (y - (L.pageTop[1] || 0)) / vh, COVER.matches), at(wordsTop + words.middle)] : [1, 0],
+      uPens: words ? [...words.molten.halves, ...came] : [1, 1, 1, 1], uTagline: words ? words.molten.tagline : [2, 2, 2, 2],
       uWordsAt: shown ? [at(wordsTop), shown.height / S.all, shown.scale, isTalk ? talking : 1] : [2, 1, 1, 0],
       uWordsBlur: shown && !isTalk ? [at(Math.max(leaves[0], Math.min(shown.rest - 2, leaves[1]))), at(-S.up), 12] : [3, 2, TALK.blur * (1 - talking)],
       uWordsSeen: [isTalk ? 0 : red, HEAD_LAG * sun.lag],
@@ -884,6 +911,6 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     play, kick,
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
-    get status() { return { y, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, decodes, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
+    get status() { return { y, come, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, decodes, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },
   };
 }
