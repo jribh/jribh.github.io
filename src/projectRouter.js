@@ -10,6 +10,7 @@ import { ScrollTrigger } from 'gsap/dist/ScrollTrigger';
 import { createFlight, dip } from './flight.js';
 import { skeletonPage } from './projectSkeleton.js';
 import { nextBanner } from './projectNext.js';
+import { projectMotion } from './projectMotion.js';
 import { projectFor, PROJECTS, NEXUS_ENTRY } from './projects.js';
 import { setRailContext, setRailItems, settleRail, scrollerContext, projectItems, docOffsetTop } from './sideRail.js';
 import { homeRailContext } from './homeRail.js';
@@ -222,19 +223,22 @@ function fill(page, { hero, main }) {
 }
 const partsOf = (doc) => ({ hero: document.importNode(doc.querySelector('.project-details-hero'), true), main: document.importNode(doc.querySelector('.project-details-content'), true) });
 
-/** Once the page itself is in the overlay: its strips' items, its pictures in order, and the next project at its end. */
+/** Once the page itself is in the overlay: its strips' items, its pictures in order, what moves as it is read, and the next project at its end. */
 function finish(page, doc, path, project) {
   const title = doc.querySelector('title')?.textContent?.trim();
   if (title) document.title = title;
   page.el.dataset.href = path;
   page.bar = scrollbarOver(page.el);
   fadeAsTheyCome(page.el);
+  const watch = projectMotion(page.el);
+  watch(page.main);
   const next = page.main.querySelector('.pj-nav'), href = next?.querySelector('a').getAttribute('href');
   bannerIn(page.hero).then(() => loadInOrder(page.main)).then(() => next && fetchAhead(href, 'low')).then(async () => {
     const early = next && page.el.isConnected && ahead.get(resolvePath(href)), banner = early && nextBanner(await early.doc, projectFor(href), href);
     if (!banner) return;
     next.remove();
     page.el.appendChild(banner);
+    watch(banner);
     page.el.classList.add('has-next');
     window.__refreshCursorTargets?.(banner);
   }).catch(() => {});
