@@ -149,7 +149,8 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //   white    (face)  the white light on what turns away from us. turn: from how far (the normal's z: whole .. gone; so a flat
 //            plane is white all over and a round one runs out into the red), reach: how far up and down it goes from the
 //            cheekbones (half head heights), left: the left side's share of the right's, gain: how bright, words: how much
-//            brighter where section 2's words stand behind it
+//            brighter where section 2's words stand behind it, grooves: how much the brushed grooves break it up, at most,
+//            even: (the phones' footage) how far it leaves them out of the lamps it mirrors, 0..1
 //   core     (hair)  the white core of the lamps in the strands
 //   root, glass (hair)  how solid it is by the scalp and at the strands' ends: 1 lacquer, 0 clear
 //   refract  (hair)  how far a strand bends what is behind it, as a share of the screen's height at its edges
@@ -163,7 +164,7 @@ export const IRID_STUDIO_GLSL = /* glsl */`
 //            reach: how far behind the surface they seem to stand (world units; the head is about 22 tall), blur: how soft
 //            their reflection is (a share of the screen's height), gain: how bright
 export const IRID = {
-  Face: { near: 0.42, lift: 0.34, body: 0.17, rim: 0.10, wall: 0.12, side: 4.5, outline: 0.30, white: { turn: [0.16, 0.46], reach: [0.80, 0.44], left: 0.85, gain: 0.85, words: 0.20 }, nose: 0.60, mouth: { at: [-0.55, -0.9, 1.7], from: 0.45, gain: 0.42 }, cavity: [0.24, 0.38] },
+  Face: { near: 0.42, lift: 0.34, body: 0.17, rim: 0.10, wall: 0.12, side: 4.5, outline: 0.30, white: { turn: [0.16, 0.46], reach: [0.80, 0.44], left: 0.85, gain: 0.85, words: 0.20, grooves: 0.4 }, nose: 0.60, mouth: { at: [-0.55, -0.9, 1.7], from: 0.45, gain: 0.42 }, cavity: [0.24, 0.38] },
   Hair: { near: 0.30, lift: 0.50, body: 0.06, rim: 0.60, side: 4.0, core: 0.45, root: 0.985, glass: 0.12, refract: 0.045 },
   Sweater: { satin: [0.030, 0.085], room: 1.25, sheen: 0.85, fade: [0.05, 0.25], letters: { reach: 9, blur: 0.090, gain: 0.16 } },
 };
@@ -246,8 +247,11 @@ export function iridSurfaceGLSL(key) {
       float words = uTextOn > 0.5 ? iridLetters(iridPlain.xy * 12.0, 0.05).a : 0.0;
       turn *= exp(-up * up) * (n.x > 0.0 ? 1.0 : ${f(p.white.left)}) * (${f(p.white.gain)} + ${f(p.white.words)} * words);
     }
+${p.white.even ? `
+    vec3 even = normalize(mix(n, iridPlain, ${f(p.white.even)}));
+    iridStudio(vec3(2.0 * even.z * even.xy + ${f(p.near)} * P.xy, 0.0), 0.0, strips);` : ''}
     strips *= 1.0 - smoothstep(0.50, 0.70, facing); // (toward us they stay as soft as they are: made hot, they broke into glints)
-    float white = max(0.95 * strips, turn) * mix(k, 1.0, 0.45) * mix(1.0, flag, 0.8) * (1.0 + clamp(iridStreak, -0.4, 0.4) * smoothstep(0.20, 0.40, facing)); // (seen edge on, the grooves were rows of dots in it)
+    float white = max(0.95 * strips, turn) * mix(k, 1.0, 0.45) * mix(1.0, flag, 0.8) * (1.0 + clamp(iridStreak, -${f(p.white.grooves)}, ${f(p.white.grooves)}) * smoothstep(0.20, 0.40, facing)); // (seen edge on, the grooves were rows of dots in it)
     float w = smoothstep(0.24, 0.56, white);
     c = mix(c, mix(vec3(1.0, 0.34, 0.22), vec3(0.93, 0.96, 1.0), w * w) * (0.45 + 0.75 * white), w); // (through a hot red, not pink: as the head turns, a whole cheek is half way)
     c *= 1.0 - 0.80 * shadow;

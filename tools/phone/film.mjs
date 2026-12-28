@@ -120,13 +120,13 @@ try {
     console.log(`${name}.webp: ${kb(file)}`);
   };
   const colour = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-movflags', '+faststart', '-an'];
-  /** The sheet's lights apart: each over the depth and the clearness, half size (shaders.js SOLO). */
+  /** The sheet's lights apart: each over the depth and the clearness, half size (shaders.js SOLO). (The red room's has the most in it.) */
   const solos = async (raw, crf) => {
     const files = [];
     for (const [light, x, y] of [['dark', 0, 0], ['red', W, 0], ['light', 0, H]]) {
       const file = path.join(tmp, `head-fine-${light}.mp4`), [vf, ...rest] = colour.slice(1);
       await run(['-i', raw, '-filter_complex', `[0]split=3[a][b][c];[a]crop=${W}:${H}:${x}:${y}[p];[b]crop=${W}:${H}:${W}:${H},scale=${W / 2}:${H / 2}:flags=area[d];[c]crop=${W / 2}:${H / 2}:0:${2 * H}[e];[d][e]hstack[q];[p][q]vstack,${vf}`,
-        ...rest, '-c:v', 'libx265', '-preset', 'slow', '-crf', crf, '-tag:v', 'hvc1', '-x265-params', 'log-level=error:keyint=45:bframes=4', file]);
+        ...rest, '-c:v', 'libx265', '-preset', 'slow', '-crf', String(+crf + (light === 'red' ? 0.5 : 0)), '-tag:v', 'hvc1', '-x265-params', 'log-level=error:keyint=45:bframes=4', file]);
       files.push(file);
     }
     return files;
@@ -199,7 +199,7 @@ try {
         }
         pipe.end();
       });
-      for (const f of await films(raw, name, '28', '27', 240)) keep(f);
+      for (const f of await films(raw, name, tablet ? '28' : '29', '27', 240)) keep(f);
     }
     meta({ rise: { from: RISE.from, lead: RISE.lead, lasts: RISE.lasts } });
   }

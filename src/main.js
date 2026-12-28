@@ -22,7 +22,7 @@ import { compileAhead } from './shaderWarmup.js';
 import { warmPaint } from './warmPaint.js';
 import { createSceneTheme } from './sceneTheme.js';
 import { DAWN, dawnFront, dawnCover } from './dawn.js';
-import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_ROOM_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, IRID_BLOOM, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
+import { IRID, iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_ROOM_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, IRID_BLOOM, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
 import { filletOf, takeFillet, filletLighting, FILLET_VERTEX_PARS, FILLET_VERTEX_MAIN } from './edgeFillet.js';
 import { BRUSH, BRUSH_VERTEX_PARS, BRUSH_VERTEX_MAIN, brushLevel, brushLighting, brushUniforms } from './brushedMetal.js';
 import { createHeadExpressions } from './headExpressions.js';
@@ -3487,6 +3487,13 @@ if (IS_FILM) {
   const wider = tablet ? 0.75 : 0.55;
   const _filmShoulders = [];
   for (const b of Object.values(BRUSH)) { b.rows *= wider; b.depth /= wider; }
+  // The red room's white (iridescence.js IRID). It is shot without section 2's words, so it takes the light they add on a
+  // computer as an even share (the sides of the face where they stand behind it: on tablets), and nothing but the hair's
+  // glass answers to them, or the page showed them through the cheeks (headFilm.js, clear). The wider grooves frayed it.
+  const { white } = IRID.Face, { letters } = IRID.Sweater, share = 0.4;
+  if (tablet) white.gain += share * white.words;
+  IRID.Sweater.sheen += share * letters.gain;
+  white.words = letters.gain = 0; white.grooves = 0.1; white.even = 1;
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
     await prepareIridescence();

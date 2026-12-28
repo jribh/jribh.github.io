@@ -195,6 +195,7 @@ export function createHeadFilm(host) {
 
   /** The head before the lights come on, as the intro has it (main.js INTRO_DARK), in the loop's frame. PNG. */
   function unlit(s, { w, h, ss = 2, frame }) {
+    light({}); // (dark mode's materials on first: dim() takes down what the head wears, and after a red picture that was the red room's)
     const { exposure, blink, eyes } = host.dim(true);
     pose({ ...s, blink }); look(frame, w, h, ss); light({ exposure, eyes });
     out.c.width = w; out.c.height = h;
