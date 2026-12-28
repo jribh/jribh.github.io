@@ -5093,20 +5093,20 @@ html.theme-anim .site-rail__halo {
         background-color var(--theme-dur) var(--theme-ease), border-color var(--theme-dur) var(--theme-ease), stroke var(--theme-dur) var(--theme-ease),
         opacity 0.4s ease !important;
 }
-/* The copy: colours only. (Not on phones and tablets: the copy is off screen as the light changes there, and fading it restyled 240
-   elements a frame.) */
-html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]),
-html.theme-anim:not(.is-film) .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
+/* The copy, where it is on the screen (theme-anim-copy): colours only. (Never on phones and tablets: it is off screen as the light
+   changes there, and fading it restyled 240 elements a frame.) */
+html.theme-anim-copy .content-section:is([data-section="3"], [data-section="6"]),
+html.theme-anim-copy .content-section:is([data-section="3"], [data-section="6"]) :is(*, *::before, *::after),
 html.theme-anim:not(.is-film) :is(.veil__dark, .work-heading, .work-heading__title, .work-heading__rule) {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         border-color var(--theme-dur) var(--theme-ease), text-shadow var(--theme-dur) var(--theme-ease) !important;
 }
 html.theme-anim:not(.is-film) .veil__dark { transition: --veil var(--theme-dur) var(--theme-ease) !important; }
 /* The form: its fields' sheen, and what covers the browser's own fill. */
-html.theme-anim:not(.is-film) .content-section .contact-form {
+html.theme-anim-copy .content-section .contact-form {
     transition: --field-sheen var(--theme-dur) var(--theme-ease), --field-sheen-low var(--theme-dur) var(--theme-ease) !important;
 }
-html.theme-anim:not(.is-film) .content-section .contact-form-input {
+html.theme-anim-copy .content-section .contact-form-input {
     transition: color var(--theme-dur) var(--theme-ease), background-color var(--theme-dur) var(--theme-ease),
         box-shadow var(--theme-dur) var(--theme-ease), -webkit-text-fill-color var(--theme-dur) var(--theme-ease) !important;
 }

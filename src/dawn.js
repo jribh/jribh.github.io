@@ -15,7 +15,7 @@ export const DAWN = {
   speed: 2.3,   // its climb, in screens for each screen scrolled
   low: -0.45,   // below this nothing of it shows ...
   high: 1.5,    // ... and above this the screen is all its own (its dome, its softness and the head's lag included)
-  warm: 1.4,    // how far ahead (in its own climb) its textures are fetched, at least a Work screen before it shows
+  warm: 4.6,    // how far ahead (in its own climb) the light head is asked for, if it isn't there by then: two screens before it shows
 };
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);

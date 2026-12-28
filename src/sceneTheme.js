@@ -31,6 +31,9 @@
 // the room changes from the bottom centre outward (at Contact from the top down), so the top right corner turns late or
 // early, and on a fade of their own they were ink on the dark, or white on the pale, until it had.
 // Light mode's share only changes where it shows: under an iridescent screen it is set at once to where it goes.
+// No change waits for a download. Light mode's head has maps of its own (themeMaps.js), nearly always there long before; where
+// they aren't yet, the room and the page change all the same, the head stays as it is lit, and follows in DURATION once they
+// have come (head).
 
 import { DAWN, dawnCover } from './dawn.js';
 import { veilDarkAt } from './backgroundVeil.js';
@@ -73,23 +76,24 @@ const SUN = '<svg class="theme-switch__glyph theme-switch__glyph--light" viewBox
 
 /**
  * @param {object} o
- * @param {{ light?: () => Promise<void> }} o.prepare  loads what a mode needs (main.js: light mode's baked textures), once
+ * @param {{ ready: boolean, awaited?: boolean, load?: () => Promise<boolean> }} [o.head]  light mode's maps for the head
+ *   (themeMaps.js): whether they are there, whether someone is waiting for them, and the asking (footage needs none)
  * @param {(x: number, y: number) => boolean} [o.cardAt]  whether one of Work's cards, all of them dark, is at a point of the screen (px)
+ * @param {() => boolean} [o.copyShown]  whether any of the copy that turns to ink (About's, Contact's) is on the screen
  * @param {boolean} [o.reducedMotion]  the changes are quick fades rather than sweeps
  */
-export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMotion = false }) {
+export function createSceneTheme({ head = { ready: true }, cardAt = () => false, copyShown = () => false, reducedMotion = false }) {
   const root = document.documentElement;
   // Light mode's progress (linear; step eases it) and target.
   let xL = 0, tL = 0;
   let spread = -1; // how light mode's room colour moves (step)
-  // Contact's other mode (dawn.js): which it is (1 light), where its edge is, and how far it has been sent back down (by
-  // the switch, or while its textures load).
-  let over = 1, front = -10, sunk = 0, held = false, lightReady = false;
+  // Contact's other mode (dawn.js): which it is (1 light), where its edge is, and how far the switch has sent it back down.
+  let over = 1, front = -10, sunk = 0, held = false;
+  let xH = 0; // how far the head has followed into the light, where its maps came after it (linear)
   // The iridescent light: held off until what it needs is ready (main.js, under the loading screen).
   let from = NONE, to = NONE, turn = 1, dir = 1, next = null, isReady = false;
   let zone = { none: true, full: false, share: 0, covers: () => false }; // the scroll's light this frame (main.js updateIridZone)
   let shown = 'dark';             // the mode picked (or on its way)
-  let wanted = 'dark';            // the mode asked for, maybe still loading
 
   const wrap = document.createElement('div');
   wrap.className = 'theme-switch';
@@ -99,18 +103,12 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
   button.innerHTML = MOON + SUN;
   wrap.appendChild(button);
 
-  // Loading, once per mode (a failure lets the next attempt try again). Dark needs nothing.
-  const ready = {};
-  function load(mode) {
-    if (!prepare[mode]) return Promise.resolve(true);
-    if (!ready[mode]) {
-      ready[mode] = prepare[mode]().then(() => { if (mode === 'light') lightReady = true; return true; }, (e) => {
-        console.warn(`The ${mode} mode's textures did not load`, e);
-        ready[mode] = null;
-        return false;
-      });
-    }
-    return ready[mode];
+  // The head's maps, wanted now. The switch breathes while someone who picked light waits for them.
+  const fetchHead = (mode) => { if (mode === 'light' && !head.ready) head.load(); };
+  let waits = false;
+  function showWait() {
+    const w = shown === 'light' && !head.ready && head.awaited;
+    if (w !== waits) { waits = w; button.classList.toggle('is-loading', w); }
   }
 
   // ---- what is on screen
@@ -131,8 +129,9 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
   function animatePage(seconds) {
     if (seconds !== animFor) { animFor = seconds; root.style.setProperty('--theme-dur', seconds + 's'); }
     root.classList.add('theme-anim');
+    root.classList.toggle('theme-anim-copy', copyShown()); // (off the screen it just turns: fading it restyled 480 elements a frame)
     clearTimeout(animTimer);
-    animTimer = setTimeout(() => root.classList.remove('theme-anim'), seconds * 1000 + 150);
+    animTimer = setTimeout(() => root.classList.remove('theme-anim', 'theme-anim-copy'), seconds * 1000 + 150);
   }
 
   // The page's class and the switch's glyph, when what is on screen changes. Project pages stay dark, so light mode's
@@ -167,7 +166,7 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
     else next = p; // once this one is through (quickly)
   }
 
-  /** Shows a mode (its textures loaded). */
+  /** Shows a mode. */
   function go(mode) {
     const toLight = mode === 'light' ? 1 : 0;
     const unseen = front >= DAWN.high; // Contact's mode has the whole screen: what is under it changes at once
@@ -180,34 +179,20 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
     showPage();
   }
 
-  /** Asks for a mode: shown once its textures are in, unless the wish has changed meanwhile. */
-  function want(mode) {
-    wanted = mode;
-    button.classList.add('is-loading');
-    load(mode).then((ok) => {
-      if (wanted !== mode) return;
-      button.classList.remove('is-loading');
-      if (ok) go(mode);
-      else wanted = base = shown;
-    });
-  }
-
   // What the visitor chose. At Contact it is what they want to see there: what the scroll brought goes back down.
   let base = 'dark';
   function choose(mode) {
-    if (mode === onScreen()) { // it is what is there: at most, another one was still loading
-      if (wanted !== shown) { wanted = base = shown; button.classList.remove('is-loading'); }
-      return;
-    }
+    if (mode === onScreen()) return;
     if (front > DAWN.low) held = true;
     base = mode;
-    want(mode);
+    fetchHead(mode);
+    go(mode);
   }
 
   // The switch goes to the mode its glyph shows (offer): the other one than there is, or is on its way. While the pointer
   // rests on it the glyph stays, though the mode has changed.
   let offer = '', resting = false, dwell = 0;
-  const otherMode = () => other(wanted !== shown ? wanted : onScreen());
+  const otherMode = () => other(onScreen());
   function showOffer(now = !resting) {
     const mode = otherMode();
     if (!now || mode === offer) return;
@@ -221,11 +206,11 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
   button.addEventListener('pointermove', (e) => {
     if (resting || (e.pointerType !== 'mouse' && e.pointerType !== 'pen')) return; // touch: the tap (click) switches
     resting = true;
-    load(offer);
+    fetchHead(offer);
     dwell = setTimeout(() => choose(offer), HOVER_DWELL);
   }, { passive: true });
   button.addEventListener('pointerleave', () => { unrest(); showOffer(); }, { passive: true });
-  button.addEventListener('focus', () => load(offer), { passive: true });
+  button.addEventListener('focus', () => fetchHead(offer), { passive: true });
   button.addEventListener('click', (e) => {
     clearTimeout(dwell);
     // A mouse's click means what its hover did, or was about to do, not the way back. (Keys have no hover: they toggle.)
@@ -248,13 +233,16 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
 
   // Contact's other mode, this frame. raw: where the scroll has its edge (dawn.js dawnFront).
   const dawn = { over, front, on: 0 };
+  let near = false;
   function stepDawn(dt, raw) {
-    if (raw > DAWN.low - DAWN.warm && over && !lightReady) load('light');
+    const n = !!over && raw > DAWN.low - DAWN.warm;
+    if (n && !near) fetchHead('light'); // (once as the page comes near)
+    near = n;
     if (raw <= DAWN.low) { // off the screen: it will bring the other of whatever is picked by then
       over = base === 'light' ? 0 : 1;
       held = false;
     }
-    const down = held || (over && !lightReady) ? 1 : 0;
+    const down = held ? 1 : 0;
     if (raw <= DAWN.low) sunk = down;
     else sunk = down > sunk ? Math.min(1, sunk + dt / DURATION) : Math.max(0, sunk - dt / DURATION);
     front = raw <= DAWN.low ? raw : raw - ease(sunk) * (Math.min(raw, DAWN.high) - DAWN.low) - (sunk > 0 ? Math.max(0, raw - DAWN.high) : 0);
@@ -309,7 +297,7 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
     follow(inks.shape, resting ? icon : paleAt(pointer), dt); // (on the switch, its very own)
   }
 
-  const state = { light: 0, spread, from, to, turn: 1, held: 1, dawn };
+  const state = { light: 0, head: 1, spread, from, to, turn: 1, held: 1, dawn };
   /** Per frame: advances the changes. scrollLight: where the scroll has the iridescent light (main.js updateIridZone);
    *  scrollDawn: ... and the edge of Contact's other mode (dawn.js dawnFront). */
   function step(dt, scrollLight, scrollDawn) {
@@ -326,10 +314,12 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
     if (isReady && to === NONE && turn >= 1 && zone.none) from = to = SCROLL;
     const dL = k / DURATION * dt;
     xL = tL > xL ? Math.min(tL, xL + dL) : Math.max(tL, xL - dL);
+    xH = !head.ready ? 0 : (xL > 0 && !covered()) || (dawn.on && over) ? Math.min(1, xH + dL) : 1; // (at once where it doesn't show)
     showPage();
+    showWait();
     const e = reducedMotion ? (x) => x : ease;
     const t = e(turn);
-    state.light = e(xL);
+    state.light = e(xL); state.head = e(xH);
     // spread: how light mode's room colour moves from the bottom centre (main.js's background, uLightTo): +1 light is
     // inside the front, -1 light is outside it: the new colour spreads outward.
     state.spread = spread;
@@ -345,6 +335,8 @@ export function createSceneTheme({ prepare = {}, cardAt = () => false, reducedMo
     dt = Math.max(0, Math.min(dt, 0.1));
     const dL = (reducedMotion ? 4 : 1) / DURATION * dt;
     xL = tL > xL ? Math.min(tL, xL + dL) : Math.max(tL, xL - dL);
+    if (head.ready) xH = 1;
+    showWait();
     stepInks(dt);
   }
 
