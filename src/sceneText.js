@@ -7,7 +7,8 @@
 // follows the cursor (bevelShade).
 //
 // The page's own elements (sectionTwoWords.js) are only made invisible. Each frame this lays the planes where they are on
-// screen; their drawings are copied onto canvases (wordsCanvas.js) once, and again when their size or the fonts change. If this never runs (no WebGL), the page's own text stays visible.
+// screen; their drawings are copied onto canvases (wordsCanvas.js) once, and again when their size or the
+// fonts change. If this never runs (no WebGL), the page's own text stays visible.
 //
 // EYE CANDY and BEYOND PRETTY come in with the scroll as a white-hot line that swells and cools (moltenWords.js): all of it in the
 // shader, from the page's place, so nothing is drawn again for it, and it is off once they are whole.

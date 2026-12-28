@@ -1,6 +1,6 @@
 // Section 2's words on the page: EYE CANDY as an SVG of its outline (the real text stays for screen readers), BEYOND and PRETTY from
 // the designer's drawings, all whole; and the tagline's reveal. The scene has its own copies of the words (sceneText.js,
-// phone/words.js) and brings them in with the scroll (moltenWords.js); without a scene these are what is seen.
+// phone/words.js), and the live one brings them in with the scroll (moltenWords.js); without a scene these are what is seen.
 import { gsap } from 'gsap';
 import beyondUrl from 'url:./assets/beyond_base.svg';
 import prettyUrl from 'url:./assets/pretty_base.svg';

@@ -1,5 +1,4 @@
 // The phones' scene's three passes, as shader text (scene.js explains them).
-import { MOLTEN_GLSL } from '../moltenWords.js';
 import { reededFrag, PYR_GLSL, DITHER_GLSL, GRAIN_GLSL, BOTTOM_BLUR, CALM } from '../effects/glassGLSL.js';
 import { IRID_COVER_GLSL } from '../iridGLSL.js';
 
@@ -228,13 +227,8 @@ uniform float uFlat;      // the glass has nothing to bend (the red room fills t
 uniform float uTone;      // the picture's tones settle behind copy
 uniform sampler2D uWords;
 uniform vec4 uWordsAt;    // the words: their top and height on the canvas (shares of it, y down), texture px per css px, how much
-uniform vec2 uWordsZoom;  // their size, turned over, and the height it is about (as above)
 uniform vec3 uWordsBlur;  // they blur toward the top of the screen: from, to (as above), css px at most
 uniform vec2 uWordsSeen;  // the hair's glass ends show them where the sun has reached the head: how much, its lag (IRID_COVER_GLSL)
-uniform sampler2D uField;  // the words' way in (moltenWords.js): their pen lines,
-uniform vec4 uMolten;      // how far all of it, where the big words begin, the time, a pixel in css px,
-uniform vec4 uPens;        // half a stroke of the small line's and of the big words' (css px), how far each has come,
-uniform vec4 uTagline;     // the tagline's box: it only fades in
 uniform vec4 uVeil;       // Work's veil: its top and bottom edge, a fifth of the screen (as above), whether it is there
 uniform vec2 uVeilIn;     // the page's area on the canvas: above and below it, behind Safari's bars, the veil is as dark as at its edge
 uniform vec3 uScrim;      // the light shade behind copy: how much, the middle's height, the screen's (as above)
@@ -250,29 +244,10 @@ vec3 picture(vec2 p) {
   return level < 0.002 ? c : pyramid(c, p, level);
 }
 
-${MOLTEN_GLSL}
-float wordsBlur(float yTop) { return uWordsBlur.z * pow(1.0 - smoothstep(uWordsBlur.y, uWordsBlur.x, yTop), 1.6); } // (css px)
-// The words as they are so far (w: whole, multiplied by its alpha).
-vec4 soFar(vec4 w, vec2 at, float yTop) {
-  vec2 q = vec2(at.x, (at.y - uWordsAt.x) / uWordsAt.y);
-  if (all(greaterThan(q, uTagline.xy)) && all(lessThan(q, uTagline.zw))) return w * smoothstep(0.5, 0.8, uPens.z);
-  bool small = q.y < uMolten.y;
-  float px = small ? uPens.x : uPens.y, p = small ? uPens.z : uPens.w, done;
-  if (p >= 1.0) return w;
-  vec4 F = textureLod(uField, q, 0.0);
-  if (moltenNone(F, p)) return vec4(0.0);
-  if (moltenCold(F, p)) return w;
-  float soft = 1.6 * wordsBlur(yTop); // (where they blur away at the top, what is still hot softens with them)
-  vec3 ivory = w.a > 0.01 ? w.rgb / w.a : vec3(1.0, 0.92, 0.85);
-  vec4 hot = molten(F, p, px, uMolten.w + soft, q * vec2(resolution.x, uWordsAt.y * resolution.y) / px, uMolten.z, w.a, ivory, 0.0, done);
-  return vec4(mix(hot.rgb, ivory, done) * hot.a, hot.a);
-}
-
-// at: the place on them, as laid out (x, and y down the canvas); yTop: on the screen.
-vec4 wordsAt(vec2 at, float yTop) {
-  vec2 q = vec2(at.x, (at.y - uWordsAt.x) / uWordsAt.y);
-  if (q.y < 0.0 || q.y > 1.0 || q.x < 0.0 || q.x > 1.0) return vec4(0.0);
-  float px = wordsBlur(yTop);
+vec4 wordsAt(vec2 uv, float yTop) {
+  vec2 q = vec2(uv.x, (yTop - uWordsAt.x) / uWordsAt.y);
+  if (q.y < 0.0 || q.y > 1.0) return vec4(0.0);
+  float px = uWordsBlur.z * pow(1.0 - smoothstep(uWordsBlur.y, uWordsBlur.x, yTop), 1.6);
   if (px < 0.4) return textureLod(uWords, q, 0.0);
   vec2 r = px * uWordsAt.z / vec2(textureSize(uWords, 0));
   float lod = log2(max(px * uWordsAt.z * 0.75, 1.0)), a = ditherNoise(gl_FragCoord.xy) * 400.0;
@@ -297,21 +272,17 @@ void main() {
   vec3 col = c.rgb;
 
   // The words: behind the head, and seen through the glass ends of its hair, a little bent there.
-  float yWords = uWordsZoom.y + (yTop - uWordsZoom.y) * uWordsZoom.x;
-  if (uWordsAt.w > 0.001 && yWords > uWordsAt.x && yWords < uWordsAt.x + uWordsAt.y) {
+  if (uWordsAt.w > 0.001 && yTop > uWordsAt.x && yTop < uWordsAt.x + uWordsAt.y) {
     float m = matte(depth), clear = 0.0;
     vec2 off = vec2(0.0);
     float seen = uWordsSeen.x > 0.01 && m > 0.02 ? uWordsSeen.x * (1.0 - smoothstep(-0.09, 0.09, distance(vec2((vUv.x - 0.5) * resolution.x / resolution.y, vUv.y), uSun.xy) - uSun.z + uWordsSeen.y)) : 0.0;
     if (seen > 0.01) {
-      vec2 tile = tileAt(vUv) * vec2(0.25, 0.5 * ROW) + vec2(0.0, 2.0 * ROW), e = vec2(0.0016, 0.0);
-      if (uSolo > 0.5) { tile = tileAt(vUv) * vec2(0.5, 1.0 - SOLO) + vec2(0.5, SOLO); e *= 2.0; }
-      clear = min(1.0, 1.25 * texture(uFilm, tile).r) * seen;
-      off = vec2(1.0, 0.5) * (texture(uFilm, tile + e).r - texture(uFilm, tile - e).r) * 14.0 * m / resolution;
+      vec2 at = tileAt(vUv) * vec2(0.25, 0.5 * ROW) + vec2(0.0, 2.0 * ROW), e = vec2(0.0016, 0.0);
+      if (uSolo > 0.5) { at = tileAt(vUv) * vec2(0.5, 1.0 - SOLO) + vec2(0.5, SOLO); e *= 2.0; }
+      clear = min(1.0, 1.25 * texture(uFilm, at).r) * seen;
+      off = vec2(1.0, 0.5) * (texture(uFilm, at + e).r - texture(uFilm, at - e).r) * 14.0 * m / resolution;
     }
-    vec2 at = vec2(0.5 + (vUv.x - 0.5) * uWordsZoom.x, yWords) + off;
-    vec4 w = wordsAt(at, yTop + off.y);
-    if (uMolten.x < 1.0) w = soFar(w, at, yTop + off.y);
-    w *= uWordsAt.w * (1.0 - m + m * clear);
+    vec4 w = wordsAt(vUv + off, yTop + off.y) * uWordsAt.w * (1.0 - m + m * clear);
     col = col * (1.0 - w.a) + w.rgb;
   }
 

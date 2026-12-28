@@ -1,7 +1,6 @@
 // How section 2's words (EYE CANDY, BEYOND PRETTY) come in, tied to the scroll both ways: a white-hot line runs along
 // every letter, from the head outward, swells to the letter's full weight like metal in a mould, and cools to ivory.
-// Plain numbers and shader code, no 3D library: the live scene (sceneText.js) and the phones' and tablets' (phone/scene.js)
-// both draw it from here.
+// Plain numbers and shader code, no 3D library; the live scene draws it (sceneText.js). Phones and tablets show the words whole.
 //
 // The words themselves are drawn once, whole. The way in is worked out per pixel from a "field" (strokeField): for every point
 // the way to the nearest pen line, and when the line gets there. Once in place it is off, and they are drawn as they are.
@@ -153,11 +152,11 @@ function half(v) {
 export const REACH = 3.1;
 /**
  * words: [penSegments()]. A w × h field, RGBA half floats, all lengths in half strokes: the way to the nearest line (x, y), its
- * distance with the joins run together as liquid does, and when the line gets there. up: rows from the bottom (WebGL's way).
+ * distance with the joins run together as liquid does, and when the line gets there. Rows from the bottom, as WebGL has them.
  * Worked out a few ms at a time (SLICE), as it is made under the loading screen, whose logo and bar move meanwhile.
  */
 const SLICE = 4;
-export async function strokeField(w, h, words, { up = true } = {}) {
+export async function strokeField(w, h, words) {
   let slice = performance.now();
   const breathe = async () => {
     if (performance.now() - slice < SLICE) return;
@@ -206,7 +205,7 @@ export async function strokeField(w, h, words, { up = true } = {}) {
   }
   const data = new Uint16Array(n * 4);
   for (let y = 0; y < h; y++) {
-    for (let x = 0, j = y * w, o = (up ? h - 1 - y : y) * w * 4; x < w; x++, j++, o += 4) {
+    for (let x = 0, j = y * w, o = (h - 1 - y) * w * 4; x < w; x++, j++, o += 4) {
       data[o] = half(vx[j]); data[o + 1] = half(vy[j]);
       data[o + 2] = half(sum[j] > 0 ? Math.min(best[j], -Math.log(sum[j]) / 3) : FAR);
       data[o + 3] = half(much[j] > 0 ? 0.01 + (TRACED - 0.01) * Math.pow(late[j] / much[j], 0.9) : 9);
