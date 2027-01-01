@@ -12,7 +12,7 @@ export function program(gl, frag, vert = TRI) {
     return s;
   });
   gl.linkProgram(p);
-  return () => {
+  const ready = () => {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       if (gl.isContextLost()) return null;
       throw new Error(parts.map((s) => gl.getShaderInfoLog(s)).join('\n') + gl.getProgramInfoLog(p));
@@ -35,6 +35,9 @@ export function program(gl, frag, vert = TRI) {
       use(values) { gl.useProgram(p); for (const k in values) { const set = at.get(k); if (set) set(values[k]); } },
     };
   };
+  /** Whether it is built (beside: the extension KHR_parallel_shader_compile). */
+  ready.done = (beside) => gl.getProgramParameter(p, beside.COMPLETION_STATUS_KHR);
+  return ready;
 }
 
 export function texture(gl, { filter = gl.LINEAR, min = filter, wrap = gl.CLAMP_TO_EDGE } = {}) {

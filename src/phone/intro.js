@@ -10,7 +10,8 @@ const LIDS = [2, 2, 3, 4, 5, 6, -1]; // without the film: the lids' pictures as 
 const OPENS = 0.35;     // s they take
 const ZOOM = 1.06;
 
-export function createIntro({ reduced }) {
+/** charm: the logo above the head (logoCharm.js), if it is one. */
+export function createIntro({ reduced, charm }) {
   const screen = document.querySelector('.loading-overlay--boot') || document.body.appendChild(document.createElement('div'));
   screen.className = 'loading-overlay';
   // (Without --boot the overlay is see-through, and lets taps through: styles.css.)
@@ -28,7 +29,7 @@ export function createIntro({ reduced }) {
     // then does the bar run into the end, so the opening follows without a wait at a full bar.)
     await Promise.all([loaded, logoDrawn]);
     const { state } = scene;
-    const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelector('.home-logo__img');
+    const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelectorAll('.home-logo > *');
     gsap.set(links, { opacity: 0, y: 8 });
     gsap.set(logo, { opacity: 0 });
     const rise = scene.rise;
@@ -56,6 +57,7 @@ export function createIntro({ reduced }) {
     tl.to(nav, { opacity: 1, visibility: 'visible', duration: 1.2, ease: 'power2.out' }, reveal);
     tl.to(links, { opacity: 1, y: 0, duration: 1.2, ease: 'power2.out', stagger: 0.12 }, reveal + 0.24);
     tl.to(logo, { opacity: 1, duration: 2.4, ease: 'power2.out' }, reveal + 0.36);
+    if (charm) tl.call(charm.wake, null, reveal + 1.6); // (the head has been up for a second: one thing after the other)
     tl.call(() => window.__siteRail?.release(), null, reveal - 0.4); // (as main.js)
     tl.call(() => { window.__startupDone = true; window.dispatchEvent(new Event('portfolio:startup-done')); }, null, reveal + 0.5);
     await tl;

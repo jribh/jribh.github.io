@@ -3,6 +3,7 @@ import { createScene } from './scene.js';
 import { createIntro } from './intro.js';
 import { logoAnimationComplete, logoDrawn } from '../logoTestAnim.js';
 import { fetchPictures, setPage } from '../fetchPictures.js';
+import { createLogoCharm } from './logoCharm.js';
 import { navSize } from './navSize.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
@@ -15,7 +16,12 @@ export function begin(kit) {
 
   if (kit.clearEdges) navSize(document.querySelector('.bottom-bar'));
 
-  const intro = createIntro({ reduced });
+  const logo = document.querySelector('.home-logo');
+  let opening = false;
+  const charm = logo && root.classList.contains('is-phone') ? createLogoCharm({ holder: logo, reduced, drawn: logoDrawn, busy: () => opening && !window.__startupDone }) : null;
+  window.__logoCharm = charm; // (console: .status, .pose(20, 5))
+
+  const intro = createIntro({ reduced, charm });
   const canvas = document.getElementById('artboard');
   const scene = createScene({ canvas, kit, reduced, drawn: logoDrawn, until: logoAnimationComplete, told: intro.bar.set }) || stillPicture(canvas, root);
   window.__phoneScene = scene; // (console: .status)
@@ -24,16 +30,15 @@ export function begin(kit) {
   const fonts = Promise.race([Promise.all(['400 40px Anton', '400 40px Antonio'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
   const loaded = Promise.all([scene.ready, fonts]);
   loaded.catch(() => {}).then(setPage).then(() => scene.lineFree).then(() => fetchPictures()); // (on a slow line the loop first, or it runs dry)
-  intro.run({ loaded, scene, open: () => { scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
+  intro.run({ loaded, scene, open: () => { opening = true; scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
 
   // The logo above the head goes as the first screen does.
-  const logo = document.querySelector('.home-logo');
   if (logo) {
     let shown = 1;
     const fade = () => {
       const o = Math.max(0, Math.min(1, 1.15 - window.scrollY / Math.max(60, logo.offsetTop)));
       if (Math.abs(o - shown) < 0.01 && o !== 0 && o !== 1) return;
-      if (o !== shown) { shown = o; logo.style.opacity = o; logo.style.visibility = o ? '' : 'hidden'; }
+      if (o !== shown) { shown = o; logo.style.opacity = o; logo.style.visibility = o ? '' : 'hidden'; charm?.show(o > 0); }
     };
     window.addEventListener('scroll', fade, { passive: true });
     window.addEventListener('resize', fade, { passive: true }); // (turned upright, it is there again)

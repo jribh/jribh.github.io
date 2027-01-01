@@ -49,6 +49,11 @@ html.is-film .enterprise-right .body-default .text-reveal-word { transition: non
    whole page a pixel or two wider for it. */
 html.is-phone .contact-heading-wrapper .char:not(.char-space) { --x: 0.1em; }
 
+/* The logo above the head as a solid piece (logoCharm.js), once it can be drawn; its canvas has room round it to swing in. */
+.home-logo__solid { position: absolute; left: -25%; top: calc(50% - 0.75 * 72px); width: 150%; aspect-ratio: 1; visibility: hidden; }
+.home-logo.is-solid .home-logo__solid { visibility: inherit; }
+.home-logo.is-solid .home-logo__img { visibility: hidden; }
+
 /* On its side the hair reaches almost to the screen's top: no logo above it. (An iPhone's page is narrower than its screen then, 734px of 852
    on a 15 Pro, as Safari keeps clear of the notch: so within .home-logo's 768px.) */
 @media (orientation: landscape) { html.is-phone .home-logo { display: none; } }
