@@ -1,25 +1,26 @@
-// Phones: the logo above the head, as a small solid piece hanging there, white with polished edges. Once the head has come up it swings as if it had been
-// flicked, then drifts, slowly and never twice the same, and the light plays on it: to catch the eye and look like a thing to touch.
+// Phones: the logo above the head, as a small solid piece hanging there. Once the head has come up it swings as if it had been flicked,
+// then drifts, slowly and never twice the same, and its colours go round with it: to catch the eye and look like a thing to touch.
 //
 // It is drawn in a canvas of its own (the page's <img> stays under it, for where this can't be drawn), as a solid: the outlines are
 // turned once, on the graphics chip, into a field that says how far each place is from the nearest edge and which way that edge
-// faces; a ray for each pixel then finds the front, the chamfer or the side. It hangs in the head's own light: a cool white lamp
-// high on the left, red ones low at both sides, and a narrow one that crosses it as it turns, with a little bloom round it, as the
-// scene has round the eyes. The letters' fronts are very slightly domed, all together, so a light travels over the logo as over one
-// piece; flat, it lit up and went out as a whole.
+// faces; a ray for each pixel then finds the front, the rounded edge or the side, and goes on into it. It is frosted opal: matte, white
+// at heart, with a thin film's pale colours (rose, peach, ice, lilac: what section 2's prism has, without its green) where it is thick, and the edges of its
+// back showing through the front. Nothing on it mirrors: metal was turned down ("too grey and metallic"), and so were white letters with
+// polished edges ("weirdly shiny", 2027-01-01). The fronts are very slightly domed, all together, so the colours run over the logo
+// as over one piece.
 import { program, target } from './gl.js';
 
 // The piece (the logo's own units: it is 150 wide, a stroke 14).
-const SOLID = { half: 7, chamfer: 1.9 };
+const SOLID = { half: 10, round: 2.8 }; // half as thick as it is; how far its edges are rounded
 const DOME = 0.2;              // how far the fronts' normal leans at the logo's edge
-const ROOM = 1.5;              // the canvas, in the logo's widths: room to swing in, and for the bloom
+const ROOM = 1.5;              // the canvas, in the logo's widths: room to swing in, and for the glow
 const FIELD = 512, REACH = 8;  // the field's size; how far from an edge it knows (logo units)
 
 // The movement (degrees, seconds).
 const SWING = { by: [-24, 7, -2.6], beat: 0.64, dies: 0.85, lasts: 2.8 }; // turned about the upright axis, nodding, tilted; a swing there and back
 const DRIFT = { by: [7, 4, 0.8], takes: [7, 11, 13] };                    // ... and how long each of the three takes
 const AGAIN = { after: 8, times: 2, much: 0.5 };                          // reminders: smaller swings, while nobody has scrolled
-const LAMP = { takes: 17, by: 0.16 };                                     // the narrow lamp wanders too, so it never crosses twice alike
+const TINT = { takes: 17, by: 0.16 };                                     // the colours wander by themselves too, so they never come twice alike
 const DRIFT_FPS = 30;          // (slow as it is, that is enough; a swing has every frame)
 const RESUME = 400;            // ms the page rests before it moves on
 
@@ -54,72 +55,72 @@ in vec2 vUv;
 out vec4 o;
 uniform sampler2D uField;
 uniform vec3 uX, uY, uZ;   // the logo's axes, as they hang
-uniform float uPx, uLamp;  // a pixel; where the narrow lamp stands
-const float HALF = ${u(SOLID.half)}, CUT = ${u(SOLID.chamfer)}, FAR = 7.0;
+uniform float uPx, uTint;  // a pixel; where in its colours the film is
+const float HALF = ${u(SOLID.half)}, ROUND = ${u(SOLID.round)}, FAR = 7.0;
 
-float hash(float x) { return fract(sin(x * 91.17) * 43758.5453); }
-float rows(float x) { float i = floor(x); return mix(hash(i), hash(i + 1.0), smoothstep(0.0, 1.0, x - i)) - 0.5; }
 vec4 field(vec2 p) { return textureLod(uField, p * 0.5 + 0.5, 0.0); }
 float away(vec4 f) { return (0.5 - f.r) * 2.0 * ${u(REACH)}; }
-float solid(vec3 p) {
-  float d = away(field(p.xy)), z = abs(p.z) - HALF;
-  return max(max(d, z), (d + z + CUT) * 0.7071);
+float solid(float d, float z) {
+  vec2 w = vec2(d, abs(z) - HALF) + ROUND;
+  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - ROUND;
 }
+vec3 hung(vec3 n) { return n.x * uX + n.y * uY + n.z * uZ; }
 
-// A red lamp's light: deep where it is weak, hot where it strikes full on (as the head's: iridescence.js, iridHot).
-vec3 hot(float e) { float x = 1.0 - exp(-1.6 * e), x2 = x * x; return vec3(1.05, 0.05, 0.035) * x + vec3(0.25, 0.42, 0.24) * x2 * x2; }
-// The narrow lamp, mirrored: across the logo, leaning.
-float gleam(vec3 r, float wide) { float x = (r.x + 0.42 * r.y - uLamp) / wide; return exp(-x * x); }
-
-vec3 light(vec3 n, vec3 v, vec3 p, float red, float front) {
-  vec3 r = reflect(v, n);
-  float key = max(dot(n, normalize(vec3(-0.42, 0.72, 0.56))), 0.0);
-  float box = smoothstep(0.30, 0.95, dot(r, normalize(vec3(-0.50, 0.78, 0.30))));
-  float right = max(dot(r, normalize(vec3(0.86, -0.42, 0.16))), 0.0), left = max(dot(r, normalize(vec3(-0.80, -0.56, 0.16))), 0.0);
-  float line = gleam(r, 0.10);
-  // The fronts carry the logo: its own warm white, barely softer away from the lamp. The gleam shows by its bloom and along the edges. (As the head's
-  // grey and violet metal they were "too grey and metallic" for the user.) The edges are polished: mostly what they mirror. Red only
-  // from below and the sides, and hardly any on the fronts: mixed with the white it was a milky pink.
-  float lit = smoothstep(0.42, 0.86, key);
-  vec3 metal = mix(vec3(0.965, 0.925, 0.925), vec3(1.0, 0.985, 0.98), lit), enamel = mix(vec3(0.80, 0.16, 0.12), vec3(0.98, 0.32, 0.26), lit);
-  vec3 c = mix(metal, enamel, red) * mix(0.16 + 0.30 * key, 1.0, front);
-  c += mix(vec3(0.82, 0.90, 1.0), vec3(0.9, 0.5, 0.4), red) * box * mix(1.0, 0.06, front);
-  c += hot(1.9 * right * right * right + 1.3 * left * left * left) * mix(1.0, 0.04, front);
-  c += mix(vec3(1.0, 0.97, 0.94), vec3(1.0, 0.62, 0.42), red) * line * mix(0.9, 0.50, front);
-  return c;
+// The colours of a thin film: rose, peach, ice, lilac and round again, with its green left out (beside the red it looked sickly).
+// They go round as it turns, and across it.
+vec3 film(float x) {
+  vec3 w = 0.5 + 0.5 * cos(6.2832 * (x - vec3(0.0, 0.30, 0.62)));
+  w = w * w * w;
+  return (w.x * vec3(1.0, 0.34, 0.60) + w.y * vec3(1.0, 0.54, 0.50) + w.z * vec3(0.36, 0.60, 1.0)) / (w.x + w.y + w.z);
 }
 
 vec4 look(vec2 s) {
   vec3 from = vec3(0.0, 0.0, FAR), v = normalize(vec3(s, 0.0) - from);
   vec3 a = vec3(dot(from, uX), dot(from, uY), dot(from, uZ)), d = vec3(dot(v, uX), dot(v, uY), dot(v, uZ));
   float t = (HALF - a.z) / d.z, end = (-HALF - a.z) / d.z, near = 1.0;
-  vec2 front = (a + d * t).xy;
   for (int i = 0; i < 40; i++) {
     vec3 p = a + d * t;
-    float e = solid(p);
+    vec4 f = field(p.xy);
+    float e = solid(away(f), p.z);
     near = min(near, e);
     if (e < 0.0015) {
-      vec4 f = field(p.xy);
-      float away2 = away(f), z = p.z - HALF;
-      vec2 out2 = normalize(f.gb * 2.0 - 1.0);
-      float cut = (away2 + z + CUT) * 0.7071, soft = 0.9 * uPx; // (the corners between them as round as a pixel: sharper, they showed as rows of dots)
-      float face = smoothstep(-soft, soft, z - max(cut, away2)), side = smoothstep(-soft, soft, away2 - max(cut, z));
-      // (Brushed upright, as fine as the screen can show.)
-      float streak = 0.6 * rows(p.x * 95.0) + 0.4 * rows(p.x * 41.0 + 0.6 * p.y);
-      vec3 flat_ = normalize(vec3(${DOME.toFixed(2)} * p.xy + vec2(0.03 * streak, 0.0), 1.0));
-      vec3 n = normalize(mix(mix(normalize(vec3(out2, 1.0)), vec3(out2, 0.0), side), flat_, face));
-      n -= d * max(dot(n, d) + 0.04, 0.0); // (an edge that just turns away from us is seen side on, not from behind: dots too)
-      vec3 c = light(normalize(n.x * uX + n.y * uY + n.z * uZ), v, p, f.a, face);
-      c *= 1.0 + 0.025 * streak * face;
+      float red = f.a;
+      vec2 out2 = normalize(f.gb * 2.0 - 1.0), w = max(vec2(away(f), abs(p.z) - HALF) + ROUND, 0.0) + vec2(0.0, 1e-5);
+      vec3 own = normalize(vec3(out2 * w.x, w.y) + vec3(${DOME.toFixed(2)} * p.xy, 0.0) * w.y);
+      own -= d * max(dot(own, d) + 0.04, 0.0); // (an edge that just turns away from us is seen side on, not from behind: it showed as dots)
+      vec3 n = hung(normalize(own));
+      float facing = clamp(-dot(n, v), 0.0, 1.0);
+      // Into it, to the back: how near its walls the light passes on the way, and how near the back's own outline it comes out.
+      vec3 in_ = refract(d, own, 0.72), q = p;
+      float walls = 0.0, back = 0.0, go = 2.0 * HALF / (4.0 * max(-in_.z, 0.35));
+      for (int k = 0; k < 4; k++) {
+        q += in_ * go;
+        back = exp(-abs(away(field(q.xy))) * 24.0);
+        walls += 0.25 * back;
+      }
+      // Matte: one wide, soft lamp high on the left, and no reflections.
+      float lamp = 0.5 + 0.5 * dot(n, normalize(vec3(-0.42, 0.72, 0.56))), side = 1.0 - smoothstep(0.25, 0.95, facing);
+      float turned = 1.1 * n.x - 0.8 * n.y + 0.26 * (p.x + 0.7 * p.y) + uTint;
+      vec3 tint = film(turned), inner = film(turned + 0.33);
+      // White at heart, coloured where it is thick: in the middle of a stroke, and down its sides, where we look along it.
+      float core = 1.0 - min(1.0, 1.15 * walls);
+      vec3 milk = mix(vec3(1.0, 0.985, 0.98), 0.30 + 0.70 * tint, 0.07 + 0.26 * core * (1.0 - side) + 0.62 * side);
+      vec3 glass = mix(vec3(1.0, 0.30, 0.22), vec3(0.86, 0.08, 0.10), core);
+      // Its back's edges show through the front, soft and coloured, and slide behind it as it turns.
+      float seen = back * (1.0 - back * back * 0.55) * (1.0 - side) * smoothstep(0.02, 0.07, -away(f));
+      milk = mix(milk, 0.16 + 0.84 * inner, 0.85 * seen);
+      glass = mix(glass, vec3(1.0, 0.42, 0.34), 0.7 * seen);
+      vec3 c = mix(milk, glass, red) * mix(0.74 + 0.30 * lamp, 0.62 + 0.42 * lamp, side);
+      // The red light below comes through its lower edges.
+      c += vec3(0.40, 0.06, 0.05) * side * max(-n.y, 0.0);
       return vec4(c, 1.0);
     }
     t += max(e, 0.002);
     if (t > end) break;
   }
-  // Beside it, the bloom of the narrow lamp where it lies on the nearest of the metal (added to what is behind: no alpha).
-  vec3 n = normalize(vec3(${DOME.toFixed(2)} * front, 1.0));
-  float glow = gleam(reflect(v, normalize(n.x * uX + n.y * uY + n.z * uZ)), 0.13) * exp(-max(near, 0.0) * 26.0) * (1.0 - smoothstep(0.07, ${u(REACH)}, near));
-  return vec4(vec3(1.0, 0.58, 0.44) * 0.42 * glow, 0.0);
+  // Beside it, a faint light of its own (added to what is behind: no alpha).
+  float glow = exp(-max(near, 0.0) * 22.0) * (1.0 - smoothstep(0.07, ${u(REACH)}, near));
+  return vec4(mix(vec3(1.0, 0.7, 0.66), film(0.30 * (s.x + 0.7 * s.y) + 1.25 * uZ.x - 0.95 * uZ.y + uTint), 0.5) * 0.13 * glow, 0.0);
 }
 
 void main() {
@@ -226,7 +227,7 @@ export function createLogoCharm({ holder, reduced, drawn, busy }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     paint.use({
-      uField: field.tex, uPx: 2 * ROOM / canvas.width, uLamp: 0.30 + LAMP.by * Math.sin(2 * Math.PI * t / LAMP.takes),
+      uField: field.tex, uPx: 2 * ROOM / canvas.width, uTint: 0.30 + TINT.by * Math.sin(2 * Math.PI * t / TINT.takes),
       uX: [ca * cc + sa * sb * sc, cb * sc, ca * sb * sc - sa * cc], uY: [sa * sb * cc - ca * sc, cb * cc, sa * sc + ca * sb * cc], uZ: [sa * cb, -sb, ca * cb],
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
