@@ -3,9 +3,15 @@
 //
 // How the phone happens to be held counts as straight, and that follows along slowly, so it works lying in bed too. The angles are worked out as
 // turns (quaternions): the three the browser gives jump about when a phone is held upright.
+import { aside, ASIDE } from './loop.mjs';
+
 const DEG = Math.PI / 180;
-const STRAIGHT = { takes: 9, most: 28 };   // s until the way it is held counts as straight; degrees from there at most (then it comes along at once)
-const HEAD = { share: 1.1, most: 14 };    // the head's turn: of the phone's, and degrees at most (more, and the film, which has one view of him, stretches)
+// How long until the way it is held counts as straight (s): at first at once (the tap itself tips the phone), then while it is held still, and
+// while it turns (slower than so many degrees a second is still); degrees from there at most (then it comes along at once).
+const STRAIGHT = { first: 0.2, for: 1.2, still: 3, moving: 9, slow: 3, most: 28 };
+const HEAD = { share: 2, most: 14 };       // the head's turn: of the phone's, while that is small, and degrees at most (more, and the film, which has one view of him, stretches)
+// In the film he looks aside for a third of the time, always to the left: it read as how he rests. So much of that is taken back out: with the tilt, and without.
+const STEADY = { on: 1, off: 0.7 }, FURTHEST = 16; // (degrees the film is moved at most)
 const GLANCE = { up: 7, aside: 0, from: 0.05, to: 0.8 }; // up at the logo, when it is tapped (degrees, seconds)
 const FOLLOWS = 7;                         // how quickly he follows (1/s)
 const MOVES = 1.5 * DEG;                   // turning faster than this (a second), he needs every frame
@@ -26,7 +32,7 @@ export function leanOf(q0, q) {
 
 export function createTilt() {
   const Sensor = window.DeviceOrientationEvent;
-  let listening = false, asked = false, free = false, straight = null, before = 0, lean = null, glanced = -1e9, clock = 0;
+  let listening = false, asked = false, free = false, straight = null, began = 0, last = null, turning = [0, 0], steady = STEADY.off, before = 0, lean = null, glanced = -1e9, clock = 0;
   const at = [0, 0], speed = [0, 0];
 
   function onTurn(e) {
@@ -34,9 +40,12 @@ export function createTilt() {
     if (!asked) free = true;
     const q = held(e), now = performance.now(), dt = Math.min(0.2, (now - before) / 1000);
     before = now;
-    if (!straight) straight = q;
+    if (!straight) { straight = last = q; began = now; }
+    // (Its turning evened out, so a hand's tremble counts as still.)
+    if (dt > 0) { const by = leanOf(last, q); turning = turning.map((v, i) => v + (by[i] / dt - v) * (1 - Math.exp(-dt / 0.3))); last = q; }
     lean = leanOf(straight, q);
-    const far = Math.hypot(...lean), k = 1 - Math.exp(-dt * (1 / STRAIGHT.takes + Math.max(0, far - STRAIGHT.most)));
+    const takes = now - began < STRAIGHT.for * 1000 ? STRAIGHT.first : Math.hypot(...turning) < STRAIGHT.slow ? STRAIGHT.still : STRAIGHT.moving;
+    const far = Math.hypot(...lean), k = 1 - Math.exp(-dt * (1 / takes + Math.max(0, far - STRAIGHT.most)));
     const same = straight.reduce((s, v, i) => s + v * q[i], 0) < 0 ? -1 : 1, next = straight.map((v, i) => v + (same * q[i] - v) * k), long = Math.hypot(...next);
     straight = next.map((v) => v / long);
   }
@@ -55,11 +64,11 @@ export function createTilt() {
       try { if (await Sensor.requestPermission() === 'granted') { asked = true; listen(); return true; } } catch { /* (an app's own browser may not know the question) */ }
       return false;
     },
-    stop() { listening = asked = false; lean = null; window.removeEventListener('deviceorientation', onTurn); },
     /** He looks up at the logo for a moment. */
     glance() { glanced = clock; },
-    /** The head's look, a step on: [to the right, up] in radians, and whether it is moving. */
-    step(dt) {
+    /** The head's look, a step on: how far the film's picture of him turns ([to the right, up] in radians), and whether it is moving. film: how far
+     *  into the loop that is (s). */
+    step(dt, film) {
       clock += dt;
       const up = clock - glanced, looks = up > GLANCE.from && up < GLANCE.to, to = (lean || [0, 0]).map((v) => soft(v * HEAD.share, HEAD.most));
       if (looks) { to[0] = GLANCE.aside; to[1] = GLANCE.up; }
@@ -69,7 +78,10 @@ export function createTilt() {
         speed[i] = (speed[i] - FOLLOWS * v * dt) * e;
         if (!lean && !looks && Math.abs(off) < 2e-4 && Math.abs(speed[i]) < 2e-4) at[i] = speed[i] = 0;
       }
-      return { at, moving: up < GLANCE.to || Math.hypot(...speed) > MOVES };
+      // (Not through the spring: it has to go with the film to the frame.)
+      steady += ((lean ? STEADY.on : STEADY.off) - steady) * (1 - Math.exp(-2 * dt));
+      const back = steady * aside(Math.max(0, film)), most = FURTHEST * DEG, within = (v) => Math.max(-most, Math.min(most, v));
+      return { at: [within(at[0] - back * ASIDE.right * DEG), within(at[1] - back * ASIDE.up * DEG)], moving: up < GLANCE.to || Math.hypot(...speed) > MOVES };
     },
   };
 }

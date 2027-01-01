@@ -1,7 +1,7 @@
 // Phones: the logo above the head, as a small solid piece hanging there. Once the head has come up it swings as if it had been flicked,
 // then drifts, slowly and never twice the same, and its colours go round with it: to catch the eye and look like a thing to touch.
 // A tap sends it round once, and the head looks up at it; on an iPhone it also asks whether the page may know how the phone is held (tilt.js).
-// With that, logo and head both keep facing the visitor as they tilt the phone; another tap there ends it.
+// With that, logo and head both keep facing the visitor as they tilt the phone.
 //
 // It is drawn in a canvas of its own (the page's <img> stays under it, for where this can't be drawn), as a solid: the outlines are
 // turned once, on the graphics chip, into a field that says how far each place is from the nearest edge and which way that edge
@@ -16,10 +16,13 @@ import { program, target } from './gl.js';
 const SOLID = { half: 10, round: 2.8 }; // half as thick as it is; how far its edges are rounded
 const DOME = 0.2;              // how far the fronts' normal leans at the logo's edge
 const ROOM = 1.5;              // the canvas, in the logo's widths: room to swing in, and for the glow
+const WIDE = 46;               // how far out its glow is known (logo units)
 const FIELD = 512, REACH = 8;  // the field's size; how far from an edge it knows (logo units)
 
 // The movement (degrees, seconds).
 const SWING = { by: [-24, 7, -2.6], beat: 0.64, dies: 0.85, lasts: 2.8 }; // turned about the upright axis, nodding, tilted; a swing there and back
+// Its glow: it swells as the logo appears, is at its most as it swings, and leaves a trace that breathes; a tap brightens it again (0..1; seconds).
+const GLOW = { comes: 1.2, most: 1, goes: 2.6, rest: 0.16, breath: 6, tap: 0.6 };
 const ROUND = { spring: 6.2, damp: 0.74, lasts: 2.5 };                   // a tap: once round, quickly, a little past it and back (1/s, 1: not past it)
 const DRIFT = { by: [7, 4, 0.8], takes: [7, 11, 13] };                    // ... and how long each of the three takes
 const AGAIN = { after: 8, times: 2, much: 0.5 };                          // reminders: smaller swings, while nobody has scrolled
@@ -34,9 +37,9 @@ precision highp float;
 in vec2 vUv;
 out vec4 o;
 uniform vec4 uEdge[${MAX}];
-uniform float uCount, uRedFrom; // (the red piece's edges come last)
+uniform float uCount, uRedFrom, uReach, uRoom; // (the red piece's edges come last)
 void main() {
-  vec2 p = vec2(vUv.x, 1.0 - vUv.y) * 150.0, to = vec2(0.0, 1.0);
+  vec2 p = 75.0 + (vec2(vUv.x, 1.0 - vUv.y) - 0.5) * 150.0 * uRoom, to = vec2(0.0, 1.0);
   float best = 1e9, red = 0.0;
   bool inside = false;
   for (int i = 0; i < ${MAX}; i++) {
@@ -49,7 +52,7 @@ void main() {
   }
   float d = sqrt(best), s = inside ? -1.0 : 1.0;
   vec2 n = s * to / max(d, 1e-4);
-  o = vec4(0.5 - 0.5 * clamp(s * d / ${REACH.toFixed(1)}, -1.0, 1.0), vec2(n.x, -n.y) * 0.5 + 0.5, red);
+  o = vec4(0.5 - 0.5 * clamp(s * d / uReach, -1.0, 1.0), vec2(n.x, -n.y) * 0.5 + 0.5, red);
 }`;
 
 const u = (v) => (v / 75).toFixed(5); // the logo's units as the shader's: 1 is half the logo
@@ -57,8 +60,9 @@ const FRAG = /* glsl */`#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 o;
-uniform sampler2D uField;
+uniform sampler2D uField, uWide; // (uWide: the same, reaching further out)
 uniform vec3 uX, uY, uZ;   // the logo's axes, as they hang
+uniform float uGlow;       // its light, 0..1
 uniform float uPx, uTint;  // a pixel; where in its colours the film is
 const float HALF = ${u(SOLID.half)}, ROUND = ${u(SOLID.round)}, FAR = 7.0;
 
@@ -78,19 +82,31 @@ vec3 film(float x) {
   return (w.x * vec3(1.0, 0.34, 0.60) + w.y * vec3(1.0, 0.54, 0.50) + w.z * vec3(0.36, 0.60, 1.0)) / (w.x + w.y + w.z);
 }
 
+// Beside it, a light of its own: close in always a little, and wide as it glows. By the plane it lies in.
+vec4 halo(vec3 a, vec3 d) {
+  vec2 p = a.xy - d.xy * a.z / (abs(d.z) < 0.05 ? 0.05 : d.z), box = smoothstep(vec2(1.45), vec2(1.2), abs(p));
+  vec4 f = textureLod(uWide, p / ${ROOM.toFixed(2)} * 0.5 + 0.5, 0.0);
+  float far = max(0.0, (0.5 - f.r) * 2.0 * ${u(WIDE)}), edge = 1.0 - smoothstep(${u(WIDE * 0.45)}, ${u(WIDE * 0.95)}, far);
+  float light = 0.13 * exp(-22.0 * far) + uGlow * (0.30 * exp(-13.0 * far) + 0.20 * exp(-4.2 * far));
+  vec3 tint = mix(vec3(1.0, 0.72, 0.68), film(0.30 * (p.x + 0.7 * p.y) + 1.25 * uZ.x - 0.95 * uZ.y + uTint), 0.45);
+  // (The red piece's share runs out softly: by whichever piece is nearest, its glow ended in a line.)
+  float red = length(max(abs(p - vec2(${((132.4 - 75) / 75).toFixed(3)}, ${((75 - 33.9) / 75).toFixed(3)})) - vec2(0.097, 0.188), 0.0));
+  vec3 c = mix(tint, vec3(1.0, 0.22, 0.14), 0.85 * exp(-9.0 * max(0.0, red - far))) * light * edge * box.x * box.y * smoothstep(0.1, 0.6, abs(uZ.z));
+  return vec4(c, max(c.r, max(c.g, c.b)));
+}
+
 vec4 look(vec2 s) {
   vec3 from = vec3(0.0, 0.0, FAR), v = normalize(vec3(s, 0.0) - from);
   vec3 a = vec3(dot(from, uX), dot(from, uY), dot(from, uZ)), d = vec3(dot(v, uX), dot(v, uY), dot(v, uZ));
   // (From where the ray enters the box it is in to where it leaves: also edge on, and from behind, as it goes round.)
   vec3 each = 1.0 / mix(d, vec3(1e-5), lessThan(abs(d), vec3(1e-5))), one = (-vec3(1.12, 1.12, HALF) - a) * each, two = (vec3(1.12, 1.12, HALF) - a) * each;
   vec3 in3 = min(one, two), out3 = max(one, two);
-  float t = max(in3.x, max(in3.y, in3.z)), end = min(out3.x, min(out3.y, out3.z)), near = 1.0;
-  if (t > end) return vec4(0.0);
+  float t = max(in3.x, max(in3.y, in3.z)), end = min(out3.x, min(out3.y, out3.z));
+  if (t > end) return halo(a, d);
   for (int i = 0; i < 48; i++) {
     vec3 p = a + d * t;
     vec4 f = field(p.xy);
     float e = solid(away(f), p.z);
-    near = min(near, e);
     if (e < 0.0015) {
       float red = f.a;
       vec2 out2 = normalize(f.gb * 2.0 - 1.0), w = max(vec2(away(f), abs(p.z) - HALF) + ROUND, 0.0) + vec2(0.0, 1e-5);
@@ -121,14 +137,12 @@ vec4 look(vec2 s) {
       vec3 c = mix(milk, glass, red) * mix(0.74 + 0.30 * lamp, 0.62 + 0.42 * lamp, side);
       // The red light below comes through its lower edges.
       c += vec3(0.40, 0.06, 0.05) * side * max(-n.y, 0.0);
-      return vec4(c, 1.0);
+      return vec4(c * (1.0 + 0.10 * uGlow), 1.0);
     }
     t += max(e, 0.002);
     if (t > end) break;
   }
-  // Beside it, a faint light of its own (added to what is behind: no alpha).
-  float glow = exp(-max(near, 0.0) * 22.0) * (1.0 - smoothstep(0.07, ${u(REACH)}, near));
-  return vec4(mix(vec3(1.0, 0.7, 0.66), film(0.30 * (s.x + 0.7 * s.y) + 1.25 * uZ.x - 0.95 * uZ.y + uTint), 0.5) * 0.13 * glow, 0.0);
+  return halo(a, d);
 }
 
 void main() {
@@ -205,9 +219,16 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   canvas.setAttribute('aria-hidden', 'true');
   holder.append(canvas);
 
-  let paint = null, field = null, awake = false, seen = true, away = false, sized = false, quick = false, raf = 0, before = 0, moved = -1e9, later = 0;
+  let paint = null, field = null, wide = null, awake = false, seen = true, away = false, sized = false, quick = false, raf = 0, before = 0, moved = -1e9, later = 0;
   let t = 0, swings = [[0, 1]], left = AGAIN.times, scrolled = false;
   let drift = 1;
+  let shownFor = -1, lit = 0, glow = GLOW.rest; // (s since it began to appear; what is left of its brightest)
+  function glowStep(dt) {
+    if (shownFor < 0) return;
+    shownFor += dt;
+    if (!awake) { const c = Math.min(1, shownFor / GLOW.comes); lit = (GLOW.most - GLOW.rest) * c * c * (3 - 2 * c); } else lit *= Math.exp(-dt / GLOW.goes * 2);
+    glow = GLOW.rest * (1 + 0.35 * Math.sin(2 * Math.PI * shownFor / GLOW.breath)) + lit;
+  }
   const at = [0, 0], speed = [0, 0]; // (its share of the phone's tilt)
   const swing = (much) => { swings = [...swings.filter(([from]) => t - from < SWING.lasts), [t, much]]; };
   let rounds = []; // (when it was tapped; several taps add up)
@@ -235,11 +256,12 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
     while (busy()) await wait(100);
     const first = turnOut();
     if (!first || !(paint = metal())) return;
-    field = target(gl);
-    field.size(FIELD, FIELD);
-    field.into();
-    first.use({ 'uEdge[0]': edges, uCount: count, uRedFrom: redFrom });
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    field = target(gl); wide = target(gl);
+    for (const [to, px, uReach, uRoom] of [[field, FIELD, REACH, 1], [wide, 192, WIDE, ROOM]]) {
+      to.size(px, px); to.into();
+      first.use({ 'uEdge[0]': edges, uCount: count, uRedFrom: redFrom, uReach, uRoom });
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.deleteProgram(first.program);
     fit();
   }
@@ -261,26 +283,27 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);
     paint.use({
-      uField: field.tex, uPx: 2 * ROOM / canvas.width, uTint: 0.30 + TINT.by * Math.sin(2 * Math.PI * t / TINT.takes),
+      uField: field.tex, uWide: wide.tex, uGlow: glow, uPx: 2 * ROOM / canvas.width, uTint: 0.30 + TINT.by * Math.sin(2 * Math.PI * t / TINT.takes),
       uX: [ca * cc + sa * sb * sc, cb * sc, ca * sb * sc - sa * cc], uY: [sa * sb * cc - ca * sc, cb * cc, sa * sc + ca * sb * cc], uZ: [sa * cb, -sb, ca * cb],
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  const moves = () => paint && sized && awake && seen && !away && !reduced && !document.hidden && performance.now() - moved >= RESUME;
+  const moves = () => paint && sized && shownFor >= 0 && seen && !away && !reduced && !document.hidden && performance.now() - moved >= RESUME;
   function kick() { if (!raf && moves()) { before = 0; raf = requestAnimationFrame(tick); } }
   function tick(now) {
     raf = 0;
     if (!moves()) return;
     raf = requestAnimationFrame(tick);
-    if (since() >= SWING.lasts && !quick && before && now - before < 1000 / DRIFT_FPS - 4) return;
+    if ((!awake || since() >= SWING.lasts) && !quick && before && now - before < 1000 / DRIFT_FPS - 4) return;
     const dt = before ? Math.min(0.05, (now - before) / 1000) : 0;
-    t += dt;
+    if (awake) t += dt;
     before = now;
-    if (left > 0 && !scrolled && since() > AGAIN.after) { left--; swing(AGAIN.much); }
+    glowStep(dt);
+    if (awake && left > 0 && !scrolled && since() > AGAIN.after) { left--; swing(AGAIN.much); }
     rounds = rounds.filter((from) => t - from < ROUND.lasts);
     quick = leanTo(dt) || rounds.length > 0;
-    draw(...pose());
+    draw(...(awake ? pose() : [0, 0, 0]));
   }
 
   // ---- the tap
@@ -298,15 +321,14 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   async function onTap() {
     left = 0; // (found: no more reminders)
     rounds.push(t);
+    lit = Math.max(lit, GLOW.tap);
     kick();
-    if (tilt.asks && tilt.on) { tilt.stop(); button.setAttribute('aria-pressed', 'false'); return; }
     tilt.glance();
-    if (!tilt.asks || asking) return;
+    if (!tilt.asks || tilt.on || asking) return;
     asking = true;
     // (Asked at once: Safari only allows it within the tap.)
     const may = await tilt.ask();
     asking = false;
-    button.setAttribute('aria-pressed', `${may}`);
     if (may) { rounds.push(t); kick(); } // (again, as the question covered the first)
   }
 
@@ -324,14 +346,16 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   drawn.then(build).catch((e) => console.warn('The logo stays flat:', e));
 
   return {
+    /** It begins to appear: its glow comes with it. */
+    appear() { shownFor = 0; lit = 0; glow = 0; kick(); },
     /** The head is up: the first swing. */
     wake() { awake = true; button.disabled = false; if (!reduced) tilt.start(); kick(); },
     /** Whether any of it is on the screen. */
     show(on) { if (on !== seen) { seen = on; kick(); } },
     /** For the console: by hand (degrees), or how it is. */
-    pose(turn = 0, nod = 0, tilt = 0) { awake = false; draw(turn, nod, tilt); },
+    pose(turn = 0, nod = 0, tilt = 0, shine = GLOW.rest) { shownFor = -1; glow = shine; draw(turn, nod, tilt); },
     /** ... or as it hangs so many seconds after the first swing began. */
-    at(s) { awake = false; t = s; const h = hang(s, [[0, 1]]); draw(...h); return h; },
-    get status() { return { solid: !!paint, awake, seen, moving: !!raf, t, at: [...at], tilt: tilt.on, lean: tilt.lean, size: canvas.width }; },
+    at(s) { shownFor = -1; t = s; const h = hang(s, [[0, 1]]); draw(...h); return h; },
+    get status() { return { solid: !!paint, awake, seen, moving: !!raf, t, glow: +glow.toFixed(2), at: [...at], tilt: tilt.on, lean: tilt.lean, size: canvas.width }; },
   };
 }

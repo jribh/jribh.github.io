@@ -21,7 +21,7 @@
 // alone: --kit tablet --only turn, and again with --fine (about four minutes each).
 //
 // It drives window.__headFilm (src/headFilm.js, loaded at ?film). Shoot again after any change to the head, its light, its
-// metal or the rooms; change a move of the head in LOOP here. Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
+// metal or the rooms; change a move of the head in LOOP (src/phone/loop.mjs). Needs a real GPU, and ffmpeg with libx265 (on the PATH, or
 // its path in FFMPEG). About two minutes. (The single pictures also come out right without a GPU, slowly: that is what it
 // draws with on Linux. CHROMIUM: the path of a browser to use.)
 import { createRequire } from 'node:module';
@@ -29,6 +29,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOOP, SECONDS } from '../../src/phone/loop.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { chromium } = createRequire(path.join(root, 'case-studies/nexus/package.json'))('playwright');
@@ -43,27 +44,12 @@ const wants = (name) => !only || only.includes(name);
 const ffmpeg = process.env.FFMPEG || 'ffmpeg';
 
 // ---- the loop: as long as the hair's Wind clip, so it has no seam. The head always faces us.
-const SECONDS = 9, FPS = 30;
+const FPS = 30;
 const FRAME = [0, 1, tablet ? 36 : 26]; // its middle, its foot and its width, in the scene's units
 const W = +(opt('size') || (fine ? 1728 : tablet ? 1152 : 768)), H = Math.round(W * 32 / FRAME[2] / 8) * 8; // one light's picture
 const NEAR = [150, 240];       // the depths from the camera that its depth picture spans, white to black
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
-const TAU = Math.PI * 2;
-const FROM = 4.5; // the loop starts here in the clip: at the look aside, which a blink goes with (head-lids.webp)
-const LOOP = (from) => {
-  const t = (from + FROM) % SECONDS;
-  const p = t / SECONDS * TAU;
-  // Two breaths, the second a little shallower; the weight shifts by half a degree; one look aside, the eyes first.
-  const breath = (0.5 - 0.5 * Math.cos(2 * p)) * (0.92 + 0.08 * Math.cos(p));
-  const away = smooth(4.7, 5.6, t) * (1 - smooth(6.9, 8.2, t)), eyes = smooth(4.55, 4.75, t) * (1 - smooth(6.7, 6.95, t));
-  return {
-    wind: t, breath,
-    right: 0.5 * Math.sin(p + 0.6) - 4.2 * away,
-    up: 0.35 * Math.sin(p + 2.1) + 0.9 * away,
-    gaze: [-0.35 * (eyes - 0.75 * away), 0.12 * (eyes - 0.75 * away)],
-  };
-};
 // (mood: the face's rest in the section that light belongs to, main.js SECTION_MOODS)
 const LIGHTS = {
   dark: {},

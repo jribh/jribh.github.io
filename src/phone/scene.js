@@ -686,7 +686,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     const { span, low } = kit.view(S.upright), wide = span / zoom * S.w / S.h;
     const shift = stage() ? 0 : contactShift(y, L, vh), aside = shift * contactShiftUnits(wide); // (the head makes room for the form beside it)
     const each = span / zoom / S.h, tallAll = each * S.all; // (units: a px of the page, the whole canvas)
-    const view = { h: tallAll, w: wide, cx: -aside, cy: low + span / 2 - span / zoom / 2 - S.down * each + tallAll / 2 };
+    const view = { h: tallAll, w: wide, cx: -aside - (kit.centre || 0), cy: low + span / 2 - span / zoom / 2 - S.down * each + tallAll / 2 };
     const f = frameOf(), fh = tall(f);
     const uView = [view.w / f[2], (view.cx - f[0] - view.w / 2) / f[2] + 0.5, view.h / fh, (view.cy - view.h / 2 - f[1]) / fh];
 
@@ -790,7 +790,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
   /** Where the head looks, and its relief for it, made from the film's frame (flatFor: there is a new one). */
   function lookStep(dt) {
-    const { at, moving } = looks.step(dt), on = moves() && state.lit >= 1 && (!rise || rise.over) && (at[0] || at[1]);
+    const { at, moving } = looks.step(dt, seen), on = moves() && state.lit >= 1 && (!rise || rise.over) && (at[0] || at[1]);
     if (moving) settling = true;
     if (on && flatFor) {
       flatFor = false;

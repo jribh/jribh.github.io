@@ -31,6 +31,8 @@ export const PHONE_KIT = {
   /** The scene's units the screen shows (main.js updateOrthoFrustum), from which up, on a canvas so many screens tall: a little more
    *  than one upright, so Safari's bars sliding away uncover more of it. */
   view: (upright) => (upright ? { span: 48, low: -5.5, tall: 1.15 } : { span: 32, low: 1, tall: 1 }),
+  /** The film has his eyes this far left of the middle (its units): he is moved back. */
+  centre: 0.11,
   /** At Contact the head stands large under LET'S TALK and leaves with the page (else: it stays beside the form to the page's end). */
   stage: () => true,
   // Pixels per CSS pixel. The first that keeps up is kept (scene.js, watch).
