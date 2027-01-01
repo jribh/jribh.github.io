@@ -29,7 +29,7 @@ export function createIntro({ reduced, charm }) {
     // then does the bar run into the end, so the opening follows without a wait at a full bar.)
     await Promise.all([loaded, logoDrawn]);
     const { state } = scene;
-    const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelectorAll('.home-logo > *');
+    const nav = document.querySelector('.bottom-bar'), links = document.querySelectorAll('.navbar__link'), logo = document.querySelectorAll('.home-logo > :not(button)');
     gsap.set(links, { opacity: 0, y: 8 });
     gsap.set(logo, { opacity: 0 });
     const rise = scene.rise;

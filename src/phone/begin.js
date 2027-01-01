@@ -4,6 +4,7 @@ import { createIntro } from './intro.js';
 import { logoAnimationComplete, logoDrawn } from '../logoTestAnim.js';
 import { fetchPictures, setPage } from '../fetchPictures.js';
 import { createLogoCharm } from './logoCharm.js';
+import { createTilt } from './tilt.js';
 import { navSize } from './navSize.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
@@ -18,12 +19,15 @@ export function begin(kit) {
 
   const logo = document.querySelector('.home-logo');
   let opening = false;
-  const charm = logo && root.classList.contains('is-phone') ? createLogoCharm({ holder: logo, reduced, drawn: logoDrawn, busy: () => opening && !window.__startupDone }) : null;
+  // How the phone is held: the logo and the head turn with it.
+  const tilt = logo && root.classList.contains('is-phone') ? createTilt() : null;
+  const charm = tilt && createLogoCharm({ holder: logo, reduced, drawn: logoDrawn, tilt, busy: () => opening && !window.__startupDone });
+  if (charm) logo.removeAttribute('aria-hidden');
   window.__logoCharm = charm; // (console: .status, .pose(20, 5))
 
   const intro = createIntro({ reduced, charm });
   const canvas = document.getElementById('artboard');
-  const scene = createScene({ canvas, kit, reduced, drawn: logoDrawn, until: logoAnimationComplete, told: intro.bar.set }) || stillPicture(canvas, root);
+  const scene = createScene({ canvas, kit, reduced, drawn: logoDrawn, until: logoAnimationComplete, told: intro.bar.set, looks: reduced ? null : tilt }) || stillPicture(canvas, root);
   window.__phoneScene = scene; // (console: .status)
 
   // The fonts too: the words behind the head are drawn from them once.

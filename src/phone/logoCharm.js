@@ -1,5 +1,7 @@
 // Phones: the logo above the head, as a small solid piece hanging there. Once the head has come up it swings as if it had been flicked,
 // then drifts, slowly and never twice the same, and its colours go round with it: to catch the eye and look like a thing to touch.
+// A tap sets it swinging, and the head looks up at it; on an iPhone it also asks whether the page may know how the phone is held (tilt.js).
+// With that, logo and head both keep facing the visitor as they tilt the phone; another tap there ends it.
 //
 // It is drawn in a canvas of its own (the page's <img> stays under it, for where this can't be drawn), as a solid: the outlines are
 // turned once, on the graphics chip, into a field that says how far each place is from the nearest edge and which way that edge
@@ -21,6 +23,7 @@ const SWING = { by: [-24, 7, -2.6], beat: 0.64, dies: 0.85, lasts: 2.8 }; // tur
 const DRIFT = { by: [7, 4, 0.8], takes: [7, 11, 13] };                    // ... and how long each of the three takes
 const AGAIN = { after: 8, times: 2, much: 0.5 };                          // reminders: smaller swings, while nobody has scrolled
 const TINT = { takes: 17, by: 0.16 };                                     // the colours wander by themselves too, so they never come twice alike
+const LEAN = { most: [24, 15], spring: 9, damp: 0.5, calm: 0.35 };         // with the phone's tilt: turned and nodding at most; how it swings into place (1/s, 1: not past it); what is left of the drift
 const DRIFT_FPS = 30;          // (slow as it is, that is enough; a swing has every frame)
 const RESUME = 400;            // ms the page rests before it moves on
 
@@ -159,17 +162,20 @@ export function outlines(symbol) {
 }
 
 const DEG = Math.PI / 180;
-/** How the logo hangs (degrees: turned, nodding, tilted), so long after it was let go (t) and so long after its last swing began (since). */
-function hang(t, since, much) {
+const soft = (v, most) => most * Math.tanh(v / most);
+/** How the logo hangs (degrees: turned, nodding, tilted), so long after it was let go (t), with its swings ([when, how much]) and so much of the drift. */
+function hang(t, swings, drift = 1) {
   const out = [0, 0, 0];
-  if (since < SWING.lasts) {
+  for (const [at, much] of swings) {
+    const since = t - at;
+    if (since >= SWING.lasts) continue;
     // (Flicked: it is off at once, but not from one frame to the next. Each axis in its own time, or it moves like a hinge.)
-    const e = much * Math.min(1, since / 0.12) * Math.exp(-since / SWING.dies) * (1 - Math.max(0, since / SWING.lasts) ** 4), w = 2 * Math.PI / SWING.beat;
+    const e = much * Math.min(1, since / 0.12) * Math.exp(-since / SWING.dies) * (1 - (since / SWING.lasts) ** 4), w = 2 * Math.PI / SWING.beat;
     out[0] += SWING.by[0] * e * Math.sin(w * since);
-    out[1] += SWING.by[1] * e * Math.sin(w * 0.83 * since + 0.5);
+    out[1] += SWING.by[1] * e * Math.sin(w * 0.83 * since);
     out[2] += SWING.by[2] * e * Math.sin(w * 1.21 * since);
   }
-  const s = Math.min(1, t / 4), come = s * s * (3 - 2 * s); // (the drift comes in as the first swing dies down)
+  const s = Math.min(1, t / 4), come = drift * s * s * (3 - 2 * s); // (the drift comes in as the first swing dies down)
   DRIFT.by.forEach((by, i) => { out[i] += come * by * Math.sin(2 * Math.PI * t / DRIFT.takes[i]); });
   return out;
 }
@@ -178,17 +184,34 @@ function hang(t, since, much) {
  * @param {HTMLElement} holder   .home-logo
  * @param {boolean} reduced      reduced motion: the same piece, still
  * @param {Promise} drawn        once the loading screen's logo is drawn (Safari draws that on this thread)
+ * @param {object} tilt          how the phone is held (tilt.js)
  * @param {() => boolean} busy   the opening is running: nothing may be built then
  */
-export function createLogoCharm({ holder, reduced, drawn, busy }) {
+export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   const symbol = document.getElementById('i-logo'), canvas = document.createElement('canvas');
   canvas.className = 'home-logo__solid';
   const gl = symbol && canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
   if (!gl) return null;
+  canvas.setAttribute('aria-hidden', 'true');
   holder.append(canvas);
 
-  let paint = null, field = null, awake = false, seen = true, away = false, sized = false, raf = 0, before = 0, moved = -1e9, later = 0;
-  let t = 0, swung = 0, much = 1, left = AGAIN.times, scrolled = false;
+  let paint = null, field = null, awake = false, seen = true, away = false, sized = false, quick = false, raf = 0, before = 0, moved = -1e9, later = 0;
+  let t = 0, swings = [[0, 1]], left = AGAIN.times, scrolled = false;
+  let drift = 1;
+  const at = [0, 0], speed = [0, 0]; // (its share of the phone's tilt)
+  const swing = (much) => { swings = [...swings.filter(([from]) => t - from < SWING.lasts), [t, much]]; };
+  const since = () => t - swings[swings.length - 1][0];
+  function pose() { const [a, b, c] = hang(t, swings, drift); return [a + at[0], b + at[1], c]; }
+  /** It swings to where the visitor is, a little past it and back. Returns whether it is on its way. */
+  function leanTo(dt) {
+    const to = tilt.lean ? [soft(tilt.lean[0], LEAN.most[0]), soft(-tilt.lean[1], LEAN.most[1])] : [0, 0];
+    drift += ((tilt.lean ? LEAN.calm : 1) - drift) * (1 - Math.exp(-dt * 1.5));
+    for (const i of [0, 1]) {
+      speed[i] += ((to[i] - at[i]) * LEAN.spring ** 2 - 2 * LEAN.damp * LEAN.spring * speed[i]) * dt;
+      at[i] += speed[i] * dt;
+    }
+    return Math.abs(speed[0]) + Math.abs(speed[1]) > 3;
+  }
 
   async function build() {
     const size = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), { edges, count, redFrom } = outlines(symbol);
@@ -211,7 +234,7 @@ export function createLogoCharm({ holder, reduced, drawn, busy }) {
   }
   function fit() {
     if (!paint || !measure()) return;
-    draw(...(awake && !reduced ? hang(t, t - swung, much) : [0, 0, 0]));
+    draw(...(awake && !reduced ? pose() : [0, 0, 0]));
     holder.classList.add('is-solid');
     kick();
   }
@@ -239,11 +262,39 @@ export function createLogoCharm({ holder, reduced, drawn, busy }) {
     raf = 0;
     if (!moves()) return;
     raf = requestAnimationFrame(tick);
-    if (t - swung >= SWING.lasts && before && now - before < 1000 / DRIFT_FPS - 4) return;
-    t += before ? Math.min(0.05, (now - before) / 1000) : 0;
+    if (since() >= SWING.lasts && !quick && before && now - before < 1000 / DRIFT_FPS - 4) return;
+    const dt = before ? Math.min(0.05, (now - before) / 1000) : 0;
+    t += dt;
     before = now;
-    if (left > 0 && !scrolled && t - swung > AGAIN.after) { left--; swung = t; much = AGAIN.much; }
-    draw(...hang(t, t - swung, much));
+    if (left > 0 && !scrolled && since() > AGAIN.after) { left--; swing(AGAIN.much); }
+    quick = leanTo(dt);
+    draw(...pose());
+  }
+
+  // ---- the tap
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'home-logo__tap';
+  button.setAttribute('aria-label', 'Tilt your phone to move the head');
+  if (!reduced) {
+    holder.insertBefore(button, holder.firstChild);
+    button.addEventListener('touchstart', () => {}, { passive: true }); // (without one, Safari never shows it pressed)
+    button.addEventListener('click', onTap);
+  }
+  button.disabled = true; // (until the opening is through)
+  let asking = false;
+  async function onTap() {
+    left = 0; // (found: no more reminders)
+    swing(0.8);
+    if (tilt.asks && tilt.on) { tilt.stop(); button.setAttribute('aria-pressed', 'false'); return; }
+    tilt.glance();
+    if (!tilt.asks || asking) return;
+    asking = true;
+    // (Asked at once: Safari only allows it within the tap.)
+    const may = await tilt.ask();
+    asking = false;
+    button.setAttribute('aria-pressed', `${may}`);
+    if (may) { swing(0.5); kick(); }
   }
 
   window.addEventListener('scroll', () => {
@@ -261,13 +312,13 @@ export function createLogoCharm({ holder, reduced, drawn, busy }) {
 
   return {
     /** The head is up: the first swing. */
-    wake() { awake = true; kick(); },
+    wake() { awake = true; button.disabled = false; if (!reduced) tilt.start(); kick(); },
     /** Whether any of it is on the screen. */
     show(on) { if (on !== seen) { seen = on; kick(); } },
     /** For the console: by hand (degrees), or how it is. */
     pose(turn = 0, nod = 0, tilt = 0) { awake = false; draw(turn, nod, tilt); },
     /** ... or as it hangs so many seconds after the first swing began. */
-    at(s) { awake = false; t = s; draw(...hang(s, s, 1)); return hang(s, s, 1); },
-    get status() { return { solid: !!paint, awake, seen, moving: !!raf, t, size: canvas.width }; },
+    at(s) { awake = false; t = s; const h = hang(s, [[0, 1]]); draw(...h); return h; },
+    get status() { return { solid: !!paint, awake, seen, moving: !!raf, t, at: [...at], tilt: tilt.on, lean: tilt.lean, size: canvas.width }; },
   };
 }

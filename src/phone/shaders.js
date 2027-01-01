@@ -25,7 +25,28 @@ const float ROW = 0.4;
 uniform float uSolo;
 const float SOLO = 2.0 / 3.0;
 // (Below the frame the sweater runs on, and at its sides whatever leaves it there.)
-vec2 tileAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return clamp(vec2(h.x, 1.0 - h.y), uTexel, 1.0 - uTexel); }
+vec2 placeAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return vec2(h.x, 1.0 - h.y); }
+#ifdef LOOKS
+// The head looks a few degrees aside (tilt.js): the picture moves along its relief (RELIEF), as a turn would move it, the shoulders staying
+// where they are. Looked up backwards: the place that comes to lie here, in three steps.
+uniform sampler2D uRelief;
+uniform vec2 uLook;    // to the right, up (radians)
+uniform vec4 uNeck;    // what it turns about (a share of the frame), the frame's size (units)
+vec2 tileAt(vec2 uv) {
+  vec2 t = placeAt(uv);
+  if (uLook != vec2(0.0)) {
+    vec2 look = uLook * (1.0 - smoothstep(0.66, 0.82, t.y)), s = sin(look), c = cos(look), from = vec2(1.0, -1.0) * (t - uNeck.xy) * uNeck.zw, p = from;
+    for (int i = 0; i < 3; i++) {
+      vec2 r = texture(uRelief, clamp(uNeck.xy + vec2(1.0, -1.0) * p / uNeck.zw, 0.0, 1.0)).rg;
+      p = (from - ((r.r + 0.011) / (r.g + 0.02) * 40.0 - 20.0) * s) / c;
+    }
+    t = uNeck.xy + vec2(1.0, -1.0) * p / uNeck.zw;
+  }
+  return clamp(t, uTexel, 1.0 - uTexel);
+}
+#else
+vec2 tileAt(vec2 uv) { return clamp(placeAt(uv), uTexel, 1.0 - uTexel); }
+#endif
 vec3 tile(vec2 t, float col, float row) { return texture(uFilm, vec2((col + t.x) * 0.5, (row + t.y) * ROW)).rgb; }
 vec3 headIn(vec2 t, float light) {
   if (uSolo > 0.5) return texture(uFilm, vec2(t.x, t.y * SOLO)).rgb;
@@ -167,6 +188,28 @@ void main() {
     col = mix(col, head, m);
   }
   fragColor = vec4(col + ditherNoise(gl_FragCoord.xy), depth);
+}`;
+
+// The head's relief, for its look aside: how far in front of its axis each place is (-20..20 units), times how much there is, and that;
+// small, soft and run on past the outline, so nothing tears. First from the film's depth, then blurred along each axis.
+export const RELIEF = HEAD + /* glsl */`
+uniform sampler2D uSource;
+uniform vec2 uStep;    // blurring: a texel along one axis; zero: from the film
+uniform vec2 uCell;    // a texel
+void main() {
+  vec2 at = vec2(vUv.x, vUv.y), sum = vec2(0.0);
+  if (uStep == vec2(0.0)) {
+    for (int i = 0; i < 16; i++) {
+      vec2 t = clamp(at + (vec2(i & 3, i >> 2) - 1.5) * 0.25 * uCell, 0.002, 0.998);
+      float d = texture(uSource, vec2(0.5 + 0.5 * t.x, 0.4 + 0.4 * t.y)).r, m = smoothstep(0.2, 0.3, d);
+      sum += vec2(clamp((d * 90.0 - 20.0) / 40.0, 0.0, 1.0), 1.0) * m / 16.0;
+    }
+  } else {
+    float all = 0.0;
+    for (int i = -7; i <= 7; i++) { float w = exp(-float(i * i) / 18.0); sum += w * texture(uSource, at + float(i) * uStep).rg; all += w; }
+    sum /= all;
+  }
+  fragColor = vec4(sum, 0.0, 1.0);
 }`;
 
 // The blur's steps. First a quarter of the picture's size, evenly averaged; then each step blurs along one axis, a bell curve

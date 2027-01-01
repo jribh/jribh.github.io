@@ -21,7 +21,7 @@ import { stepSceneCalm } from '../sceneCalm.js';
 import { veilEdges, veilDarkAt, onVeilUpdate } from '../backgroundVeil.js';
 import { COVER, WHOLE_GLASS } from '../layout.js';
 import { program, texture, upload, target } from './gl.js';
-import { COMPOSE, DOWN, BLUR, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
+import { COMPOSE, DOWN, BLUR, RELIEF, FINISH, FOOT, IVORY, HEAD_LAG } from './shaders.js';
 import { createSparks } from './sparks.js';
 import { UNDER_BARS } from './edges.js';
 import { barTakes } from '../barColour.js';
@@ -30,6 +30,7 @@ import { sectionWords, talkWords } from './words.js';
 import { follow, moltenPlace, moltenProgress, wordsZoom } from '../moltenWords.js';
 import { DecodedFilm, canDecode } from './decoded.js';
 
+const NECK = [0.75, 12]; // what the head turns about when it looks aside (tilt.js): the scene's units, to the right and up
 const SPARKS = [1, 0.7, 0.35, 0, 1, 0]; // main.js EMBERS_BY_SECTION (none in Contact's light)
 const PANE = [195.5, 204.5]; // the depths the glass stands between: wider than the live scene's (glassGLSL.js depthD0, depthD1), as the footage's depth is coarser
 // Section 2's words soften as they leave over the top: from so far down the screen (px; with fades along the edges, and without).
@@ -107,8 +108,8 @@ async function atLeisure(work, hurry) {
 const probe = (height) => { const d = document.createElement('div'); d.style.cssText = `position:fixed;top:0;width:0;height:${height};visibility:hidden`; document.body.append(d); const h = d.offsetHeight; d.remove(); return h; };
 
 /** kit: the device's footage and how it frames it (kit.js, tablet/kit.js). drawn: the logo is, until: the loading screen may go.
- *  told(part, share): how far the files are in (loadProgress.js). */
-export function createScene({ canvas, kit, reduced = false, drawn = Promise.resolve(), until = Promise.resolve(), told = () => {} }) {
+ *  told(part, share): how far the files are in (loadProgress.js). looks: where the head looks (phones: tilt.js). */
+export function createScene({ canvas, kit, reduced = false, drawn = Promise.resolve(), until = Promise.resolve(), told = () => {}, looks = null }) {
   const META = kit.meta;
   const gl = canvas.getContext('webgl2', { alpha: false, depth: false, stencil: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
@@ -117,10 +118,12 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   const sun = newSun();
 
   // ---- what is drawn with
-  let parts = null, sparks = null, tex = null, composed = null, sizes = null, smaller = null, steps = null, half = null, lost = false, pebble = null;
+  let parts = null, sparks = null, tex = null, composed = null, sizes = null, smaller = null, steps = null, half = null, relief = null, flatFor = true, lost = false, pebble = null;
   const pictures = {};
   function ask() {
-    parts = { compose: program(gl, TURNS ? COMPOSE.replace('\n', '\n#define TURNS\n') : COMPOSE), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, FINISH) };
+    const has = (text, ...names) => text.replace('\n', `\n${names.map((n) => `#define ${n}\n`).join('')}`), look = looks ? ['LOOKS'] : [];
+    parts = { compose: program(gl, has(COMPOSE, ...(TURNS ? ['TURNS'] : []), ...look)), down: program(gl, DOWN), blur: program(gl, BLUR), finish: program(gl, has(FINISH, ...look)) };
+    if (looks) parts.relief = program(gl, RELIEF);
     sparks = createSparks(gl);
   }
   function build() {
@@ -135,6 +138,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (turn.v) drawTurn();
     steps = [0, 1, 2, 3].map(() => target(gl));
     half = [0, 1, 2, 3].map(() => target(gl));
+    relief = looks && [target(gl), target(gl)];
+    flatFor = true;
     const { data, size } = pebble;
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
@@ -568,7 +573,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
   const rest = () => { wanted = false; if (!video.paused) video.pause(); dull(); };
   for (const type of ['touchend', 'click']) window.addEventListener(type, () => { barred = false; if (wanted && video.paused) play(); }, { passive: true });
-  function showStill() { endRise(); upload(gl, tex.film, moves() ? pictures.first : pictures.wide); playing = false; }
+  function showStill() { endRise(); upload(gl, tex.film, moves() ? pictures.first : pictures.wide); playing = false; flatFor = true; }
 
   // ---- the words
   let words = null, talk = null, wordsAt = -1e9;
@@ -702,15 +707,16 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // ---- 1. the room and the head
     // (WebKit on Windows hands over frames at the element's size, 2 px: the still picture stays there.)
-    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, sharp.on ? sharp.v : video); fresh = false; }
-    if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; }
+    if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w) { endRise(); upload(gl, sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, sharp.on ? sharp.v : video); fresh = false; flatFor = true; }
+    if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; flatFor = true; }
     const film = sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, aturn = turned >= TURN / 2, lids = aturn ? tex.turnLids : sharp.on && sharp.lidsIn ? tex.fineLids : tex.lids;
+    const look = looks && lookStep(dt);
     composed = sizes[+resting];
     composed.size(S.pw, S.ph);
     composed.into();
     parts.compose.use({
       ...cover, uFilm: film, uSolo: +sharp.on, uTurn: sharp.on ? -1 : turned, uRooms: tex.rooms, uRoomAt: [S.all / S.h, -S.down / S.h], uLidsMap: lids, uUnlit: tex.unlit, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
-      uLit: state.lit,
+      uLit: state.lit, ...look,
       uLids: aturn ? META.turn.lids : META.lids, uLid: lidNow(now), uLidRows: META.blink, uLidCols: aturn ? 1 : 3,
     });
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -736,7 +742,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (whole) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, S.pw, S.ph); } else { smaller.size(S.pw, S.ph); smaller.into(); }
     parts.finish.use({
       inputBuffer: composed.tex, texelSize: [1 / S.pw, 1 / S.ph], tBlur1: steps[0].tex, tBlur2: steps[1].tex, tBlur3: steps[2].tex, tBlur4: steps[3].tex,
-      tPebble: tex.pebble, uFilm: film, uSolo: +sharp.on, uView, uTexel: [0.5 / META.w, 0.5 / META.h],
+      tPebble: tex.pebble, uFilm: film, uSolo: +sharp.on, uView, uTexel: [0.5 / META.w, 0.5 / META.h], ...look,
       resolution: [S.w, S.all], depthD0: PANE[0], depthD1: PANE[1], depthMaskDebug: 0, gradientStop1Distance: GLASS.gradientStop1Distance, gradientStop2Distance: GLASS.gradientStop2Distance,
       scrollProgress: through, scrollRefractionMultiplier: 3, splitScreenMode: landing < 1 && mode.splitScreen ? 1 : 0, splitScreenBoundary: mode.boundary, rightSideProgress: mode.rightSideProgress,
       matteStrength: GLASS.matteStrength * (1 - 0.8 * bright), matteBackground: GLASS.matteBackground, bgDepthStart: GLASS.bgDepthStart, bgDepthEnd: GLASS.bgDepthEnd,
@@ -780,6 +786,22 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
     // (Without the footage running, sideways, the sparks and what eases as the page rests need frames of their own.)
     if (state.lit < 1 || (!playing && (!reduced || now - movedAt < 1000))) settling = true;
+  }
+
+  /** Where the head looks, and its relief for it, made from the film's frame (flatFor: there is a new one). */
+  function lookStep(dt) {
+    const { at, moving } = looks.step(dt), on = moves() && state.lit >= 1 && (!rise || rise.over) && (at[0] || at[1]);
+    if (moving) settling = true;
+    if (on && flatFor) {
+      flatFor = false;
+      const [a, b] = relief, w = 96, h = Math.round(w * META.h / META.w), uCell = [1 / w, 1 / h];
+      for (const [to, uSource, uStep] of [[a, tex.film, [0, 0]], [b, a.tex, [1 / w, 0]], [a, b.tex, [0, 1 / h]]]) {
+        to.size(w, h); to.into();
+        parts.relief.use({ uSource, uStep, uCell });
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+    }
+    return { uRelief: relief[0].tex, uLook: on ? at : [0, 0], uNeck: [0.5 + NECK[0] / META.frame[2], 1 - (NECK[1] - META.frame[1]) / tall(META.frame), META.frame[2], tall(META.frame)] };
   }
 
   /** keep: how much of what stands in front of the glass is left out; footTo: up to there none is. */

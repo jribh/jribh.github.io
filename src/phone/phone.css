@@ -52,6 +52,11 @@ html.is-phone .contact-heading-wrapper .char:not(.char-space) { --x: 0.1em; }
 /* The logo above the head as a solid piece (logoCharm.js), once it can be drawn; its canvas has room round it to swing in. */
 .home-logo__solid { position: absolute; left: -25%; top: calc(50% - 0.75 * 72px); width: 150%; aspect-ratio: 1; visibility: hidden; }
 .home-logo.is-solid .home-logo__solid { visibility: inherit; }
+/* A tap on it (its room round it, too): the page is asked whether it may know how the phone is held, and the head turns with that. */
+.home-logo__tap { position: absolute; inset: -14px; z-index: 1; padding: 0; border: 0; border-radius: 20px; background: none; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.home-logo__tap:focus-visible { outline: 2px solid var(--primary-main); outline-offset: 2px; }
+.home-logo__solid { transition: scale 0.3s cubic-bezier(0.3, 0.7, 0.2, 1); }
+.home-logo__tap:active ~ .home-logo__solid { scale: 0.92; transition-duration: 0.08s; }
 .home-logo.is-solid .home-logo__img { visibility: hidden; }
 
 /* On its side the hair reaches almost to the screen's top: no logo above it. (An iPhone's page is narrower than its screen then, 734px of 852
