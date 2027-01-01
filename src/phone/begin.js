@@ -23,7 +23,7 @@ export function begin(kit) {
   // The fonts too: the words behind the head are drawn from them once.
   const fonts = Promise.race([Promise.all(['400 40px Anton', '400 40px Antonio'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
   const loaded = Promise.all([scene.ready, fonts]);
-  loaded.catch(() => {}).then(() => fetchPictures());
+  loaded.catch(() => {}).then(() => scene.lineFree).then(() => fetchPictures()); // (on a slow line the loop first, or it runs dry)
   intro.run({ loaded, scene, open: () => { scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
 
   // The logo above the head goes as the first screen does.

@@ -155,7 +155,7 @@ try {
     const files = fine ? await solos(raw, opt('crf') || '26') : await films(raw, 'head', opt('crf') || '27', opt('crf264') || '26', 90);
     if (!fine) await webp('head-first', fs.readFileSync(path.join(tmp, 'first.png')), 72);
     for (const f of files) keep(f);
-    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, ...(tablet ? { bytes: fs.statSync(files[0]).size } : {}), frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
+    meta({ w: W, h: H, fps: FPS, seconds: SECONDS, bytes: fs.statSync(files[0]).size, frame: FRAME, near: NEAR, ...(tablet ? {} : { wide: WIDE }), eyes: eyes.map((e) => e.map((v) => +v.toFixed(4))), lids: LIDS, blink: BLINK.length });
   }
   if (wants('turn') && tablet) {
     const count = SECONDS * FPS, raw = path.join(tmp, 'turn.mkv'), turned = (s) => ({ ...s, orbit: -TURN.by });
@@ -188,6 +188,7 @@ try {
   }
   if (wants('rise')) {
     const { dark, red } = LIGHTS;
+    let size = 0; // (the upright one's: how quick the line is goes by it, scene.js)
     for (const [name, { frame, tail, pose }] of Object.entries(RISES)) {
       const raw = path.join(tmp, name + '.mkv'), lead = Math.round(RISE.lead * RISE.fps), count = Math.round((RISE.lead + RISE.lasts + tail) * RISE.fps) + 1;
       let png = null;
@@ -199,9 +200,11 @@ try {
         }
         pipe.end();
       });
-      for (const f of await films(raw, name, tablet ? '28' : '29', '27', 240)) keep(f);
+      const files = await films(raw, name, tablet ? '28' : '29', '27', 240);
+      files.forEach(keep);
+      size ||= fs.statSync(files[0]).size;
     }
-    meta({ rise: { from: RISE.from, lead: RISE.lead, lasts: RISE.lasts } });
+    meta({ rise: { from: RISE.from, lead: RISE.lead, lasts: RISE.lasts, bytes: size } });
   }
   if (wants('rooms')) {
     // Side by side: dark (three times as bright, to keep its few steps), red, light.

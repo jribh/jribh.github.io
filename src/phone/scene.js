@@ -45,8 +45,16 @@ const STILL_FOR = 0.8;  // s the page has rested before a blink is allowed
 const DAWN_EASE = 0.08, DAWN_BEHIND = 0.5;
 // So does everything else in the scene (section 2's sun and words, the glass, the framing), a little closer.
 const EASE = 0.06, BEHIND = 0.3;
-const RISE_WAIT = 1500; // ms the opening waits, once all else is there, for the film of the head coming up...
-const RISE_WAIT_DECODED = 3500; // ... and where it is decoded here, which takes more of the file at first (decoded.js)
+// ms the opening waits for the films, once the pictures are in: for all of the one of the head coming up, and for so much of the loop that
+// it goes on from there without a stop. A moment more of the loading screen is better than a head that comes up and freezes, or stands
+// still and then starts to move (the user's wish, 2027-01-01). Lines that need no wait get none; where the first film alone would take longer
+// (under about 1.2 Mbit/s), it gets RISE_WAIT only, then the head is level and still until the loop is there.
+const FILMS_WAIT = 5000, RISE_WAIT = 1500;
+const RUNWAY = 2;       // s from the opening until the loop is needed: the dark (intro.js) and the head coming up
+const LOOP_FIRST = 0.42, LOOP_STARTS = 1; // of the loop's bytes: what it takes to be going there (from the whole picture before it, and some ahead); s on top, to open it and get to its place
+const SHARED = 1.4;     // the line is about this much quicker than the pictures say, which come beside the scripts
+const SLOW_LINE = 8;    // Mbit/s: below, the loop is fetched as soon as the line is free, and has it to itself until it is in
+const ALONE_WITHIN = 12e3; // ms it may have the line for
 const LOOK_AFTER = 500, STOPPED = 2500, RISE_WITHIN = 6000; // ms: how often the films are looked after; no new picture for so long means one is stuck; the opening's film may take this long in all
 const LEISURE = 3;      // ms at a time, for work done while the logo draws itself
 const A_PICTURE = 7e4;  // bytes: one's size until its server has said
@@ -131,7 +139,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     gl.bindTexture(gl.TEXTURE_2D, tex.pebble);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     if (pictures.rooms) { upload(gl, tex.rooms, roomsNow()); upload(gl, tex.lids, pictures.lids); upload(gl, tex.unlit, pictures.unlit); showStill(); }
-    if (!video.paused) { dull(); playing = fresh = true; } // (after a lost context: the film never stopped, and without this the head stayed away)
+    if (open && !video.paused) { dull(); playing = fresh = true; } // (after a lost context: the film never stopped, and without this the head stayed away)
     words = talk = null;
   }
 
@@ -464,12 +472,14 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   let rise = null; // { v, fresh, running, over }
   let coming = null; // its film while it is on its way
   async function findRise() {
-    const v = coming = reel(), [film, film264] = kit.rise(S.upright);
+    const v = coming = reel(), [film, film264] = kit.rise(S.upright), from = performance.now();
     const go = (url) => { if (coming !== v) throw new Error('given up'); v.src = url; return prime(v); };
     document.body.append(v);
     try {
       if (hevc) await go(film).catch((e) => { if (e?.name === 'NotAllowedError') throw e; return go(film264); });
       else await go(film264);
+      await whole(v);
+      lineIs(META.rise.bytes, from);
       return v;
     } catch (e) {
       v.remove(); v.removeAttribute('src'); v.load(); // (or it goes on downloading)
@@ -479,6 +489,42 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       return prime(own).then(() => own, () => { own.remove(); return null; });
     }
   }
+  /** All of a short film is in, or so the browser says it can play it through (Safari may say no more than that). Started with its first
+   *  picture, as it was, it stuttered on a slow line, with the loop coming beside it. */
+  let wholeBy = Infinity;
+  async function whole(v) {
+    for (let enough = 0; coming === v;) {
+      const b = v.buffered, now = performance.now();
+      if (b.length && b.end(b.length - 1) >= v.duration - 0.1) return;
+      if (now > wholeBy && b.length && b.end(b.length - 1) > 0.6 * v.duration) return; // (the rest comes in the dark and as it plays)
+      if (v.readyState >= 4) { enough ||= now; if (now - enough > 400) return; } else enough = 0;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+  let line = Infinity; // Mbit/s, by the intro's film (Infinity: not known, or from the browser's own store)
+  const lineIs = (size, from) => { line = size * 8 / 1000 / Math.max(1, performance.now() - from); };
+  /** How much later than now the opening has to be (ms) for the loop, asked for just now, to be there when it is needed and not to run dry. */
+  function headStart() {
+    const all = META.bytes * 8 / 1e6 / line;
+    return 1000 * Math.max(0, LOOP_FIRST * all + LOOP_STARTS - RUNWAY, all - RUNWAY - META.seconds);
+  }
+  /** The loop waits at the place where it takes over; a tap may not have come yet, and then it does without. */
+  let placed = false;
+  function place() {
+    if (placed) return;
+    placed = true;
+    const wait = () => { video.currentTime = META.rise.from; prime(video).then(() => { if (wanted) play(); }, () => {}); };
+    if (video.readyState) wait(); else video.addEventListener('loadedmetadata', wait, { once: true });
+  }
+  /** Until the loop is in (or it has had the line long enough, or the visitor goes on down the page). */
+  const loopThrough = () => new Promise((done) => {
+    const from = performance.now(), look = setInterval(() => {
+      const b = video.buffered;
+      let has = 0;
+      for (let i = 0; i < b.length; i++) has += b.end(i) - b.start(i);
+      if (has > 0.95 * META.seconds || window.scrollY > 40 || performance.now() - from > ALONE_WITHIN) { clearInterval(look); done(); }
+    }, 250);
+  });
   /** Too late: it stops coming, so what is needed next has the line. */
   function giveUpRise() { const v = coming; coming = null; if (v?.src) { v.removeAttribute('src'); v.load(); } v?.remove(); }
   /** Whether its frame really reaches the picture: the middle of its depth, which is the face. */
@@ -496,10 +542,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function takeRise(v) {
     if (!reaches(v)) { v.remove(); showStill(); return; }
     rise = { v, fresh: false, running: false, over: false };
-    if (!moves()) return;
-    // (The loop waits at the place where it takes over; a tap may not have come yet, and then it does without.)
-    const wait = () => { video.currentTime = META.rise.from; prime(video).then(() => { if (wanted) play(); }, () => {}); };
-    if (video.readyState) wait(); else video.addEventListener('loadedmetadata', wait, { once: true });
+    if (moves()) place();
   }
   function startRise() {
     if (!rise || rise.running) return;
@@ -871,8 +914,9 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   measure(true);
   ask();
   // In the order they are needed, so that on a slow line nothing small waits behind something large: the pictures, then the film of
-  // the head coming up, last the loop (3 MB), which the still picture stands in for until it is there. All asked for at once, and
+  // the head coming up, last the loop (3 MB), which starts a little before the opening on a slow line. All asked for at once, and
   // the level head only once the film was late, the last 26 kB came behind the loop: half a minute of loading screen at 1 Mbit/s.
+  let alone = Promise.resolve(); // (the loop needs the line for itself until then)
   const ready = (async () => {
     const upright = S.upright, rooms = kit.rooms(true), roomsWide = kit.rooms(false);
     const names = { rooms, roomsWide: roomsWide !== rooms && roomsWide, lids: kit.lids, first: kit.first, wide: !moves() && kit.still, unlit: kit.down(upright), level: !reduced && kit.level(upright) };
@@ -887,17 +931,32 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     await Promise.all(files.map(async ([k, url], i) => { pictures[k] = await pictureTold(url, (so, all) => { bytes[i] = [so, all]; tell(); }); }));
     told('model', 1);
     const mbit = bytes.reduce((s, b) => s + b[0], 0) * 8 / 1000 / Math.max(1, performance.now() - from);
-    const found = reduced ? Promise.resolve(null) : findRise(), waited = new Promise((r) => setTimeout(() => (decodes ? setTimeout(r, RISE_WAIT_DECODED - RISE_WAIT) : r()), RISE_WAIT));
-    found.then(() => { told('hdri', 1); told('files', 1); });
+    const since = performance.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)), left = () => since + FILMS_WAIT - performance.now();
+    const waits = META.rise.bytes * 8 / 1000 / (SHARED * mbit) < FILMS_WAIT - 500 ? FILMS_WAIT : RISE_WAIT;
+    wholeBy = since + waits - 200;
+    const found = reduced ? Promise.resolve(null) : findRise();
+    found.then(() => { told('hdri', 1); });
+    // On a slow line the loop comes right behind it, not only once the logo is drawn, and the opening waits until it has enough of a start.
+    let loading = false;
+    const loop = () => { if (!loading) { loading = true; load(mbit); } };
+    const started = found.then(async (v) => {
+      if (v && coming === v && moves() && upright === S.upright && line < SLOW_LINE) {
+        loop(); place();
+        alone = loopThrough();
+        const from = performance.now(), ms = Math.min(headStart(), left());
+        for (let t = 0; t < ms; t = performance.now() - from) { told('files', t / ms); await sleep(Math.min(100, ms - t)); }
+      }
+      told('files', 1);
+    });
     await Promise.all([grain, drawn]);
     readRooms(roomsNow()).catch(() => {});
     build();
     // Without the film (it may not play, or is slow to come), the head is level from the start. It has as long as the loading screen
-    // is up anyway (until: the logo's drawing), and RISE_WAIT at least.
+    // is up anyway (until: the logo's drawing), and FILMS_WAIT at least.
     let late = false;
-    const v = await Promise.race([found, Promise.all([until, waited]).then(() => { late = true; return null; })]);
-    if (late) giveUpRise();
-    load(mbit);
+    const v = await Promise.race([found, Promise.all([until, sleep(since + waits - performance.now())]).then(() => { late = true; return null; })]);
+    if (late) giveUpRise(); else await started;
+    loop();
     if (kit.still && !pictures.wide) picture(kit.still).then((i) => { pictures.wide = i; }, () => {});
     if (v && upright === S.upright) takeRise(v); else v?.remove();
     if (!rise && !reduced) { pictures.unlit = upright === S.upright ? pictures.level : await picture(kit.level(S.upright)); upload(gl, tex.unlit, pictures.unlit); }
@@ -906,6 +965,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
   return {
     ready, state,
+    /** Once the pictures further down may have the line (after `ready`). */
+    get lineFree() { return alone; },
     /** Starts drawing (the first frame at once, under the loading screen). */
     start() { open = true; draw(performance.now()); },
     play, kick,
