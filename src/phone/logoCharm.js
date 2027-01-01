@@ -1,6 +1,6 @@
 // Phones: the logo above the head, as a small solid piece hanging there. Once the head has come up it swings as if it had been flicked,
 // then drifts, slowly and never twice the same, and its colours go round with it: to catch the eye and look like a thing to touch.
-// A tap sets it swinging, and the head looks up at it; on an iPhone it also asks whether the page may know how the phone is held (tilt.js).
+// A tap sends it round once, and the head looks up at it; on an iPhone it also asks whether the page may know how the phone is held (tilt.js).
 // With that, logo and head both keep facing the visitor as they tilt the phone; another tap there ends it.
 //
 // It is drawn in a canvas of its own (the page's <img> stays under it, for where this can't be drawn), as a solid: the outlines are
@@ -20,6 +20,7 @@ const FIELD = 512, REACH = 8;  // the field's size; how far from an edge it know
 
 // The movement (degrees, seconds).
 const SWING = { by: [-24, 7, -2.6], beat: 0.64, dies: 0.85, lasts: 2.8 }; // turned about the upright axis, nodding, tilted; a swing there and back
+const ROUND = { spring: 9.5, damp: 0.72, lasts: 2 };                     // a tap: once round, quickly, a little past it and back (1/s, 1: not past it)
 const DRIFT = { by: [7, 4, 0.8], takes: [7, 11, 13] };                    // ... and how long each of the three takes
 const AGAIN = { after: 8, times: 2, much: 0.5 };                          // reminders: smaller swings, while nobody has scrolled
 const TINT = { takes: 17, by: 0.16 };                                     // the colours wander by themselves too, so they never come twice alike
@@ -80,8 +81,12 @@ vec3 film(float x) {
 vec4 look(vec2 s) {
   vec3 from = vec3(0.0, 0.0, FAR), v = normalize(vec3(s, 0.0) - from);
   vec3 a = vec3(dot(from, uX), dot(from, uY), dot(from, uZ)), d = vec3(dot(v, uX), dot(v, uY), dot(v, uZ));
-  float t = (HALF - a.z) / d.z, end = (-HALF - a.z) / d.z, near = 1.0;
-  for (int i = 0; i < 40; i++) {
+  // (From where the ray enters the box it is in to where it leaves: also edge on, and from behind, as it goes round.)
+  vec3 each = 1.0 / mix(d, vec3(1e-5), lessThan(abs(d), vec3(1e-5))), one = (-vec3(1.12, 1.12, HALF) - a) * each, two = (vec3(1.12, 1.12, HALF) - a) * each;
+  vec3 in3 = min(one, two), out3 = max(one, two);
+  float t = max(in3.x, max(in3.y, in3.z)), end = min(out3.x, min(out3.y, out3.z)), near = 1.0;
+  if (t > end) return vec4(0.0);
+  for (int i = 0; i < 48; i++) {
     vec3 p = a + d * t;
     vec4 f = field(p.xy);
     float e = solid(away(f), p.z);
@@ -89,13 +94,13 @@ vec4 look(vec2 s) {
     if (e < 0.0015) {
       float red = f.a;
       vec2 out2 = normalize(f.gb * 2.0 - 1.0), w = max(vec2(away(f), abs(p.z) - HALF) + ROUND, 0.0) + vec2(0.0, 1e-5);
-      vec3 own = normalize(vec3(out2 * w.x, w.y) + vec3(${DOME.toFixed(2)} * p.xy, 0.0) * w.y);
+      vec3 own = normalize(vec3(out2 * w.x, p.z < 0.0 ? -w.y : w.y) + vec3(${DOME.toFixed(2)} * p.xy, 0.0) * w.y);
       own -= d * max(dot(own, d) + 0.04, 0.0); // (an edge that just turns away from us is seen side on, not from behind: it showed as dots)
       vec3 n = hung(normalize(own));
       float facing = clamp(-dot(n, v), 0.0, 1.0);
       // Into it, to the back: how near its walls the light passes on the way, and how near the back's own outline it comes out.
       vec3 in_ = refract(d, own, 0.72), q = p;
-      float walls = 0.0, back = 0.0, go = 2.0 * HALF / (4.0 * max(-in_.z, 0.35));
+      float walls = 0.0, back = 0.0, go = 2.0 * HALF / (4.0 * max(abs(in_.z), 0.35));
       for (int k = 0; k < 4; k++) {
         q += in_ * go;
         back = exp(-abs(away(field(q.xy))) * 24.0);
@@ -163,6 +168,11 @@ export function outlines(symbol) {
 
 const DEG = Math.PI / 180;
 const soft = (v, most) => most * Math.tanh(v / most);
+/** How far round a tap has sent it, so long after (degrees). */
+function round(since) {
+  const { spring: w, damp: z } = ROUND, d = w * Math.sqrt(1 - z * z);
+  return since >= ROUND.lasts ? 360 : 360 * (1 - Math.exp(-z * w * since) * (Math.cos(d * since) + z * w / d * Math.sin(d * since)));
+}
 /** How the logo hangs (degrees: turned, nodding, tilted), so long after it was let go (t), with its swings ([when, how much]) and so much of the drift. */
 function hang(t, swings, drift = 1) {
   const out = [0, 0, 0];
@@ -200,8 +210,9 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   let drift = 1;
   const at = [0, 0], speed = [0, 0]; // (its share of the phone's tilt)
   const swing = (much) => { swings = [...swings.filter(([from]) => t - from < SWING.lasts), [t, much]]; };
+  let rounds = []; // (when it was tapped; several taps add up)
   const since = () => t - swings[swings.length - 1][0];
-  function pose() { const [a, b, c] = hang(t, swings, drift); return [a + at[0], b + at[1], c]; }
+  function pose() { const [a, b, c] = hang(t, swings, drift); return [a + at[0] + rounds.reduce((sum, from) => sum + round(t - from), 0), b + at[1], c]; }
   /** It swings to where the visitor is, a little past it and back. Returns whether it is on its way. */
   function leanTo(dt) {
     const to = tilt.lean ? [soft(tilt.lean[0], LEAN.most[0]), soft(-tilt.lean[1], LEAN.most[1])] : [0, 0];
@@ -267,7 +278,8 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
     t += dt;
     before = now;
     if (left > 0 && !scrolled && since() > AGAIN.after) { left--; swing(AGAIN.much); }
-    quick = leanTo(dt);
+    rounds = rounds.filter((from) => t - from < ROUND.lasts);
+    quick = leanTo(dt) || rounds.length > 0;
     draw(...pose());
   }
 
@@ -285,7 +297,8 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
   let asking = false;
   async function onTap() {
     left = 0; // (found: no more reminders)
-    swing(0.8);
+    rounds.push(t);
+    kick();
     if (tilt.asks && tilt.on) { tilt.stop(); button.setAttribute('aria-pressed', 'false'); return; }
     tilt.glance();
     if (!tilt.asks || asking) return;
@@ -294,7 +307,7 @@ export function createLogoCharm({ holder, reduced, drawn, tilt, busy }) {
     const may = await tilt.ask();
     asking = false;
     button.setAttribute('aria-pressed', `${may}`);
-    if (may) { swing(0.5); kick(); }
+    if (may) { rounds.push(t); kick(); } // (again, as the question covered the first)
   }
 
   window.addEventListener('scroll', () => {

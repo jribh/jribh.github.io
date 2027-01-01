@@ -28,19 +28,33 @@ const float SOLO = 2.0 / 3.0;
 vec2 placeAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return vec2(h.x, 1.0 - h.y); }
 #ifdef LOOKS
 // The head looks a few degrees aside (tilt.js): the picture moves along its relief (RELIEF), as a turn would move it, the shoulders staying
-// where they are. Looked up backwards: the place that comes to lie here, in three steps.
+// where they are. Looked up backwards: the place that comes to lie here.
 uniform sampler2D uRelief;
 uniform vec2 uLook;    // to the right, up (radians)
 uniform vec4 uNeck;    // what it turns about (a share of the frame), the frame's size (units)
+vec2 look_, from_;
+vec2 movedTo(float z) { return uNeck.xy + vec2(1.0, -1.0) * (from_ - z * sin(look_)) / cos(look_) / uNeck.zw; }
+float reliefAt(vec2 t) { vec2 r = textureLod(uRelief, clamp(t, 0.0, 1.0), 0.0).rg; return (r.r + 0.011) / (r.g + 0.02) * 40.0 - 20.0; }
 vec2 tileAt(vec2 uv) {
   vec2 t = placeAt(uv);
   if (uLook != vec2(0.0)) {
-    vec2 look = uLook * (1.0 - smoothstep(0.66, 0.82, t.y)), s = sin(look), c = cos(look), from = vec2(1.0, -1.0) * (t - uNeck.xy) * uNeck.zw, p = from;
-    for (int i = 0; i < 3; i++) {
-      vec2 r = texture(uRelief, clamp(uNeck.xy + vec2(1.0, -1.0) * p / uNeck.zw, 0.0, 1.0)).rg;
-      p = (from - ((r.r + 0.011) / (r.g + 0.02) * 40.0 - 20.0) * s) / c;
+    look_ = uLook * (1.0 - smoothstep(0.64, 0.82, t.y));
+    from_ = vec2(1.0, -1.0) * (t - uNeck.xy) * uNeck.zw;
+    // (The nearest first: the jaw passes in front of the neck. Simply stepping toward it left its edge ragged.)
+    float z = 17.0, off = reliefAt(movedTo(z)) - z;
+    for (int i = 0; i < 6; i++) {
+      float next = z - 5.0, more = reliefAt(movedTo(next)) - next;
+      if (more >= 0.0) {
+        for (int k = 0; k < 3; k++) { // (closer in between the two)
+          float here = mix(z, next, clamp(off / (off - more), 0.1, 0.9)), h = reliefAt(movedTo(here)) - here;
+          if (h < 0.0) { z = here; off = h; } else { next = here; more = h; }
+        }
+        z = mix(z, next, clamp(off / (off - more), 0.0, 1.0));
+        break;
+      }
+      z = next; off = more;
     }
-    t = uNeck.xy + vec2(1.0, -1.0) * p / uNeck.zw;
+    t = movedTo(z);
   }
   return clamp(t, uTexel, 1.0 - uTexel);
 }
@@ -206,7 +220,7 @@ void main() {
     }
   } else {
     float all = 0.0;
-    for (int i = -7; i <= 7; i++) { float w = exp(-float(i * i) / 18.0); sum += w * texture(uSource, at + float(i) * uStep).rg; all += w; }
+    for (int i = -7; i <= 7; i++) { float w = exp(-float(i * i) / 9.0); sum += w * texture(uSource, at + float(i) * uStep).rg; all += w; }
     sum /= all;
   }
   fragColor = vec4(sum, 0.0, 1.0);

@@ -4,9 +4,9 @@
 // How the phone happens to be held counts as straight, and that follows along slowly, so it works lying in bed too. The angles are worked out as
 // turns (quaternions): the three the browser gives jump about when a phone is held upright.
 const DEG = Math.PI / 180;
-const STRAIGHT = { takes: 7, most: 26 };   // s until the way it is held counts as straight; degrees from there at most (then it comes along at once)
-const HEAD = { share: 0.6, most: 9 };     // the head's turn: of the phone's, and degrees at most (more, and the film, which has one view of him, stretches)
-const GLANCE = { up: 5, aside: 0, from: 0.05, to: 0.8 }; // up at the logo, when it is tapped (degrees, seconds)
+const STRAIGHT = { takes: 9, most: 28 };   // s until the way it is held counts as straight; degrees from there at most (then it comes along at once)
+const HEAD = { share: 1.1, most: 14 };    // the head's turn: of the phone's, and degrees at most (more, and the film, which has one view of him, stretches)
+const GLANCE = { up: 7, aside: 0, from: 0.05, to: 0.8 }; // up at the logo, when it is tapped (degrees, seconds)
 const FOLLOWS = 7;                         // how quickly he follows (1/s)
 const MOVES = 1.5 * DEG;                   // turning faster than this (a second), he needs every frame
 
