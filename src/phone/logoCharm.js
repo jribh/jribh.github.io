@@ -20,7 +20,7 @@ const FIELD = 512, REACH = 8;  // the field's size; how far from an edge it know
 
 // The movement (degrees, seconds).
 const SWING = { by: [-24, 7, -2.6], beat: 0.64, dies: 0.85, lasts: 2.8 }; // turned about the upright axis, nodding, tilted; a swing there and back
-const ROUND = { spring: 9.5, damp: 0.72, lasts: 2 };                     // a tap: once round, quickly, a little past it and back (1/s, 1: not past it)
+const ROUND = { spring: 6.2, damp: 0.74, lasts: 2.5 };                   // a tap: once round, quickly, a little past it and back (1/s, 1: not past it)
 const DRIFT = { by: [7, 4, 0.8], takes: [7, 11, 13] };                    // ... and how long each of the three takes
 const AGAIN = { after: 8, times: 2, much: 0.5 };                          // reminders: smaller swings, while nobody has scrolled
 const TINT = { takes: 17, by: 0.16 };                                     // the colours wander by themselves too, so they never come twice alike
