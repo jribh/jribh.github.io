@@ -77,14 +77,14 @@ html.is-film .uncover, html.is-film .uncover > * { will-change: transform; }
 html.is-film .work-card-link,
 html.is-film .big-cat-reveal-wrapper { overflow: hidden; }
 
-/* Pictures at a phone's size (tools/phone/pictures.mjs). They wait for the head (html.head-first). */
+/* Pictures at a phone's size (tools/phone/pictures.mjs). They wait for the head (html.pictures-later). */
 @media (width <= 768px) {
     html.is-phone .work-card-axis .work-card-mobile-banner { background-image: url('../assets/phone/axis-mobile-image.webp'); background-size: 110%; background-repeat: no-repeat; background-position: center; }
     html.is-phone .work-card-enterprise .work-card-mobile-banner { background-image: url('../assets/phone/enterprise-mobile-image.webp'); background-size: 101%; background-repeat: no-repeat; background-position: center; }
     html.is-phone #work-card-song-lyrics .work-card-mobile-banner { background-image: url('../assets/phone/song-lyrics-image.webp'); }
     html.is-phone #work-card-remote-touch .work-card-mobile-banner { background-image: url('../assets/phone/remote-touch-image.webp'); }
 }
-html.is-phone.head-first .work-card-mobile-banner { background-image: none !important; }
+html.is-phone.pictures-later .work-card-mobile-banner { background-image: none !important; }
 
 /* ---------- Contact ----------
    LET'S TALK runs from margin to margin, as BEYOND PRETTY does, and the head stands in front of its feet (the scene draws the

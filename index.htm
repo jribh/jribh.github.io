@@ -49,7 +49,7 @@
                 setTimeout(function () { root.classList.remove('is-held'); }, 30000);
                 ['mousemove', 'mouseover', 'mouseout'].forEach(function (type) { addEventListener(type, at, { capture: true, passive: true }); });
             }
-            root.classList.add('head-first'); // the page's large pictures wait for the head (main.js, fetchPictures; phone/index.js)
+            root.classList.add('head-first', 'pictures-later'); // two of the fonts and the page's large pictures wait for the head (fetchPictures.js)
             // iPhones from iOS 26 on show the page behind Safari's bars: how far a box that fills the screen runs on (src/underBars.js).
             if (touch && small && CSS.supports('-webkit-touch-callout', 'none') && CSS.supports('animation-timeline', 'scroll()')) {
                 root.classList.add('under-bars');

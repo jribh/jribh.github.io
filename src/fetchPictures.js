@@ -4,13 +4,29 @@ let tell;
 /** Resolves when the page's pictures may be fetched (what is only made then waits for it: workCardArt.js). */
 export const picturesWanted = new Promise((r) => { tell = r; });
 
+let set = false;
+/**
+ * The page as it will be: its last two fonts, where things happen on it measured again after them, and what is only made then. All of it
+ * moves the page about, so it is done as the page opens, also where the pictures have to wait (phones on a slow line: scene.js lineFree).
+ * Done with them, it came in the middle of a first scroll.
+ */
+export function setPage() {
+  if (set) return;
+  set = true;
+  document.documentElement.classList.remove('head-first'); // (styles.css)
+  tell();
+  // Text set in those fonts takes another size as they come.
+  if (document.fonts) requestAnimationFrame(() => document.fonts.ready.then(() => ScrollTrigger.refresh()));
+}
+
 /**
  * All the scene needs is in: the pictures further down the page may have the line now, all of them, so that none is still on its
  * way when it scrolls in. Asked for together with the head (5 MB to its 1.4), they held the opening up by seconds.
  * between: what has the line after the cards and before the cats (light mode's head: main.js); it says when it is through.
  */
 export function fetchPictures(between = async () => {}) {
-  document.documentElement.classList.remove('head-first'); // (the cards' backgrounds, and two of the fonts: styles.css)
+  setPage();
+  document.documentElement.classList.remove('pictures-later'); // (the cards' backgrounds: styles.css)
   // The cards' before the cats', which come after them, and those two at a time: all at once, on a slow line the cards stood empty while
   // two megabytes of cats came in, and so did a project that was opened. (While one opens, no more are asked for.)
   const all = [...document.querySelectorAll('#content img[loading="lazy"]')], cats = all.filter((img) => img.matches('.big-cat-image'));
@@ -32,7 +48,4 @@ export function fetchPictures(between = async () => {}) {
     await Promise.race([between(), wait(20000)]);
     next(); next();
   });
-  tell();
-  // Text set in those fonts takes another size as they come, so where things happen on the page is measured again.
-  if (document.fonts) requestAnimationFrame(() => document.fonts.ready.then(() => ScrollTrigger.refresh()));
 }

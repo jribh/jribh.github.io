@@ -982,8 +982,8 @@ body.is-scrolling::-webkit-scrollbar-thumb:hover {
     border-radius: calc(2.6 * var(--vw)) calc(2.6 * var(--vw)) calc(2 * var(--vw)) calc(2.6 * var(--vw));
 }
 
-/* While the head is on its way it has the line to itself: these are 1.7 MB (fetchPictures in main.js). */
-html.head-first .work-card-background, html.head-first .work-card::before, html.head-first .work-card-mobile-banner::after { background-image: none !important; }
+/* While the head is on its way it has the line to itself: these are 1.7 MB (fetchPictures.js). */
+html.pictures-later .work-card-background, html.pictures-later .work-card::before, html.pictures-later .work-card-mobile-banner::after { background-image: none !important; }
 /* (Until a photo card's picture is in, its own colour: a black card with a title on it looked broken.) */
 #work-card-tata-neu { --stand-in: #8f72dd; }
 #work-card-song-lyrics { --stand-in: #3d1552; }
