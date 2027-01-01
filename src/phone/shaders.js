@@ -32,11 +32,12 @@ vec2 placeAt(vec2 uv) { vec2 h = uv * uView.xz + uView.yw; return vec2(h.x, 1.0 
 uniform sampler2D uRelief;
 uniform vec2 uLook;    // to the right, up (radians)
 uniform vec4 uNeck;    // what it turns about (a share of the frame), the frame's size (units)
-vec2 look_, from_;
+vec2 look_, from_, plain;
 vec2 movedTo(float z) { return uNeck.xy + vec2(1.0, -1.0) * (from_ - z * sin(look_)) / cos(look_) / uNeck.zw; }
 float reliefAt(vec2 t) { vec2 r = textureLod(uRelief, clamp(t, 0.0, 1.0), 0.0).rg; return (r.r + 0.011) / (r.g + 0.02) * 40.0 - 20.0; }
 vec2 tileAt(vec2 uv) {
   vec2 t = placeAt(uv);
+  plain = clamp(t, uTexel, 1.0 - uTexel); // (where the real head has it: it turns by itself)
   if (uLook != vec2(0.0)) {
     look_ = uLook * (1.0 - smoothstep(0.64, 0.82, t.y));
     from_ = vec2(1.0, -1.0) * (t - uNeck.xy) * uNeck.zw;
@@ -149,7 +150,17 @@ vec3 lidded(vec3 c, vec2 t, float light) {
   q = clamp(q, m, 1.0 - m);
   return mix(c, texture(uLidsMap, vec2((min(light, uLidCols - 1.0) + q.x) / uLidCols, (uLid + q.y) / uLidRows)).rgb, a);
 }
+#ifdef LOOKS
+// The real head in the film's place (liveHead.js): how much of it, its picture and its depth.
+uniform float uLive;
+uniform sampler2D uLivePicture, uLiveDepth;
+vec3 look(vec2 t, float light) {
+  vec3 film = uLive < 0.999 || light > 0.5 ? lidded(headIn(t, light), t, light) : vec3(0.0);
+  return uLive > 0.001 && light < 0.5 ? mix(film, texture(uLivePicture, vec2(plain.x, 1.0 - plain.y)).rgb, uLive) : film;
+}
+#else
 vec3 look(vec2 t, float light) { return lidded(headIn(t, light), t, light); }
+#endif
 #ifdef TURNS
 ${TURNING}vec3 darkHead(vec2 t) { return uTurn < 0.0 ? look(t, 0.0) : lidded(tile(t0, 0.0, 0.0), t0, 0.0); }
 vec3 dayHead(vec2 t) { return uTurn < 0.0 ? look(t, 2.0) : lidded(turnedDay(), first < 0.5 ? t0 : tB, 2.0); }
@@ -164,6 +175,9 @@ void main() {
   if (uTurn >= 0.0) { turnTo(t); depth = turnedDepth(); } else
 #endif
   depth = depthIn(t);
+#ifdef LOOKS
+  if (uLive > 0.001) depth = mix(depth, texture(uLiveDepth, vec2(plain.x, 1.0 - plain.y)).r, uLive);
+#endif
   // Where the screen shows more than the frame's width (short phones), the hair that leaves the frame thins out at its
   // sides rather than run on; the shoulders do run on.
   float side = (vUv.x * uView.x + uView.y - 0.5) * 2.0;

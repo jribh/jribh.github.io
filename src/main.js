@@ -24,7 +24,7 @@ import { createSceneTheme } from './sceneTheme.js';
 import { DAWN, dawnFront, dawnCover } from './dawn.js';
 import { IRID, iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_ROOM_GLSL, IRID_BLOOM, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
 import { BRUSH, brushLevel } from './brushedMetal.js';
-import { headLook, blackMaterial, createHeadLights, dressHead, placeEyes, _eyeGlow, SWEATER_BODY_LEVEL, SWEATER_BODY_LEVEL_WASH, GRADE, BLOOM as HEAD_BLOOM } from './headModel.js';
+import { headLook, blackMaterial, createHeadLights, dressHead, placeEyes, _eyeGlow, SWEATER_BODY_LEVEL, SWEATER_BODY_LEVEL_WASH, SHOULDER_BREATH, CHIN_BREATH_RAD, GRADE, BLOOM as HEAD_BLOOM } from './headModel.js';
 import { createHeadExpressions } from './headExpressions.js';
 import { createHeadGroove } from './headGroove.js';
 import { createEyeLook } from './eyeLook.js';
@@ -1106,8 +1106,7 @@ const WAKE_PX        = 6;    // a resting cursor must move this far to count: a 
 
 // Breathing
 // (its shape and timing: idleLife.js)
-const CHIN_BREATH_RAD    = THREE.MathUtils.degToRad(1.5); // the head's rise through a usual breath
-const SHOULDER_BREATH    = 0.44;  // the shoulders' (the bones' units)
+// (how far: headModel.js)
 const SHOULDER_TILT      = 0.05;  // the shoulders against a degree of the head's tilt, as the weight shifts
 // The whole model follows the head's look a little (cursor, scroll and its own idle turns together), as a body does when we
 // look somewhere: it turns toward it and drifts the same way, trailing the head. Subtle; reduced motion turns it off.

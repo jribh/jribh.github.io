@@ -5,6 +5,8 @@ import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_
 import { filletOf, takeFillet, filletLighting, FILLET_VERTEX_PARS, FILLET_VERTEX_MAIN } from './edgeFillet.js';
 import { BRUSH, BRUSH_VERTEX_PARS, BRUSH_VERTEX_MAIN, brushLighting, brushUniforms } from './brushedMetal.js';
 
+export const CHIN_BREATH_RAD = THREE.MathUtils.degToRad(1.5); // the head's rise through a usual breath
+export const SHOULDER_BREATH = 0.44;                          // the shoulders' (the bones' units)
 /** What grades the picture of it (postprocessing's effects). */
 export const GRADE = { hue: 0.09, saturation: -0.25, brightness: -0.07, contrast: 0.07 }; // (warmer, calmer, a subtle punch)
 export const BLOOM = { intensity: 2.2, radius: 0.8, luminanceThreshold: 0.02, luminanceSmoothing: 0.03 }; // (the eyes': wide, and early)

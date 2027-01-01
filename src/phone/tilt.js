@@ -9,9 +9,10 @@ const DEG = Math.PI / 180;
 // How long until the way it is held counts as straight (s): at first at once (the tap itself tips the phone), then while it is held still, and
 // while it turns (slower than so many degrees a second is still); degrees from there at most (then it comes along at once).
 const STRAIGHT = { first: 0.2, for: 1.2, still: 3, moving: 9, slow: 3, most: 28 };
-const HEAD = { share: 2, most: 14 };       // the head's turn: of the phone's, while that is small, and degrees at most (more, and the film, which has one view of him, stretches)
+const FILM = { share: 0.8, most: 4 };      // the same for the film: further, and one sees that it is a picture being bent
+const HEAD = { share: 2, most: 20 };       // the real head's turn: of the phone's, while that is small, and degrees at most
 // In the film he looks aside for a third of the time, always to the left: it read as how he rests. So much of that is taken back out: with the tilt, and without.
-const STEADY = { on: 1, off: 0.7 }, FURTHEST = 16; // (degrees the film is moved at most)
+const STEADY = { on: 1, off: 0.7 }, FURTHEST = 25; // (degrees the film is moved at most)
 const GLANCE = { up: 7, aside: 0, from: 0.05, to: 0.8 }; // up at the logo, when it is tapped (degrees, seconds)
 const FOLLOWS = 7;                         // how quickly he follows (1/s)
 const MOVES = 1.5 * DEG;                   // turning faster than this (a second), he needs every frame
@@ -67,11 +68,12 @@ export function createTilt() {
     /** He looks up at the logo for a moment. */
     glance() { glanced = clock; },
     /** The head's look, a step on: how far the film's picture of him turns ([to the right, up] in radians), and whether it is moving. film: how far
-     *  into the loop that is (s). */
-    step(dt, film) {
+     *  into the loop that is (s). real: it is the real head that turns (live.js). lead: how far he still has to go (degrees). */
+    step(dt, film, real = false) {
+      const { share, most } = real ? HEAD : FILM;
       clock += dt;
-      const up = clock - glanced, looks = up > GLANCE.from && up < GLANCE.to, to = (lean || [0, 0]).map((v) => soft(v * HEAD.share, HEAD.most));
-      if (looks) { to[0] = GLANCE.aside; to[1] = GLANCE.up; }
+      const up = clock - glanced, looks = up > GLANCE.from && up < GLANCE.to, to = (lean || [0, 0]).map((v) => soft(v * share, most));
+      if (looks) { to[0] = GLANCE.aside; to[1] = Math.min(GLANCE.up, 1.5 * most); }
       for (const i of [0, 1]) { // (critically damped: main.js stepLook)
         const off = at[i] - to[i] * DEG, e = Math.exp(-FOLLOWS * dt), v = speed[i] + FOLLOWS * off;
         at[i] = to[i] * DEG + (off + v * dt) * e;
@@ -80,8 +82,8 @@ export function createTilt() {
       }
       // (Not through the spring: it has to go with the film to the frame.)
       steady += ((lean ? STEADY.on : STEADY.off) - steady) * (1 - Math.exp(-2 * dt));
-      const back = steady * aside(Math.max(0, film)), most = FURTHEST * DEG, within = (v) => Math.max(-most, Math.min(most, v));
-      return { at: [within(at[0] - back * ASIDE.right * DEG), within(at[1] - back * ASIDE.up * DEG)], moving: up < GLANCE.to || Math.hypot(...speed) > MOVES };
+      const back = steady * aside(Math.max(0, film)), end = FURTHEST * DEG, within = (v) => Math.max(-end, Math.min(end, v));
+      return { lead: to.map((v, i) => v - at[i] / DEG), at: [within(at[0] - back * ASIDE.right * DEG), within(at[1] - back * ASIDE.up * DEG)], moving: up < GLANCE.to || Math.hypot(...speed) > MOVES };
     },
   };
 }
