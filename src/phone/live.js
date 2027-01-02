@@ -2,7 +2,7 @@
 // library, only where it is wanted; until then, while the page scrolls, and in every other light the film shows, as it always did.
 //
 // For now only at an address with ?head=live (or live1.25: its picture's size, in the film's), with a readout, to be tried on phones first. ?head=live&stay keeps it while the page scrolls too.
-import { aside } from './loop.mjs';
+import { LOOP, aside } from './loop.mjs';
 
 const ask = new URLSearchParams(window.location.search), given = /^live([\d.]*)$/.exec(ask.get('head') || '');
 export const LIVE_ASKED = !!given;
@@ -31,22 +31,23 @@ export function createLive() {
     lost() { head = null; ready = false; share = 0; },
     /**
      * A step on. may: the light and the page allow it; still: ms the page has rested; film: the film's time (s); at: how far he looks further than
-     * in the film (degrees), lead: how far he still has to go there. Returns what of it to show: { share, picture, depth }.
+     * in the film (degrees), lead: how far he still has to go there, steady: how much of the
+     * film's look aside is taken out of that again. Returns what of it to show: { share, picture, depth }.
      */
-    step(dt, { may, still, film, at, lead, blink }) {
+    step(dt, { may, still, film, at, lead, steady, blink }) {
       if (!head) return { share: 0 };
       const wants = may && (STAYS || still > RESTS);
       if (wants) {
         over = 0;
         // (It begins where the film looks straight at us, and he with it.)
-        if (share > 0 || (aside(film) < 0.01 && Math.hypot(...at) < 4)) share = Math.min(1, share + dt / COMES);
+        if (share > 0 || (aside(film) < 0.01 && Math.abs(LOOP(film).gaze[0]) < 0.02 && Math.hypot(...at) < 4)) share = Math.min(1, share + dt / COMES);
       } else if (share > 0) {
         over += dt;
         if (!may || over > TURNS_BACK || Math.hypot(...at) < 0.7) share = Math.max(0, share - dt / GOES);
       }
       if (share <= 0) { over = 0; return { share: 0 }; }
       const from = performance.now();
-      drawn = head.draw(film, at, lead, dt, blink);
+      drawn = head.draw(film, at, lead, dt, blink, steady);
       took += (performance.now() - from - took) * 0.1;
       return { share, ...drawn };
     },

@@ -792,10 +792,10 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   /** Where the head looks, and its relief for it, made from the film's frame (flatFor: there is a new one). */
   let lid = -1, blank = null;
   function lookStep(dt, now, dark) {
-    const up = moves() && state.lit >= 1 && !rise, { at, lead, moving } = looks.step(dt, seen, live?.whole);
+    const up = moves() && state.lit >= 1 && !rise, { at, lead, steady, moving } = looks.step(dt, seen, live?.whole, !!live);
     // (While both show, its very frame; the real head alone also goes between two of them.)
     const film = live?.share >= 1 ? seen + Math.min(0.033, Math.max(0, (now - lastFrame) / 1000)) : shownAt;
-    const real = live?.step(dt, { may: dark && up && playing && page < S.stuckTo, still: now - movedAt, film, at: at.map((v) => v * 180 / Math.PI), lead, blink: lid }) || { share: 0 };
+    const real = live?.step(dt, { may: dark && up && playing && page < S.stuckTo, still: now - movedAt, film, at: at.map((v) => v * 180 / Math.PI), lead, steady, blink: lid }) || { share: 0 };
     if (real.share > 0 && real.share < 1) settling = true;
     if (!blank) { blank = texture(gl); upload(gl, blank, new ImageData(1, 1)); }
     const on = real.share < 1 && moves() && state.lit >= 1 && (!rise || rise.over) && (at[0] || at[1]);

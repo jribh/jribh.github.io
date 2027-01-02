@@ -15,7 +15,7 @@ import { createHeadLights, dressHead, placeEyes, GRADE, BLOOM, SHOULDER_BREATH, 
 import { BRUSH } from '../brushedMetal.js';
 import { createHeadExpressions } from '../headExpressions.js';
 import { createEyeLook } from '../eyeLook.js';
-import { LOOP } from './loop.mjs';
+import { LOOP, aside, ASIDE } from './loop.mjs';
 import headUrl from '../assets/head_packed.glb';
 import maskUrl from '../assets/Head_Shadowmask.png';
 import roomUrl from '../assets/hdri_bg.hdr';
@@ -140,7 +140,7 @@ export async function createLiveHead({ gl, meta, scale = 1 }) {
 
   let shut = false;
   /** The film's moment t (s), and how much further he looks: [to the right, up] (degrees), lead: how far his head still has to go there. */
-  function pose(t, look, lead, dt, blink) {
+  function pose(t, look, lead, dt, blink, steady = 0) {
     const s = LOOP(t);
     mixer.setTime(s.wind);
     if (blink >= 0 || shut) {
@@ -148,7 +148,9 @@ export async function createLiveHead({ gl, meta, scale = 1 }) {
       shut = blink >= 0;
       if (shut) { face.closeEyes(BLINK[blink]); for (let i = 0; i < 20; i++) face.update(0.05, {}); }
     }
-    eyes.update(dt, { aim: { x: s.gaze[0] + look[0] / 25, y: s.gaze[1] - look[1] / 25 }, lead: { x: lead[0] / 25, y: -lead[1] / 25 } }, 0);
+    // (look has the head's own look aside taken out of it: the eyes leave theirs out, and go by what is left.)
+    const own = 1 - steady, back = steady * aside(t), to = [look[0] + back * ASIDE.right, look[1] + back * ASIDE.up];
+    eyes.update(dt, { aim: { x: own * s.gaze[0] + to[0] / 25, y: own * s.gaze[1] - to[1] / 25 }, lead: { x: lead[0] / 25, y: -lead[1] / 25 } }, 0);
     const right = (s.right + look[0]) * DEG, up = (s.up + look[1]) * DEG;
     bones.Chin.rotation.set(Math.PI / 2 - up - CHIN_BREATH_RAD * s.breath, -right / 2.5, -right);
     for (const { bone, y } of shoulders) bone.position.y = y + SHOULDER_BREATH * s.breath;
@@ -176,8 +178,8 @@ export async function createLiveHead({ gl, meta, scale = 1 }) {
 
   return {
     /** One frame: its picture and its depth, as textures for scene.js. */
-    draw(t, look, lead, dt, blink) {
-      drawing(() => { pose(t, look, lead, dt, blink); render(); });
+    draw(t, look, lead, dt, blink, steady) {
+      drawing(() => { pose(t, look, lead, dt, blink, steady); render(); });
       return { picture: glOf(picture), depth: glOf(far) };
     },
     /** One frame's picture or depth, read back (tests). */
