@@ -901,11 +901,12 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
 
   // ---- when
-  let raf = 0, open = false, away = false, thinner = false, slow = 0, count = 0, before = 0, kept = false;
+  let raf = 0, open = false, away = false, thinner = false, slow = 0, count = 0, before = 0, kept = false, idle = false;
   function kick() { if (!raf && open && !away && !document.hidden) raf = requestAnimationFrame(tick); }
   function tick(now) {
     raf = 0;
     if (away || document.hidden) return; // (a project opened since it was asked for)
+    if (idle && now - before < 12) { kick(); return; } // (on a screen of 120 frames a second every other one is enough for him)
     setWords();
     // (Before the picture is drawn, as a new size empties the canvas; and not in the middle of a scroll.)
     if (thinner && now - movedAt > RESIZE_AFTER) { thinner = false; density++; resize(); }
@@ -914,6 +915,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
       if (still !== resting) { resting = still; resize(); if (!still) dull(); }
     }
     draw(now);
+    idle = !settling && !!live?.more(); // (only the real head wants the next frame: live.js, FULL)
+    if (idle) settling = true;
     watch(now);
     if (settling) kick();
   }
