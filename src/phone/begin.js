@@ -5,7 +5,7 @@ import { logoAnimationComplete, logoDrawn } from '../logoTestAnim.js';
 import { fetchPictures, setPage } from '../fetchPictures.js';
 import { createLogoCharm } from './logoCharm.js';
 import { createTilt } from './tilt.js';
-import { LIVE_ASKED, createLive, liveReadout } from './live.js';
+import { LIVE_ASKED, LIVE_MAY, createLive, liveReadout } from './live.js';
 import { navSize } from './navSize.js';
 
 /** @param {object} kit  the device's footage and how it frames it (kit.js, ../tablet/kit.js) */
@@ -28,7 +28,7 @@ export function begin(kit) {
 
   const intro = createIntro({ reduced, charm });
   const canvas = document.getElementById('artboard');
-  const live = LIVE_ASKED && tilt && !reduced ? createLive() : null;
+  const live = LIVE_MAY && tilt && !reduced ? createLive() : null;
   const scene = createScene({ canvas, kit, reduced, drawn: logoDrawn, until: logoAnimationComplete, told: intro.bar.set, looks: reduced ? null : tilt, live }) || stillPicture(canvas, root);
   window.__phoneScene = scene; // (console: .status)
 
@@ -38,11 +38,15 @@ export function begin(kit) {
   loaded.catch(() => {}).then(setPage).then(() => scene.lineFree).then(() => fetchPictures()); // (on a slow line the loop first, or it runs dry)
   intro.run({ loaded, scene, open: () => { opening = true; scene.start(); canvas.style.opacity = '1'; if (!scene.still) root.classList.add('scene-text'); } });
 
+  // The real head (live.js): its files come behind the page's own, and he is made once the phone's tilt is there for him to answer.
   if (live) {
-    window.__live = live;
-    liveReadout(live, () => (tilt.on ? 'tilt on' : 'tap the logo for tilt'));
-    const bring = () => loaded.then(() => scene.lineFree).then(() => scene.bringLive?.());
-    if (window.__startupDone) bring(); else window.addEventListener('portfolio:startup-done', bring, { once: true });
+    window.__live = live; // (console: .status)
+    if (LIVE_ASKED) liveReadout(live, () => (tilt.on ? 'tilt on' : 'tap the logo for tilt'));
+    const opened = window.__startupDone ? Promise.resolve() : new Promise((r) => window.addEventListener('portfolio:startup-done', r, { once: true }));
+    opened.then(() => loaded).catch(() => {}).then(() => scene.lineFree).then(async () => {
+      if (!LIVE_ASKED) { await new Promise((r) => setTimeout(r, 2500)); live.ahead(); while (!tilt.on) await new Promise((r) => setTimeout(r, 400)); }
+      scene.bringLive?.();
+    });
   }
 
   // The logo above the head goes as the first screen does.

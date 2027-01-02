@@ -1,53 +1,92 @@
-// Phones that can: when the real head (liveHead.js) stands in for its film (scene.js): while the page rests in the dark light. It is fetched, with the 3D
-// library, only where it is wanted; until then, while the page scrolls, and in every other light the film shows, as it always did.
+// Phones that can: the real head (liveHead.js) stands in for its film (scene.js), in every light, at rest and while the page scrolls. It is fetched, with the
+// 3D library, once the page is there, and made ready once he has something to answer to (the phone's tilt: tilt.js): until then the film
+// shows the same. The film stays for phones that can't, and wherever he isn't ready yet.
 //
-// For now only at an address with ?head=live (or live1.25: its picture's size, in the film's), with a readout, to be tried on phones first. ?head=live&stay keeps it while the page scrolls too.
+// Which phones can is measured, not guessed by their names: how long their graphics chip takes for his picture, and then, for as long as he is there,
+// how many frames come late. One that fails keeps the film from then on (a week).
+//
+// ?head=live has him whatever the phone, with a readout (live1.25: a picture so much finer); ?head=film never.
 import { LOOP, aside } from './loop.mjs';
 
-const ask = new URLSearchParams(window.location.search), given = /^live([\d.]*)$/.exec(ask.get('head') || '');
+const ask = new URLSearchParams(window.location.search).get('head') || '', given = /^live([\d.]*)$/.exec(ask);
+/** Asked for by the address: whatever the phone, and with a readout. */
 export const LIVE_ASKED = !!given;
-const SCALE = Math.max(0.5, Math.min(2, +given?.[1] || 1)), STAYS = ask.has('stay');
+const SCALE = Math.max(0.5, Math.min(2, +given?.[1] || 1));
 
-const RESTS = 350;             // ms the page has rested before it takes over
 const COMES = 0.3, GOES = 0.2; // s: the two fade into each other. They show the same moment in the same pose: nothing should be seen of it.
-const TURNS_BACK = 0.45;       // s he has to face front again once the page moves, before the film takes over
+const QUICK = 8;               // ms his picture may take, at most (a frame has 16.7, and the page around him needs some of them)
+const WATCH = { frames: 240, late: 24, gap: 24, strikes: 2 }; // so many late frames (ms) in so many, twice running: too much for this phone
+const STORE = 'real-head', FOR = 7 * 864e5;
+
+/** Whether this phone is worth trying. */
+function may() {
+  if (ask === 'film') return false;
+  const net = navigator.connection;
+  if (net?.saveData || /2g|3g/.test(net?.effectiveType || '') || navigator.deviceMemory < 4) return false;
+  try { const [until, no] = JSON.parse(localStorage.getItem(STORE) || '[0]'); return !(no && until > Date.now()); } catch { return true; }
+}
+export const LIVE_MAY = LIVE_ASKED || may();
+const never = () => { try { localStorage.setItem(STORE, JSON.stringify([Date.now() + FOR, 1])); } catch { /* (private windows) */ } };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createLive() {
-  let head = null, asked = false, share = 0, ready = false, failed = '', over = 0, took = 0, drawn = null;
+  let head = null, asked = false, share = 0, failed = '', took = 0, speed = 0, still = 0, count = 0, late = 0, strikes = 0, leaving = false, again = false;
+  /** Waits until the page has stood still for a moment. */
+  const calm = async () => { do await sleep(120); while (still < 300 && head); };
+  function giveUp(why) { failed = why; leaving = true; if (!LIVE_ASKED) never(); }
   return {
     /** How much of it shows, 0..1. */
     get share() { return share; },
     /** Whether he may turn as far as the real head can. */
-    get whole() { return share >= 1 && over === 0; },
-    get status() { return { ready, failed, share: +share.toFixed(2), took: +took.toFixed(1), size: head?.size }; },
-    /** Fetches it and has it ready, out of sight. */
-    load(gl, meta) {
+    get whole() { return share >= 1 && !leaving; },
+    get status() { return { ready: !!head, lights: head ? [...head.has] : [], failed, share: +share.toFixed(2), took: +took.toFixed(1), speed: +speed.toFixed(1), size: head?.size }; },
+    get head() { return head; },
+    /** Has its files on their way. */
+    async ahead() { try { await (await import('./liveHead.js')).fetchAhead(); } catch { /* (asked for again when he is wanted) */ } },
+    /** Makes him ready, out of sight: the dark light first, then the others while the page stands still. */
+    async load(gl, meta) {
       if (asked) return;
       asked = true;
-      import('./liveHead.js').then((m) => m.createLiveHead({ gl, meta, scale: SCALE })).then((h) => { head = h; ready = true; }, (e) => { failed = String(e?.message || e); console.warn('The head stays a film:', e); });
+      try {
+        const { createLiveHead } = await import('./liveHead.js'), made = await createLiveHead({ gl, meta, scale: SCALE });
+        speed = made.time();
+        if (gl.isContextLost()) return;
+        if (speed > QUICK && !LIVE_ASKED) { giveUp(`too slow: ${speed.toFixed(1)} ms`); made.free(); return; }
+        head = made;
+        await sleep(1500); // (he takes over first)
+        for (const light of ['red', 'light']) { await calm(); if (head !== made) return; await made.bring(light, calm); }
+      } catch (e) { failed = String(e?.message || e); console.warn('The head stays a film:', e); }
     },
-    get head() { return head; },
-    /** After a lost graphics context: the film again. (It isn't built twice.) */
-    lost() { head = null; ready = false; share = 0; },
+    /** The graphics context is lost: the film, until it is back and he has been made again. (Safari takes it from pages in the background.) */
+    lost() { again = asked && !failed; asked = false; head?.leave(); head = null; share = 0; },
+    back(gl, meta) { if (again) { again = false; this.load(gl, meta); } },
+    /** The time since the frame before (ms), where it was asked for right after it; else 0. */
+    frame(ms) {
+      if (!ms) return;
+      if (share < 1 || leaving || ms > 250) { count = late = 0; return; }
+      count++; if (ms > WATCH.gap) late++;
+      if (count < WATCH.frames) return;
+      strikes = late > WATCH.late ? strikes + 1 : 0;
+      count = late = 0;
+      if (strikes >= WATCH.strikes && !LIVE_ASKED) giveUp('too many late frames');
+    },
     /**
-     * A step on. may: the light and the page allow it; still: ms the page has rested; film: the film's time (s); at: how far he looks further than
-     * in the film (degrees), lead: how far he still has to go there, steady: how much of the
-     * film's look aside is taken out of that again. Returns what of it to show: { share, picture, depth }.
+     * A step on. lights: those that show; may: the page allows it; rested: ms it has stood still; film: the film's time (s); at: how far he looks
+     * further than in the film (degrees), lead: how far he still has to go there, steady: how much of the film's look aside is taken out of that
+     * again. Returns what of him to show: { share, dark, red, light, depth }.
      */
-    step(dt, { may, still, film, at, lead, steady, blink }) {
+    step(dt, { lights, may: here, rested, film, at, lead, steady, blink }) {
+      still = rested;
       if (!head) return { share: 0 };
-      const wants = may && (STAYS || still > RESTS);
-      if (wants) {
-        over = 0;
-        // (It begins where the film looks straight at us, and he with it.)
+      if (here && !leaving && lights.every((l) => head.has.has(l))) {
+        // (He begins where the film looks straight at us, and he with it.)
         if (share > 0 || (aside(film) < 0.01 && Math.abs(LOOP(film).gaze[0]) < 0.02 && Math.hypot(...at) < 4)) share = Math.min(1, share + dt / COMES);
-      } else if (share > 0) {
-        over += dt;
-        if (!may || over > TURNS_BACK || Math.hypot(...at) < 0.7) share = Math.max(0, share - dt / GOES);
-      }
-      if (share <= 0) { over = 0; return { share: 0 }; }
-      const from = performance.now();
-      drawn = head.draw(film, at, lead, dt, blink, steady);
+      } else share = Math.max(0, share - dt / GOES);
+      if (leaving && !share) { head.free(); head = null; return { share: 0 }; }
+      const on = lights.filter((l) => head.has.has(l));
+      if (share <= 0 || !on.length) return { share: 0 };
+      const from = performance.now(), drawn = head.draw(film, at, lead, dt, blink, steady, on);
       took += (performance.now() - from - took) * 0.1;
       return { share, ...drawn };
     },
@@ -66,7 +105,7 @@ export function liveReadout(live, state) {
     last = now;
     if (now - since > 1000) {
       const s = live.status, total = Math.round((now - began) / 1000);
-      el.textContent = `${Math.round(frames * 1000 / (now - since))} fps  ${late} late  worst ${Math.round(worst)} ms\n${s.failed ? 'failed: ' + s.failed : !s.ready ? 'the real head is on its way' : s.share > 0 ? `REAL HEAD  ${s.size.join('x')}  cpu ${s.took} ms` : 'film'}\n${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}  ${state()}`;
+      el.textContent = `${Math.round(frames * 1000 / (now - since))} fps  ${late} late  worst ${Math.round(worst)} ms\n${s.failed ? 'failed: ' + s.failed : !s.ready ? 'the real head is on its way' : s.share > 0 ? `REAL HEAD  ${s.size.join('x')}  gpu ${s.speed}  cpu ${s.took} ms\n${s.lights.join(' + ')}` : 'film'}\n${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}  ${state()}`;
       frames = late = worst = 0; since = now;
     }
     requestAnimationFrame(tick);

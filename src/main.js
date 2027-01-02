@@ -24,7 +24,7 @@ import { createSceneTheme } from './sceneTheme.js';
 import { DAWN, dawnFront, dawnCover } from './dawn.js';
 import { IRID, iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_ROOM_GLSL, IRID_BLOOM, createIridMaterial, prepareHairGlass, setHairSorted } from './iridescence.js';
 import { BRUSH, brushLevel } from './brushedMetal.js';
-import { headLook, blackMaterial, createHeadLights, dressHead, placeEyes, _eyeGlow, SWEATER_BODY_LEVEL, SWEATER_BODY_LEVEL_WASH, SHOULDER_BREATH, CHIN_BREATH_RAD, GRADE, BLOOM as HEAD_BLOOM } from './headModel.js';
+import { headLook, blackMaterial, createHeadLights, dressHead, placeEyes, drawOnce, quietRed, _eyeGlow, SWEATER_BODY_LEVEL, SWEATER_BODY_LEVEL_WASH, SHOULDER_BREATH, CHIN_BREATH_RAD, GRADE, BLOOM as HEAD_BLOOM } from './headModel.js';
 import { createHeadExpressions } from './headExpressions.js';
 import { createHeadGroove } from './headGroove.js';
 import { createEyeLook } from './eyeLook.js';
@@ -2433,15 +2433,6 @@ function prepareBaked() {
 // part is, and its triangles back to front, iridescence.js), and the materials the head draws with once the light has
 // covered everything. Nothing is downloaded: they use dark mode's own maps.
 let _hairTheme = null;
-// The hair is glass in it: drawn after everything solid, over what is behind it, and in one go. three r130 draws a
-// transparent two-sided mesh twice a frame, its far faces and then its near ones, as two other kinds of material: their
-// shaders were made on the spot (0.6 s of the first scroll into section 2), and the hair's 25,000 triangles went
-// through twice in every frame after. They are in order as they are (prepareHairGlass).
-function drawOnce(mesh) {
-  let held = null;
-  mesh.onBeforeRender = (_r, _s, _c, _g, material) => { if (material.transparent) { held = material; held.transparent = false; } };
-  mesh.onAfterRender = () => { if (held) { held.transparent = true; held = null; } };
-}
 function setHairGlass(on) {
   const m = _hairTheme.lit;
   if (m.transparent !== on) { m.transparent = on; m.blending = on ? THREE.CustomBlending : THREE.NormalBlending; }
@@ -3069,10 +3060,7 @@ if (IS_FILM) {
   // The red room's white (iridescence.js IRID). It is shot without section 2's words, so it takes the light they add on a
   // computer as an even share (the sides of the face where they stand behind it: on tablets), and nothing but the hair's
   // glass answers to them, or the page showed them through the cheeks (headFilm.js, clear). The wider grooves frayed it.
-  const { white } = IRID.Face, { letters } = IRID.Sweater, share = 0.4;
-  if (tablet) white.gain += share * white.words;
-  IRID.Sweater.sheen += share * letters.gain;
-  white.words = letters.gain = 0; white.grooves = 0.1; white.even = 1;
+  quietRed(tablet);
   window.addEventListener('portfolio:startup-done', async () => {
     const { createHeadFilm } = await import('./headFilm.js');
     await prepareIridescence();

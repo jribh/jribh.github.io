@@ -711,7 +711,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     if (fresh && playing && (!rise || rise.over) && video.readyState >= 2 && video.videoWidth >= META.w && !(live?.share >= 1)) { shownAt = seen; endRise(); upload(gl, sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, sharp.on ? sharp.v : video); fresh = false; flatFor = true; }
     if (rise?.fresh) { upload(gl, tex.film, rise.v); rise.fresh = false; flatFor = true; }
     const film = sharp.on ? tex.fine : video === usual ? tex.film : tex.turn, aturn = turned >= TURN / 2, lids = aturn ? tex.turnLids : sharp.on && sharp.lidsIn ? tex.fineLids : tex.lids;
-    const look = looks && lookStep(dt, now, on === 0 && !dawning);
+    const look = looks && lookStep(dt, now, [dawn.on !== 2 && on !== 2 && 'dark', on > 0 && 'red', dawning && 'light'].filter(Boolean));
     composed = sizes[+resting];
     composed.size(S.pw, S.ph);
     composed.into();
@@ -791,11 +791,11 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
 
   /** Where the head looks, and its relief for it, made from the film's frame (flatFor: there is a new one). */
   let lid = -1, blank = null;
-  function lookStep(dt, now, dark) {
+  function lookStep(dt, now, lights) {
     const up = moves() && state.lit >= 1 && !rise, { at, lead, steady, moving } = looks.step(dt, seen, live?.whole, !!live);
     // (While both show, its very frame; the real head alone also goes between two of them.)
     const film = live?.share >= 1 ? seen + Math.min(0.033, Math.max(0, (now - lastFrame) / 1000)) : shownAt;
-    const real = live?.step(dt, { may: dark && up && playing && page < S.stuckTo, still: now - movedAt, film, at: at.map((v) => v * 180 / Math.PI), lead, steady, blink: lid }) || { share: 0 };
+    const real = live?.step(dt, { lights, may: up && playing, rested: now - movedAt, film, at: at.map((v) => v * 180 / Math.PI), lead, steady, blink: lid }) || { share: 0 };
     if (real.share > 0 && real.share < 1) settling = true;
     if (!blank) { blank = texture(gl); upload(gl, blank, new ImageData(1, 1)); }
     const on = real.share < 1 && moves() && state.lit >= 1 && (!rise || rise.over) && (at[0] || at[1]);
@@ -809,7 +809,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
     }
-    return { uLive: real.share, uLivePicture: real.picture || blank, uLiveDepth: real.depth || blank, uRelief: relief[0].tex, uLook: on ? at : [0, 0], uNeck: [0.5 + NECK[0] / META.frame[2], 1 - (NECK[1] - META.frame[1]) / tall(META.frame), META.frame[2], tall(META.frame)] };
+    return { uLive: real.share, uLiveDark: real.dark || blank, uLiveRed: real.red || blank, uLiveDay: real.light || blank, uLiveDepth: real.depth || blank, uRelief: relief[0].tex, uLook: on ? at : [0, 0], uNeck: [0.5 + NECK[0] / META.frame[2], 1 - (NECK[1] - META.frame[1]) / tall(META.frame), META.frame[2], tall(META.frame)] };
   }
 
   /** keep: how much of what stands in front of the glass is left out; footTo: up to there none is. */
@@ -901,7 +901,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   }
 
   // ---- when
-  let raf = 0, open = false, away = false, thinner = false, slow = 0, count = 0, before = 0;
+  let raf = 0, open = false, away = false, thinner = false, slow = 0, count = 0, before = 0, kept = false;
   function kick() { if (!raf && open && !away && !document.hidden) raf = requestAnimationFrame(tick); }
   function tick(now) {
     raf = 0;
@@ -921,6 +921,8 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   function watch(now) {
     const gap = now - before;
     before = now;
+    live?.frame(kept ? gap : 0); // (only between two frames that were asked for back to back: at rest it draws as the film does, 30 a second)
+    kept = settling;
     if (now - movedAt > 40 || gap > 120 || state.lit < 1) return;
     count++; slow += gap > SLOW ? 1 : 0;
     if (count < 90) return;
@@ -937,7 +939,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
   document.addEventListener('visibilitychange', () => { if (document.hidden) { rest(); rise?.v.pause(); } else { if (rise?.running) { rise.at = rise.from = performance.now(); runRise(); } last = 0; covered = true; kick(); } });
   window.addEventListener('portfolio:project-overlay', (e) => { away = !!e.detail?.open; if (barColour) { barColour.content = '#0C0C0C'; topShown.bar = ''; } if (away) rest(); else { last = 0; covered = unseen = true; kick(); } });
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; live?.lost(); });
-  canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } }); // (not built yet: that comes, below)
+  canvas.addEventListener('webglcontextrestored', () => { lost = false; ask(); if (tex) { build(); kick(); } live?.back(gl, META); }); // (not built yet: that comes, below)
   // (What eases without the page moving: the scene stepping back behind copy, the page's length settling.)
   setInterval(() => { lookAfter(); kick(); }, LOOK_AFTER);
 
@@ -1001,7 +1003,7 @@ export function createScene({ canvas, kit, reduced = false, drawn = Promise.reso
     start() { open = true; draw(performance.now()); },
     play, kick,
     /** The real head, out of sight until it is ready. */
-    bringLive() { live?.load(gl, META); },
+    bringLive() { if (!decodes) live?.load(gl, META); },
     /** The film of the head coming up, if there is one: how long before the lights it has to start (s), and start(). */
     get rise() { return rise && { ahead: Math.max(0, META.rise.lead - rise.v.currentTime), start: startRise }; },
     get status() { return { y, come, page, size: [canvas.width, canvas.height], drawn: [S.pw, S.ph], dpr: S.dpr, vh: S.vh, stuckTo: S.stuckTo, playing, paused: video.paused, decodes, seen, rise: rise && { at: rise.v.currentTime, running: rise.running, over: rise.over }, src: video.currentSrc, line: sharp.line, fine: sharp.on ? ['dark', 'red', 'light', 'turned'][sharp.light] : null, resting, apart: sharp.on ? +between(video.currentTime, sharp.v.currentTime).toFixed(3) : null, sun: { ...sun }, front, state: { ...state, _gsap: undefined }, mode: theme.mode, words: !!words, talk: !!talk, turn: { may: !!turn.may, coming: turn.coming, there: !!turn.v, drawn: turn.drawn, on: video !== usual, by: +turn.by.toFixed(2) }, error: gl.getError() }; },

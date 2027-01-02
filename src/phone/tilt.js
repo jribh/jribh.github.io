@@ -9,13 +9,13 @@ const DEG = Math.PI / 180;
 // How long until the way it is held counts as straight (s): at first at once (the tap itself tips the phone), then while it is held still, and
 // while it turns (slower than so many degrees a second is still); degrees from there at most (then it comes along at once).
 const STRAIGHT = { first: 0.2, for: 1.2, still: 1.2, moving: 9, slow: 5, most: 28 };
-const STEADY_HAND = 0.7;                   // degrees that count for nothing: at rest he looks straight ahead, whatever the hand does
+const STEADY_HAND = 1;                     // degrees that count for nothing: at rest he looks straight ahead, whatever the hand does
 const FILM = { share: 0.8, most: 4 };      // the same for the film: further, and one sees that it is a picture being bent
-const HEAD = { share: 2, most: 20 };       // the real head's turn: of the phone's, while that is small, and degrees at most
+const HEAD = { share: 1.2, most: 20 };     // the real head's turn: of the phone's, while that is small, and degrees at most (twice it was "too much", 2027-01-02; the most may stay)
 // In the film he looks aside for a third of the time, always to the left: it read as how he rests. So much of that is taken back out: with the tilt, and without.
 const STEADY = { on: 1, off: 0.7 }, FURTHEST = 25; // (degrees the film is moved at most)
 const GLANCE = { up: 7, aside: 0, from: 0.05, to: 0.8 }; // up at the logo, when it is tapped (degrees, seconds)
-const FOLLOWS = 7;                         // how quickly he follows (1/s)
+const FOLLOWS = 5;                         // how quickly he follows (1/s)
 const MOVES = 1.5 * DEG;                   // turning faster than this (a second), he needs every frame
 
 const soft = (v, most) => most * Math.tanh(v / most);

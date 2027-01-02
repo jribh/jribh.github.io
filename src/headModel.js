@@ -1,7 +1,7 @@
 // The head as it looks in the scene's own light: its materials, its eyes and the lights round it. The live scene (main.js) and the phones' live head
 // (phone/liveHead.js) both use it, and the phones' film is shot with it, so the three look the same.
 import * as THREE from 'three';
-import { iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms } from './iridescence.js';
+import { IRID, iridUniforms, IRID_COVER_GLSL, IRID_LIGHT_GLSL, IRID_STUDIO_GLSL, IRID_EYE, IRID_EYE_VERTEX_PARS, IRID_EYE_VERTEX_MAIN, IRID_EYE_GLSL, iridSurfaceGLSL, IRID_LAG, IRID_VERTEX_PARS, IRID_VERTEX_MAIN, restUniforms } from './iridescence.js';
 import { filletOf, takeFillet, filletLighting, FILLET_VERTEX_PARS, FILLET_VERTEX_MAIN } from './edgeFillet.js';
 import { BRUSH, BRUSH_VERTEX_PARS, BRUSH_VERTEX_MAIN, brushLighting, brushUniforms } from './brushedMetal.js';
 
@@ -449,4 +449,23 @@ function patchEyeMaterial(mat, mapKey, eyeMid) {
       }`);
   };
   mat.customProgramCacheKey = () => 'head-eye' + (mapKey ? '-cup' : '');
+}
+
+// The hair is glass in it: drawn after everything solid, over what is behind it, and in one go. three r130 draws a
+// transparent two-sided mesh twice a frame, its far faces and then its near ones, as two other kinds of material: their
+// shaders were made on the spot (0.6 s of the first scroll into section 2), and the hair's 25,000 triangles went
+// through twice in every frame after. They are in order as they are (prepareHairGlass).
+export function drawOnce(mesh) {
+  let held = null;
+  mesh.onBeforeRender = (_r, _s, _c, _g, material) => { if (material.transparent) { held = material; held.transparent = false; } };
+  mesh.onAfterRender = () => { if (held) { held.transparent = true; held = null; } };
+}
+
+/** The red room's settings where section 2's words aren't there to light him: the film (main.js, IS_FILM) and the phones' real head. They take the light the
+ *  words add as an even share, and nothing but the hair's glass answers to them. (Before its materials are made.) */
+export function quietRed(tablet = false) {
+  const { white } = IRID.Face, { letters } = IRID.Sweater, share = 0.4;
+  if (tablet) white.gain += share * white.words;
+  IRID.Sweater.sheen += share * letters.gain;
+  white.words = letters.gain = 0; white.grooves = 0.1; white.even = 1;
 }

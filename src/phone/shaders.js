@@ -33,6 +33,9 @@ uniform sampler2D uRelief;
 uniform vec2 uLook;    // to the right, up (radians)
 uniform vec4 uNeck;    // what it turns about (a share of the frame), the frame's size (units)
 vec2 look_, from_, plain;
+// The real head in the film's place (liveHead.js): how much of it, and his depth; in its alpha, how much of what is behind him shows through.
+uniform float uLive;
+uniform sampler2D uLiveDepth;
 vec2 movedTo(float z) { return uNeck.xy + vec2(1.0, -1.0) * (from_ - z * sin(look_)) / cos(look_) / uNeck.zw; }
 float reliefAt(vec2 t) { vec2 r = textureLod(uRelief, clamp(t, 0.0, 1.0), 0.0).rg; return (r.r + 0.011) / (r.g + 0.02) * 40.0 - 20.0; }
 vec2 tileAt(vec2 uv) {
@@ -151,12 +154,12 @@ vec3 lidded(vec3 c, vec2 t, float light) {
   return mix(c, texture(uLidsMap, vec2((min(light, uLidCols - 1.0) + q.x) / uLidCols, (uLid + q.y) / uLidRows)).rgb, a);
 }
 #ifdef LOOKS
-// The real head in the film's place (liveHead.js): how much of it, its picture and its depth.
-uniform float uLive;
-uniform sampler2D uLivePicture, uLiveDepth;
+uniform sampler2D uLiveDark, uLiveRed, uLiveDay; // (his picture in each light)
 vec3 look(vec2 t, float light) {
-  vec3 film = uLive < 0.999 || light > 0.5 ? lidded(headIn(t, light), t, light) : vec3(0.0);
-  return uLive > 0.001 && light < 0.5 ? mix(film, texture(uLivePicture, vec2(plain.x, 1.0 - plain.y)).rgb, uLive) : film;
+  vec3 film = uLive < 0.999 ? lidded(headIn(t, light), t, light) : vec3(0.0);
+  if (uLive < 0.001) return film;
+  vec2 p = vec2(plain.x, 1.0 - plain.y);
+  return mix(film, light < 0.5 ? texture(uLiveDark, p).rgb : light < 1.5 ? texture(uLiveRed, p).rgb : texture(uLiveDay, p).rgb, uLive);
 }
 #else
 vec3 look(vec2 t, float light) { return lidded(headIn(t, light), t, light); }
@@ -292,6 +295,7 @@ uniform sampler2D inputBuffer;
 uniform vec2 texelSize;
 uniform float uAll;       // the glass is in front of everything, all over: nothing is seen past it
 vec3 picture(vec2 p);
+const float THRU = 0.56; // (the real head's clearness, in the film's measure)
 ` + GLASS_HERE + TILES + /* glsl */`
 uniform vec4 uFoot;       // the bottom blur's height and strength; the ivory at the picture's foot (Contact): from there down, how much
 uniform float uIvoryBy;   // ... and by where it is all ivory
@@ -376,8 +380,15 @@ void main() {
     if (seen > 0.01) {
       vec2 tile = tileAt(vUv) * vec2(0.25, 0.5 * ROW) + vec2(0.0, 2.0 * ROW), e = vec2(0.0016, 0.0);
       if (uSolo > 0.5) { tile = tileAt(vUv) * vec2(0.5, 1.0 - SOLO) + vec2(0.5, SOLO); e *= 2.0; }
-      clear = min(1.0, 1.25 * texture(uFilm, tile).r) * seen;
-      off = vec2(1.0, 0.5) * (texture(uFilm, tile + e).r - texture(uFilm, tile - e).r) * 14.0 * m / resolution;
+      vec2 thru = vec2(texture(uFilm, tile).r, texture(uFilm, tile + e).r - texture(uFilm, tile - e).r);
+#ifdef LOOKS
+      if (uLive > 0.001) {
+        vec2 p = vec2(plain.x, 1.0 - plain.y), d = vec2(0.0032, 0.0);
+        thru = mix(thru, THRU * vec2(texture(uLiveDepth, p).a, texture(uLiveDepth, p + d).a - texture(uLiveDepth, p - d).a), uLive);
+      }
+#endif
+      clear = min(1.0, 1.25 * thru.x) * seen;
+      off = vec2(1.0, 0.5) * thru.y * 14.0 * m / resolution;
     }
     vec2 at = vec2(0.5 + (vUv.x - 0.5) * uWordsZoom.x, yWords) + off;
     vec4 w = wordsAt(at, yTop + off.y);
